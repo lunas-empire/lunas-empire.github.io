@@ -2942,7 +2942,7 @@ export function initNativeAdmin(mount){
     section.querySelector('[data-train-selected-status]').textContent='Manual name draft; identity and eligibility not verified.';
     section.querySelector('[data-train-message-reason]').value='';
     const draftLabel=section.querySelector('[data-train-selected-label]');if(draftLabel)draftLabel.remove();
-    section.querySelectorAll('[data-train-use-member]').forEach(b=>{b.setAttribute('aria-pressed','false');b.textContent='Choose & prepare';});
+    section.querySelectorAll('[data-train-use-member]').forEach(b=>{b.setAttribute('aria-pressed','false');b.textContent=b.closest('[data-train-recommendation]')?'Choose':'Choose & prepare';});
    }
   }
   if(event.target.matches?.('[data-train-message-vip]')){
@@ -3018,7 +3018,7 @@ export function initNativeAdmin(mount){
     const candidate=cache.trainSheet?.model?.candidates?.items.find(m=>m.id===trainSheetControl.dataset.trainUseMember);
     if(!candidate||cache.trainSheet.stale||section.querySelector('[data-train-sheet-sync]').disabled)return;
     const state=cache.trainSheet;
-    state.selectedMemberId=candidate.id;state.messageName=candidate.name;state.messageReason=candidateReason(candidate,state.model.candidates);
+    state.selectedMemberId=candidate.id;state.messageName=candidate.name;state.messageReason=candidateReason(candidate,state.model.candidates,state.model.recommendations?.items.find(m=>m.id===candidate.id));
     for(const key of ['1','2'])if(state.vipDraft?.[key]===candidate.id)state.vipDraft[key]='';
     const wrapper=mount.ownerDocument.createElement('div');
     wrapper.innerHTML=trainTimetableHtml(state,officerLanguage(mount.ownerDocument));
@@ -3091,8 +3091,8 @@ export function initNativeAdmin(mount){
      state.setupLinks=[];
      state.setupNotice=verified.issues.length||conflicting.length?'Some setup names could not be verified or conflict with saved links; review only those names.':'';
     }
-    const model=buildTrainTimetable({rows,members,confirmedNames,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents),vipHistory:Array.isArray(cache.trains.vip_passengers)?cache.trains.vip_passengers:null,diceResults:cache.dice});
-    if(state.selectedMemberId){const refreshed=model.candidates.items.find(m=>m.id===state.selectedMemberId);if(!refreshed){state.selectedMemberId=null;state.messageName=undefined;state.messageReason='';}else{state.messageName=refreshed.name;state.messageReason=candidateReason(refreshed,model.candidates);}}
+    const model=buildTrainTimetable({rows,members,confirmedNames,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents),vipHistory:Array.isArray(cache.trains.vip_passengers)?cache.trains.vip_passengers:null,diceResults:cache.dice,donationMinimum:Number.isSafeInteger(donations?.minimum)?donations.minimum:null});
+    if(state.selectedMemberId){const refreshed=model.candidates.items.find(m=>m.id===state.selectedMemberId);if(!refreshed){state.selectedMemberId=null;state.messageName=undefined;state.messageReason='';}else{state.messageName=refreshed.name;state.messageReason=candidateReason(refreshed,model.candidates,model.recommendations?.items.find(m=>m.id===refreshed.id));}}
     for(const slot of ['1','2'])if(state.vipDraft?.[slot]&&(!model.vipOptions.some(m=>m.id===state.vipDraft[slot])||state.vipDraft[slot]===state.selectedMemberId))state.vipDraft[slot]='';
     cache.trainSheet={...state,stale:false,registryWriteEnabled:ALLIANCE_CONFIG.trainRegistryWriteEnabled===true,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates · no database write'+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')+(state.setupNotice?' | '+state.setupNotice:'')};
     try{mount.ownerDocument.defaultView.localStorage.setItem('rzsn-train-source:device',trainSheetExportUrl(source));}catch{}

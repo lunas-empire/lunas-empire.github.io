@@ -3,7 +3,7 @@
  * enrichment: original member-safe guide graphics · nav: N9 edge header + mobile bottom tabs · footer: Ft2
  * contrast: pass · mobile: pass 320/375/414/768 · slop: pass
  */
-@import url('./tokens.css?v=2026.12.13-train-identity-clarity');
+@import url('./tokens.css?v=2026.12.13-train-recommendations');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}
@@ -2431,3 +2431,14 @@ button.native-trend-week{text-align:start;white-space:normal;color:inherit}butto
 .native-duty-local-edit summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;overflow-wrap:anywhere}
 .native-duty-local-edit summary small{flex:0 0 auto;color:inherit;text-decoration:underline}
 @media(max-width:680px){.native-duty-identity-editor{grid-template-columns:minmax(0,1fr)}}
+
+.native-duty-recommendations{display:grid;gap:8px;padding:12px;border:1px solid var(--color-game-rim);border-radius:8px}
+.native-duty-recommendations h4,.native-duty-recommendations p{margin:0}
+.native-duty-recommendation{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px;border:1px solid var(--color-game-rim);border-radius:7px;min-width:0}
+.native-duty-recommendation:first-of-type{border-color:#c5a363}
+.native-duty-recommendation>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.native-duty-recommendation strong{font-size:1.04rem}
+.native-duty-recommendation small,.native-duty-recommendation p{font-size:.8rem}
+@media(max-width:420px){.native-duty-recommendation{grid-template-columns:minmax(0,1fr)}.native-duty-recommendation button{width:100%}}
+
+.native-duty-recommendation[data-train-preview-recommendation]{grid-template-columns:minmax(0,1fr)}

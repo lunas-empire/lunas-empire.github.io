@@ -219,3 +219,22 @@ and retain conflicting entries for review. The private spreadsheet and tab
 were confirmed against the original Google Sheets metadata and header.
 No private names, spreadsheet IDs, database writes or production changes.
 The existing shared-D1 write gate remains disabled.
+
+
+## 2026-12-13 - Explainable train recommendations
+
+The current two-train workspace shows at most five recommendations above the
+full candidate list. Ranked reward days use the verified alliance-wide top 20
+first, then eligibility and fairness (last documented ride or sheet
+assignment, recorded ride count, rank). Members Day uses the immediate prior
+final VS week, confirmed 6/6 daily goals, and the actual API donation minimum
+if available, then fairness. Missing metrics are unknown, not zero. War Hero
+is a manual contribution check with a fairness shortlist, not a combat rank.
+Friday follows the eligible recorded Dice winner; no record is not proof no
+game took place. Monday remains R5. A planned train is not overwritten.
+The next free member train in the coming six source dates has a date-specific
+read-only planning preview, including intervening recorded assignments and
+absence dates; recheck on the day. The current driver choice remains a draft.
+No live database writes or production changes. The shared-D1 write gate remains
+disabled. The existing browser harness can exercise only this flow with
+node tests/p0-browser-qa.mjs --train, using synthetic data and no live writes.

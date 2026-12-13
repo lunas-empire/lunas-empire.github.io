@@ -91,7 +91,7 @@ export function parseTrainCsv(text){
  if(!result.length)throw Error('No timetable rows received.');
  return result.sort((a,b)=>a.date.localeCompare(b.date));
 }
-export function buildTrainTimetable({rows,members=[],history=[],today,absences=[],aliasCoverageComplete=true,confirmedNames={},vsWeeks=[],donationWeeks=[],protocolEvents=[],protocolAvailable=false,vipHistory=null,diceResults=null}){
+export function buildTrainTimetable({rows,members=[],history=[],today,absences=[],aliasCoverageComplete=true,confirmedNames={},vsWeeks=[],donationWeeks=[],protocolEvents=[],protocolAvailable=false,vipHistory=null,diceResults=null,donationMinimum=null}){
  if(!iso(today))throw Error('Invalid alliance date.');
  const ids=new Map(members.filter(m=>m.id).map(m=>[m.id,m]));
  const names=new Map(),compactNames=new Map();
@@ -191,23 +191,37 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
  }
  const upcoming=Array.from({length:7},(_,i)=>enrich(addTrainDays(today,i)));
  const past=mapped.filter(r=>r.date<today&&r.date>=TRAIN_START).map(r=>enrich(r.date)).reverse();
- const recentUnknown=mapped.some(r=>r.date<today&&r.date>addTrainDays(today,-14)&&r.slots.some(s=>s.source&&!s.member))||
-  history.some(h=>h.status==='completed'&&h.date<today&&h.date>addTrainDays(today,-14)&&!h.member_id);
- const eligibilityVerified=aliasCoverageComplete&&!recentUnknown;
- const eligible=(eligibilityVerified&&dow(today)!==0?members:[]).filter(m=>m.rank==='R3'&&m.status==='active').map(m=>({...m,...cooldown(today,m.id)}))
-  .filter(m=>!m.completedBlocked&&!m.sheetBlocked&&!plannedById.get(m.id)?.has(today)&&!doneById.get(m.id)?.has(today)&&!absences.some(a=>a.member_id===m.id&&a.start_date<=today&&a.end_date>=today));
+ function eligibilityAt(date){
+  const cutoff=addTrainDays(date,-14);
+  const recentUnknown=mapped.some(r=>r.date<date&&r.date>cutoff&&r.slots.some(s=>s.source&&!s.member))||
+   history.some(h=>h.status==='completed'&&h.date<date&&h.date>cutoff&&!h.member_id);
+  const verified=aliasCoverageComplete&&!recentUnknown;
+  const items=(verified&&dow(date)!==0?members:[]).filter(m=>m.rank==='R3'&&m.status==='active').map(m=>({...m,...cooldown(date,m.id)}))
+   .filter(m=>!m.completedBlocked&&!m.sheetBlocked&&!plannedById.get(m.id)?.has(date)&&!doneById.get(m.id)?.has(date)&&!absences.some(a=>a.member_id===m.id&&a.start_date<=date&&a.end_date>=date));
+  return {verified,items};
+ }
+ const {verified:eligibilityVerified,items:eligible}=eligibilityAt(today);
  const reviewNames=new Map();
  for(const r of mapped.filter(r=>(r.date>=TRAIN_START||r.date>=addTrainDays(today,-14))&&r.date<=addTrainDays(today,21)))for(const slot of r.slots){
   if(slot.source&&(!slot.member||slot.localOnly)&&!reviewNames.has(normalize(slot.source)))reviewNames.set(normalize(slot.source),{source:slot.source,key:normalize(slot.source),suggestions:slot.suggestions,localId:slot.localOnly?slot.member.id:null});
  }
  const candidates=rankTrainCandidates({today,eligible,vsWeeks,donationWeeks,diceResults});
+ const recommendations=recommendTrainCandidates({today,candidates,vsWeeks,donationWeeks,donationMinimum});
+ const nextOpen=upcoming.slice(1).find(d=>d.hasSource&&dow(d.date)!==0&&!d.slots[1].source);
+ let nextOpenRecommendation=null;
+ if(nextOpen){
+  const date=nextOpen.date,available=eligibilityAt(date);
+  const ranking=rankTrainCandidates({today:date,eligible:available.items,vsWeeks,donationWeeks,diceResults});
+  nextOpenRecommendation={date,eligibilityVerified:available.verified,candidates:ranking,recommendations:recommendTrainCandidates({today:date,candidates:ranking,vsWeeks,donationWeeks,donationMinimum})};
+ }
+
  const nextDuty=upcoming.slice(1).find(d=>dow(d.date)!==0);
  const nextSlot=nextDuty?.slots[0];
  const nextOfficer=nextSlot?.member?.rank==='R4'&&nextSlot.member.status==='active'?nextSlot.member:nextSlot?.source?null:nextSlot?.expected;
  const nextOfficerWarning=nextSlot?.warnings?.length?nextSlot.warnings.join(' · '):'';
  const vipOptions=rankTrainVips({members,absences,today,vipHistory,excludedIds:upcoming[0].slots.map(s=>s.member?.id).filter(Boolean)});
  const coverage=Array.isArray(vipHistory);
- return {upcoming,past,month:mapped.filter(r=>r.date.slice(0,7)===today.slice(0,7)).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>enrich(r.date)),vipCoverage:coverage,eligibilityVerified,rotation:rotationValid?anchors.map(a=>a.member):[],eligible,candidates,protocolAvailable,
+ return {upcoming,past,month:mapped.filter(r=>r.date.slice(0,7)===today.slice(0,7)).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>enrich(r.date)),vipCoverage:coverage,eligibilityVerified,rotation:rotationValid?anchors.map(a=>a.member):[],eligible,candidates,recommendations,nextOpenRecommendation,protocolAvailable,
   nextOfficer:nextOfficer||null,nextOfficerWarning,nextDutyDate:nextDuty?.date||null,vipOptions,identityReviews:[...reviewNames.values()],identityOptions:[...ids.values()].sort((a,b)=>a.name.localeCompare(b.name)),sourceCount:rows.length,
   unresolved:mapped.filter(r=>r.date>=TRAIN_START&&r.date<=addTrainDays(today,21)).flatMap(r=>r.slots).filter(s=>s.source&&!s.member).length};
 }
@@ -223,9 +237,15 @@ export function rankTrainVips({members=[],absences=[],today,vipHistory=null,excl
   return {...m,vipCount:Array.isArray(vipHistory)?recorded.length:null,lastVip:recorded.at(-1)||null};
  }).sort((a,b)=>(a.vipCount??0)-(b.vipCount??0)||(a.lastVip||'').localeCompare(b.lastVip||'')||a.name.localeCompare(b.name));
 }
-export function candidateReason(candidate,ranking){
+export function candidateReason(candidate,ranking,recommendation=null){
  if(!candidate)return '';
  if(ranking?.kind==='game')return 'winning the recorded Dice Game';
+ if(ranking?.kind==='manual'&&ranking.theme==="Members' Day"&&recommendation?.id===candidate.id){
+  const e=recommendation.evidence||{},facts=[];
+  if(e.goalDays===6)facts.push('achieving all 6 VS daily goals in '+e.vsWeek);
+  if(e.donationGoal===true)facts.push('your '+e.donations.toLocaleString('en-US')+' verified tech donations in '+e.donationWeek);
+  return facts.join(' and ');
+ }
  if(ranking?.kind!=='ranked'||ranking.provisional)return '';
  if(!Number.isSafeInteger(candidate.points)||candidate.points<0)return '';
  const points=candidate.points.toLocaleString('en-US');
@@ -277,7 +297,8 @@ export function rankTrainCandidates({today,eligible=[],vsWeeks=[],donationWeeks=
   ids.add(p.id);ranks.push({id:p.id,points});
  }
  unknown+=vs?(source.missingMembers||[]).filter(p=>p.former!==true).length:0;
- if(vs&&Number.isInteger(source.scopeMembers)&&source.scopeMembers<persons.length)unknown++;
+ if(vs&&Number.isInteger(source.scopeMembers)&&source.scopeMembers!==(source.members||[]).length+(source.missingMembers||[]).length)unknown++;
+ if(vs&&Number.isInteger(source.unresolvedPlayerDays)&&source.unresolvedPlayerDays>0)unknown+=source.unresolvedPlayerDays;
  if(!vs&&Number.isInteger(source.active)&&source.active!==persons.length)unknown++;
  if(!vs&&Number.isInteger(source.unknown)&&source.unknown>0)unknown+=source.unknown;
  const sourceWeek=source.week,provisional=vs?source.state!=='final':sourceWeek!==week;
@@ -287,6 +308,47 @@ export function rankTrainCandidates({today,eligible=[],vsWeeks=[],donationWeeks=
  const top=new Map();let rank=0,previous=null;
  ranks.forEach((p,i)=>{if(p.points!==previous){rank=i+1;previous=p.points;}if(rank<=20)top.set(p.id,{rank,points:p.points});});
  return {theme,week,sourceWeek,provisional,kind:'ranked',items:base.filter(m=>top.has(m.id)).map(m=>({...m,...top.get(m.id),memberRank:m.rank})).sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name))};
+}
+// Recommendations never enlarge the eligible pool or turn a sheet plan into a ride.
+function waitingSince(m){return [m.last,m.assigned].filter(iso).sort().at(-1)||'';}
+function fairnessOrder(a,b){return waitingSince(a).localeCompare(waitingSince(b))||(a.recordedRides??0)-(b.recordedRides??0);}
+function uniqueMember(week,id){
+ const found=(week?.members||[]).filter(p=>p.id===id&&p.former!==true);
+ return found.length===1?found[0]:null;
+}
+export function recommendTrainCandidates({today,candidates,vsWeeks=[],donationWeeks=[],donationMinimum=null}){
+ const theme=trainTheme(today),week=trainIsoWeek(today);
+ if(!candidates||candidates.kind==='unavailable'||theme==='R5 Day'||!candidates.items.length)return {items:[],mode:'unavailable'};
+ const latestVs=[...vsWeeks].filter(w=>w.week<week&&w.state==='final').sort((a,b)=>b.week.localeCompare(a.week))[0];
+ const latestDonation=[...donationWeeks].filter(w=>w.week<week&&w.is_complete===true).sort((a,b)=>b.week.localeCompare(a.week))[0];
+ // Only the immediate previous week is a current Members Day reference.
+ const prior=trainIsoWeek(addTrainDays(today,-7));
+ const vs=latestVs?.week===prior?latestVs:null,donation=latestDonation?.week===prior?latestDonation:null;
+ const performance=m=>{
+  const p=uniqueMember(vs,m.id),d=uniqueMember(donation,m.id);
+  const total=p?vsTotal(p):null;
+  const goalDays=total===null?null:p.days.filter(x=>x.points>=3600000).length;
+  const donations=d&&Number.isSafeInteger(d.points)&&d.points>=0?d.points:null;
+  const donationGoal=donations!==null&&Number.isSafeInteger(donationMinimum)&&donationMinimum>0?donations>=donationMinimum:null;
+  return {vsWeek:total===null?null:vs.week,vsTotal:total,goalDays,donationWeek:donations===null?null:donation.week,donations,donationGoal};
+ };
+ const members=candidates.items.map(m=>({...m,evidence:performance(m)}));
+ const manual=candidates.kind==='manual';
+ const membersDay=theme==="Members' Day"||theme==='Game Day'&&manual;
+ const sorted=members.sort((a,b)=>{
+  if(candidates.kind==='ranked')return fairnessOrder(a,b)||a.rank-b.rank||a.name.localeCompare(b.name);
+  if(candidates.kind==='game')return 0;
+  // Positive evidence only; an unknown record is not a failure.
+  if(membersDay&&manual){
+   const goals=Number(b.evidence.goalDays===6)-Number(a.evidence.goalDays===6);
+   if(goals)return goals;
+   const donations=Number(b.evidence.donationGoal===true)-Number(a.evidence.donationGoal===true);
+   if(donations)return donations;
+  }
+  return fairnessOrder(a,b)||a.name.localeCompare(b.name);
+ });
+ const mode=candidates.kind==='game'?'winner':candidates.kind==='ranked'?(candidates.provisional?'reference':'ranked'):theme==='War Hero'?'war-review':theme==='Game Day'?'game-review':'members';
+ return {mode,items:sorted.slice(0,5).map(m=>({...m,waitingSince:waitingSince(m)||null})),total:members.length};
 }
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rules=[
@@ -303,6 +365,32 @@ export const copyTrainText=(kind,name='',next='',reason='')=>({
  praise:name&&reason.trim()?'🚂 @'+name+' — thank you for '+reason.trim()+'! You are today’s member train conductor. All aboard!':'',
  next:next?'@'+next+' you’re next 🚂':''
 })[kind]||'';
+function recommendationHtml(model,english,state,preview=false){
+ const r=model.recommendations,c=model.candidates;
+ if(state.stale||!model.eligibilityVerified||!r?.items.length)return '<p class="native-muted">'+escape(state.stale?'Refresh failed; no current recommendation.':!model.eligibilityVerified?'Cooldown not verifiable; no recommendation.':c?.reason||'No eligible recommendation for this category.')+'</p>';
+ const t=(de,en)=>english?en:de;
+ const mode=r.mode;
+ const notes={
+  ranked:t('Top 20 zuerst gepr\u00fcft. Innerhalb der berechtigten Spieler: l\u00e4ngste Wartezeit, weniger dokumentierte Fahrten, dann Rang.','Top 20 checked first. Among eligible players: longest wait, fewer recorded rides, then rank.'),
+  reference:t('Referenzstand: erst aktuelle Rangliste im Spiel pr\u00fcfen.','Reference snapshot: verify the current ranking in game first.'),
+  winner:t('Dokumentierter, berechtigter Dice-Gewinner.','Recorded eligible Dice winner.'),
+  members:t('Best\u00e4tigte 6/6 VS-Tage zuerst, danach best\u00e4tigtes Spendenziel, Wartezeit und Fahrten.','Verified 6/6 VS goal days first, then verified donation goal, waiting time and rides.'),
+  'war-review':t('Keine verifizierte individuelle Kriegsleistung. Faire Vorauswahl; Kriegsbeitrag im Spiel pr\u00fcfen.','No verified individual war contribution. Fair shortlist; check war contribution in game.'),
+  'game-review':t('Nur falls kein Spiel stattfand: Members Day. Gewinner vorher pr\u00fcfen.','Members Day only if no game took place. Check the winner first.')
+ };
+ const cards=r.items.map((m,i)=>{
+  const e=m.evidence;
+  const primary=c.kind==='ranked'?'#'+m.rank+' | '+m.points.toLocaleString('en-US')+(c.theme==='VS Hero'?' VS':' tech donations')+' | '+c.sourceWeek:
+   c.kind==='game'?'Dice Game winner':e.goalDays!==null?e.goalDays+'/6 VS goal days | '+e.vsWeek:t('Keine vollst\u00e4ndigen VS-Daten der Vorwoche','No complete prior-week VS evidence');
+  const facts=[primary];
+  if(c.kind!=='ranked'&&e.vsTotal!==null)facts.push(e.vsTotal.toLocaleString('en-US')+' VS');
+  if(c.theme!=='Donation King'&&e.donations!==null)facts.push(e.donations.toLocaleString('en-US')+' tech donations | '+e.donationWeek+(e.donationGoal===true?' | goal met':''));
+  facts.push(m.waitingSince?t('Letzter bekannter Termin: ','Last known ride/assignment: ')+m.waitingSince:t('Kein fr\u00fcherer Termin dokumentiert','No prior date documented'));
+  facts.push((m.recordedRides??0)+' '+t('dokumentierte Fahrten','recorded rides'));
+  return '<article class="native-duty-recommendation" '+(preview?'data-train-preview-recommendation':'data-train-recommendation')+'><div><small>'+escape(i===0&&(['ranked','winner'].includes(mode)||mode==='members'&&(e.goalDays===6||e.donationGoal===true))?t('Erste Wahl','First choice'):t('Vorschlag','Suggestion')+' '+(i+1))+'</small><strong data-native-no-translate>'+escape(m.name)+'</strong><p>'+facts.map(escape).join(' | ')+'</p></div>'+(preview?'':'<button type="button" class="'+(i===0?'native-duty-primary':'')+'" data-train-use-member="'+escape(m.id)+'" aria-pressed="'+String(state.selectedMemberId===m.id)+'">'+(state.selectedMemberId===m.id?t('Ausgew\u00e4hlt','Selected draft'):t('Ausw\u00e4hlen','Choose'))+'</button>')+'</article>';
+ }).join('');
+ return '<section class="native-duty-recommendations"><h4>'+(preview?t('Vorschau f\u00fcr ','Preview for ')+model.date:t('Wem den Zug geben?','Who should receive Train 2?'))+'</h4><p class="native-muted">'+escape(notes[mode]||'')+'</p>'+cards+'<p class="native-muted">'+(preview?t('Planungsvorschau, am Tag selbst neu pr\u00fcfen. Keine Zuweisung.','Planning preview; recheck on the day. No assignment.'):t('Nur Vorschl\u00e4ge. Online-Status und Beitrag im Spiel pr\u00fcfen. Keine automatische Vergabe.','Suggestions only. Check availability and contribution in game. No automatic assignment.'))+'</p></section>';
+}
 function candidateHtml(model,english,state={}){
  const c=model.candidates;
  if(!c)return '';
@@ -387,7 +475,9 @@ export function trainTimetableHtml(state,lang='en'){
   '<p class="native-muted">'+(state.registryWriteEnabled?t('Luna-Test: Planungen und Nachrichten speichern keine Fahrten oder VIPs. Nur ausdrücklich bestätigte Namenszuordnungen werden in der Mitgliederakte gespeichert.','Luna test: plans and messages do not save rides or VIPs. Only explicitly confirmed name links are saved in the member registry.'):t('Luna-Test: nur lokale Planung. Keine Datenbankänderung durch die Tabellenvorschau.','Luna test: local planning only. The spreadsheet preview does not write to the database.'))+'</p>'+
   (day?.notes?'<p class="native-duty-note" data-native-no-translate>Notes: '+escape(day.notes)+'</p>':'')+
   (model&&day?.legacyConflicts?'<p class="native-timetable-warning">'+t('Bestehender Datenbankeintrag weicht ab. Kein Überschreiben.','Existing database entry differs. No overwrite.')+'</p>':'')+
-  (model?'<details class="native-fold native-duty-candidates" '+(model.candidates?.items?.length&&!monday&&!day?.slots[1]?.source?'open':'')+'><summary>'+t('Kandidaten für Zug 2','Candidates for Train 2')+' · '+(model.candidates?.items?.length||0)+'</summary><div class="native-fold-body">'+candidateHtml(model,en,state)+'</div></details>':'')+
+  (model&&!monday&&!day?.slots[1]?.source?recommendationHtml(model,en,state):'')+
+  (model?.nextOpenRecommendation?'<details class="native-fold native-duty-next-preview" '+(monday||day?.slots[1]?.source?'open':'')+'><summary>'+t('N\u00e4chster freier Mitgliederzug','Next open member train')+' | '+escape(model.nextOpenRecommendation.date)+'</summary><div class="native-fold-body">'+recommendationHtml(model.nextOpenRecommendation,en,state,true)+'</div></details>':'')+
+  (model?'<details class="native-fold native-duty-candidates"><summary>'+t('Kandidaten für Zug 2','Candidates for Train 2')+' · '+(model.candidates?.items?.length||0)+'</summary><div class="native-fold-body">'+((day?.slots[1]?.source&&!monday)?'<p class="native-muted">'+t('Zug 2 ist bereits eingetragen. Nur bei vereinbartem Wechsel neu ausw\u00e4hlen.','Train 2 already has a sheet entry. Choose an alternative only for an agreed swap.')+'</p>'+recommendationHtml(model,en,state):'')+candidateHtml(model,en,state)+'</div></details>':'')+
   '<p class="native-muted">'+(model?.vipCoverage?'VIP list: fewest recorded selections first; historical coverage may be incomplete.':'VIP history unavailable; alphabetical list only.')+'</p>'+review+'<div class="native-duty-workspace"><section class="native-duty-work-card">'+tasks+'</section><section class="native-duty-work-card">'+messages+'</section></div>'+
   (model?
   '<details class="native-fold"><summary>'+t('Rotation & nächste 6 Tage','Rotation & next 6 days')+'</summary><div class="native-fold-body native-list">'+

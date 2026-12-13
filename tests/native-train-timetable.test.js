@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,rankTrainVips,candidateReason,trainHandover,trainIdentityChoices} from '../assets/native-train-timetable.js';
+import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,rankTrainVips,candidateReason,trainHandover,trainIdentityChoices,recommendTrainCandidates} from '../assets/native-train-timetable.js';
 const header=' ,Date,Train No. 1 (R4),Train No. 2 (R3),Notes\r\n';
 const members=[
  ...Array.from({length:5},(_,i)=>({id:'o'+i,name:'Officer '+i,rank:'R4',status:'active'})),
@@ -352,5 +352,75 @@ test('Four device-local links are not unresolved; only compact confirmed names a
  const options=trainIdentityChoices(review,model.identityOptions,'Member C',review.localId);
  assert.match(options,/value="m3"/);
  assert.doesNotMatch(options,/value="m4"/);
+ dom.window.close();
+});
+
+test('Ranked reward shortlist prioritises fairness only inside verified top twenty; five maximum',()=>{
+ const today='2026-12-13',eligible=people.map((p,i)=>({...p,last:'2026-11-01',assigned:i===0?'2026-11-28':'2026-11-02',recordedRides:i===1?0:3}));
+ const candidates=rankTrainCandidates({today,eligible,vsWeeks:[{week:'2026-W50',state:'final',members:people}]});
+ const r=recommendTrainCandidates({today,candidates});
+ assert.equal(r.mode,'ranked');assert.equal(r.items.length,5);assert.equal(r.items[0].id,'rank-1');
+ assert.ok(r.items.every(m=>m.rank<=20));assert.ok(!r.items.some(m=>m.id==='rank-0'));
+ assert.equal(recommendTrainCandidates({today,candidates:{...candidates,provisional:true}}).mode,'reference');
+ assert.equal(recommendTrainCandidates({today,candidates:{...candidates,kind:'unavailable'}}).items.length,0);
+});
+test('Members Day uses confirmed six daily goals and verified donation goal before waiting time; missing is not zero',()=>{
+ const today='2026-12-15';
+ const eligible=[{id:'a',name:'A',last:'2026-11-01'},{id:'b',name:'B',last:'2026-11-05'},{id:'c',name:'C',last:'2026-11-07'},{id:'d',name:'D',last:'2026-11-02'}];
+ const candidates=rankTrainCandidates({today,eligible});
+ const days=Array.from({length:6},(_,weekday)=>({weekday,verified:true,points:3600000}));
+ const vsWeeks=[{week:'2026-W50',state:'final',members:[{id:'b',days},{id:'c',days},{id:'d',days:days.slice(1)}]}];
+ const donationWeeks=[{week:'2026-W50',is_complete:true,members:[{id:'b',points:10000},{id:'c',points:50000},{id:'d',points:40000}]}];
+ const r=recommendTrainCandidates({today,candidates,vsWeeks,donationWeeks,donationMinimum:20000});
+ assert.deepEqual(r.items.map(m=>m.id),['c','b','d','a']);
+ assert.equal(r.items[3].evidence.goalDays,null);assert.equal(r.items[3].evidence.donations,null);
+ assert.equal(candidateReason(r.items[0],candidates,r.items[0]),'achieving all 6 VS daily goals in 2026-W50 and your 50,000 verified tech donations in 2026-W50');
+ const old=recommendTrainCandidates({today,candidates,vsWeeks:vsWeeks.map(w=>({...w,week:'2026-W49'}))});
+ assert.equal(old.items[0].id,'a');assert.equal(old.items[0].evidence.vsTotal,null);
+ const provisional=recommendTrainCandidates({today,candidates,vsWeeks:vsWeeks.map(w=>({...w,state:'provisional'}))});
+ assert.equal(provisional.items[0].evidence.goalDays,null);
+});
+test('War Hero is a fairness shortlist, not a fictional combat ranking; Monday none',()=>{
+ const eligible=people.slice(0,7);
+ const today='2026-12-12',candidates=rankTrainCandidates({today,eligible});
+ const r=recommendTrainCandidates({today,candidates});
+ assert.equal(r.mode,'war-review');assert.equal(r.items.length,5);
+ assert.equal(candidateReason(r.items[0],candidates,r.items[0]),'');
+ assert.equal(recommendTrainCandidates({today:'2026-12-14',candidates}).items.length,0);
+});
+test('Unresolved VS rows and wrong declared population prevent top-20 recommendation',()=>{
+ const today='2026-12-13',eligible=people;
+ for(const invalid of [{scopeMembers:26},{unresolvedPlayerDays:1}]){
+  const candidates=rankTrainCandidates({today,eligible,vsWeeks:[{week:'2026-W50',state:'final',members:people,...invalid}]});
+  assert.equal(candidates.kind,'unavailable');
+ }
+});
+test('Recommendation cards precede the collapsed full list; existing assignment is never overwritten',()=>{
+ const model=buildTrainTimetable({rows,members,today:'2026-12-10'});
+ const dom=new JSDOM(trainTimetableHtml({model},'en'));
+ const q=s=>dom.window.document.querySelector(s);
+ assert.ok(q('[data-train-recommendation]'));assert.equal(q('.native-duty-candidates').open,false);
+ assert.equal(q('[data-train-recommendation] button').getAttribute('data-train-use-member'),'m2');
+ dom.window.close();
+ const occupied=buildTrainTimetable({rows:rows.map(r=>r.date==='2026-12-10'?{...r,two:'Member B'}:r),members,today:'2026-12-10'});
+ const existing=new JSDOM(trainTimetableHtml({model:occupied},'en'));
+ assert.ok(existing.window.document.querySelector('.native-duty-candidates').textContent.includes('already has a sheet entry'));
+ assert.equal(existing.window.document.querySelector('[data-train-recommendation]').closest('details').open,false);
+ existing.window.close();
+});
+
+test('Next open member train preview uses its own date and cooldown, without creating an assignment or today action',()=>{
+ const plan=rows.map(r=>r.date==='2026-12-13'?{...r,two:'Member B'}:r);
+ const model=buildTrainTimetable({rows:plan,members,today:'2026-12-13'});
+ const preview=model.nextOpenRecommendation;
+ assert.equal(preview.date,'2026-12-15');
+ assert.ok(preview.recommendations.items.some(m=>m.id==='m3'));
+ assert.ok(!preview.recommendations.items.some(m=>m.id==='m2'));
+ assert.equal(model.upcoming[2].slots[1].source,'');
+ const dom=new JSDOM(trainTimetableHtml({model},'en'));
+ const q=s=>dom.window.document.querySelector(s);
+ assert.equal(q('.native-duty-next-preview').open,true);
+ assert.ok(q('[data-train-preview-recommendation]'));
+ assert.equal(q('.native-duty-next-preview [data-train-use-member]'),null);
  dom.window.close();
 });

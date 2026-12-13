@@ -20,8 +20,20 @@ const fixture=role=>`(() => {
  let aliases=[{alias:'Prior & Exact',normalized:'prior & exact',origin:'historical',verified:true}];
  window.fetch=(input,options={})=>{
   const path=new URL(input,location.href).pathname;
+  if(window.__trainRecommendationsFixture&&new URL(input,location.href).hostname==='docs.google.com'){
+   const csv=[' ,Date,Train No. 1 (R4),Train No. 2 (R3),Notes','Wed,2026-12-09,Officer 0,,','Thu,2026-12-10,Officer 1,,','Fri,2026-12-11,Officer 2,,','Sat,2026-12-12,Officer 3,,','Sun,2026-12-13,Officer 4,,','Mon,2026-12-14,Leader,Leader,','Tue,2026-12-15,Officer 0,,'].join(String.fromCharCode(10));
+   return Promise.resolve(new Response(csv,{headers:{'Content-Type':'text/csv'}}));
+  }
   if(!path.startsWith('/api/'))return original(input,options);
   const json=(value,status=200)=>Promise.resolve(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}}));
+  if(window.__trainRecommendationsFixture){
+   const roster=[...Array.from({length:5},(_,i)=>({id:'o'+i,name:'Officer '+i,rank:'R4',status:'active'})),{id:'r5',name:'Leader',rank:'R5',status:'active'},...Array.from({length:7},(_,i)=>({id:'m'+i,name:'Synthetic member '+i,rank:'R3',status:'active'}))];
+   if(path==='/api/train-manager')return json({today:'2026-12-15',calendar:[],counts:{},history:[{date:'2026-12-12',status:'completed',linked:true,member_id:'m0'}],members:roster,absences:[{member_id:'m1',start_date:'2026-12-15',end_date:'2026-12-15'}],vip_passengers:[]});
+   if(path==='/api/members'||path==='/api/identity-options')return json(roster);
+   if(path==='/api/train-rotation')return json(null);
+   if(path==='/api/vs-intelligence')return json({weeks:[{week:'2026-W50',state:'final',threshold:3600000,members:[{id:'m3',days:Array.from({length:6},(_,weekday)=>({weekday,verified:true,points:4000000}))}]}]});
+   if(path==='/api/donations-intelligence')return json({minimum:20000,weeks:[{week:'2026-W50',is_complete:true,members:[{id:'m3',points:30000}]}]});
+  }
   if(path==='/api/native-login')return json({token:'synthetic-only',name:'Synthetic Officer',role:'${role}'});
   if(path==='/api/session')return json({authenticated:true,reviewWritesEnabled:true});
   if(path==='/api/overview')return json({active:2,reviews:cases.length});
@@ -111,6 +123,28 @@ async function browserQA(executable,role){
   }
   await evaluate(`(()=>{const form=document.querySelector('#native-officer-login');form.elements.code.value='synthetic';form.requestSubmit()})()`);
   await until(`Boolean(document.querySelector('[data-officer-tab=more]'))`);
+  async function checkTrainRecommendations(){
+  await evaluate(`(()=>{window.__trainRecommendationsFixture=true;localStorage.setItem('rzsn-train-source:device','https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit?gid=42');document.querySelector('[data-officer-tab=train]').click()})()`);
+  await until(`document.querySelectorAll('[data-train-recommendation]').length===5`);
+  assert.equal(await evaluate(`document.querySelector('[data-train-recommendation] button').dataset.trainUseMember`),'m3');
+  assert.equal(await evaluate(`document.querySelector('[data-train-use-member="m0"]')===null&&document.querySelector('[data-train-use-member="m1"]')===null`),true);
+  for(const width of [320,375,390,430])for(const theme of ['dark','light']){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:2,mobile:true});
+   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme}]});
+   assert.ok(await evaluate(`document.documentElement.scrollWidth`)<=width,executable+' train recommendations '+width+' '+theme+': horizontal scroll');
+  }
+  const writesBeforeRecommendation=await evaluate(`window.__syntheticWrites.length`);
+  await evaluate(`document.querySelector('[data-train-recommendation] button').click()`);
+  assert.equal(await evaluate(`document.querySelector('[data-train-message-name]').value`),'Synthetic member 3');
+  assert.match(await evaluate(`document.querySelector('[data-train-message-reason]').value`),/6 VS daily goals.*30,000 verified tech donations/);
+  assert.equal(await evaluate(`window.__syntheticWrites.length`),writesBeforeRecommendation);
+  await evaluate(`(()=>{window.__trainRecommendationsFixture=false;localStorage.removeItem('rzsn-train-source:device')})()`);
+  }
+  if(process.argv.includes('--train')){
+   await checkTrainRecommendations();
+   socket.close();
+   return executable.split('\\').at(-1)+' '+role+': recommendation flow passed at 320, 375, 390, 430 px, dark/light';
+  }
   await evaluate(`document.querySelector('[data-officer-tab=more]').click()`);
   await until(`Boolean(document.querySelector('[data-officer-tab=reviews]'))`);
   await evaluate(`document.querySelector('[data-officer-tab=reviews]').click()`);
@@ -165,6 +199,7 @@ async function browserQA(executable,role){
    await send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:2,mobile:true});
    assert.ok(await evaluate(`document.documentElement.scrollWidth`)<=width,`${executable} train repair ${width}: horizontal scroll`);
   }
+  await checkTrainRecommendations();
   await evaluate(`document.querySelector('[data-officer-tab=members]').click()`);
   await until(`Boolean(document.querySelector('[data-native-member]'))`);
   await evaluate(`document.querySelector('[data-native-member]').click()`);
@@ -180,7 +215,7 @@ async function browserQA(executable,role){
   await until(`document.querySelector('[data-native-alias-count]')?.textContent==='2'`);
   assert.equal(await evaluate(`document.querySelector('[data-native-alias-list] li:last-child').textContent`),'Exact New Name');
   socket.close();
-  return `${executable.split('\\').at(-1)} ${role}: ${measures.join(', ')}; synthetic OCR, train repair, and member aliases passed`;
+  return `${executable.split('\\').at(-1)} ${role}: ${measures.join(', ')}; synthetic OCR, train repair, train recommendations, and member aliases passed`;
  }finally{
   child.kill();await delay(250);
   await rm(profile,{recursive:true,force:true,maxRetries:8,retryDelay:200});
