@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,rankTrainVips,candidateReason,trainHandover} from '../assets/native-train-timetable.js';
+import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,rankTrainVips,candidateReason,trainHandover,trainIdentityChoices} from '../assets/native-train-timetable.js';
 const header=' ,Date,Train No. 1 (R4),Train No. 2 (R3),Notes\r\n';
 const members=[
  ...Array.from({length:5},(_,i)=>({id:'o'+i,name:'Officer '+i,rank:'R4',status:'active'})),
@@ -215,11 +215,19 @@ test('Authenticated setup is read-only; explicit alias confirmation handles conf
  dom.window.confirm=()=>true;
  let review=q('[data-train-identity-row]');
  assert.ok(review);
+ assert.match(q('.native-duty-identity-status').textContent,/1 (unresolved name links|offene Namenszuordnungen)/);
+ assert.equal(review.querySelector('select option[value="m2"]'),null);
+ const search=review.querySelector('[data-train-identity-search]');
+ search.value='Member B';search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+ assert.ok(review.querySelector('select option[value="m2"]'));
  review.querySelector('select').value='m2';
  review.querySelector('button').click();
  await until(()=>q('[data-train-identity-row]')!==review&&q('[data-train-identity-row]')?.querySelector('select').value==='m2');
  assert.equal(calls.filter(c=>c.method!=='GET').length,2);
  assert.equal(q('.native-duty-identity').open,false);
+ assert.match(q('.native-duty-identity-status').textContent,/0 (unresolved name links|offene Namenszuordnungen).*1 (confirmed locally|lokal best)/);
+ assert.match(q('.native-duty-local-edit summary').textContent,/Sheet B.*Member B/);
+ assert.equal(q('.native-duty-local-edit').open,false);
  ALLIANCE_CONFIG.trainRegistryWriteEnabled=true;
  review=q('[data-train-identity-row]');
  review.querySelector('button').click();
@@ -326,4 +334,23 @@ test('Friday prioritises only the recorded eligible game winner; no winner is no
  assert.equal(candidateReason(r.items[0],r),'winning the recorded Dice Game');
  assert.equal(rankTrainCandidates({...args,diceResults:[{ride_date:args.today,winner_id:'m4'}]}).kind,'unavailable');
  assert.match(rankTrainCandidates({...args,diceResults:[]}).reason,/Check whether a game took place/);
+});
+
+test('Four device-local links are not unresolved; only compact confirmed names and targeted search appear',()=>{
+ const plan=[...rows,{date:'2026-12-16',one:'Short A',two:'Short B',notes:''},{date:'2026-12-17',one:'Short C',two:'Short D',notes:''}];
+ const model=buildTrainTimetable({rows:plan,members,today:'2026-12-16',confirmedNames:{'short a':'o1','short b':'m1','short c':'o2','short d':'m2'}});
+ const dom=new JSDOM(trainTimetableHtml({model},'en'));
+ const q=s=>dom.window.document.querySelector(s);
+ assert.match(q('.native-duty-identity-status').textContent,/0 unresolved name links.*4 confirmed locally/);
+ assert.equal(q('.native-duty-local-links').open,false);
+ assert.equal(dom.window.document.querySelectorAll('.native-duty-local-edit').length,4);
+ assert.match(q('.native-duty-local-edit summary').textContent,/Short A.*Officer 1/);
+ const local=q('.native-duty-local-edit select');
+ assert.equal(local.options.length,2);
+ assert.equal(local.value,'o1');
+ const review=model.identityReviews[0];
+ const options=trainIdentityChoices(review,model.identityOptions,'Member C',review.localId);
+ assert.match(options,/value="m3"/);
+ assert.doesNotMatch(options,/value="m4"/);
+ dom.window.close();
 });

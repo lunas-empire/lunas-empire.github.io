@@ -206,3 +206,16 @@ No live database or spreadsheet mutations, no production deployment.
 Synthetic tests verify interaction, name reset, VIP conflict, clipboard,
 source-only month and ranking safeguards. Authenticated live and physical
 iPhone QA remain separate acceptance steps.
+
+
+## 2026-12-13 - Train identity review clarity
+
+Locally confirmed aliases no longer count as unresolved reviews. The dashboard
+shows separate counts and a collapsed compact source-to-member list; edit
+controls search the authenticated in-memory roster rather than showing every
+member in each dropdown. Verified aliases and exact IDs continue to take
+precedence. Setup links accept nonconflicting verified entries independently
+and retain conflicting entries for review. The private spreadsheet and tab
+were confirmed against the original Google Sheets metadata and header.
+No private names, spreadsheet IDs, database writes or production changes.
+The existing shared-D1 write gate remains disabled.

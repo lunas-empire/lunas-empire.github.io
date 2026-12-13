@@ -25,7 +25,7 @@ import {createAllianceAnalysisController} from './alliance-analysis.js';
 import {diceHistory} from './dice-winners.js';
 import {formerArchiveFromTrain} from './former-train-archive.js';
 import {renderImpactWarnings} from './native-impact-warnings.js';
-import {buildTrainTimetable,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan,trainSheetExportUrl,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,filterTrainCandidates,candidateReason,trainHandover} from './native-train-timetable.js';
+import {buildTrainTimetable,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan,trainSheetExportUrl,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,filterTrainCandidates,candidateReason,trainHandover,trainIdentityChoices} from './native-train-timetable.js';
 const apiBase=ALLIANCE_CONFIG.commandCenterEmbedUrl.replace('/?embed=1','');
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 let sessionToken='',officer=null,panel='overview',cache={},pageLimit=20,historyLimit=20,activityLimit=30,registryFilter='all',activityCategory='all',activityGroupBy='type';
@@ -2925,6 +2925,12 @@ export function initNativeAdmin(mount){
   if(!sessionToken||panel!=='train')return;
   if(event.target.matches?.('[data-train-sheet-filter]'))filterTrainPlan(event.target.closest('[data-native-train-timetable]'),event.target.value);
   if(event.target.matches?.('[data-train-candidate-filter]'))filterTrainCandidates(event.target.closest('[data-native-train-timetable]'),event.target.value);
+  if(event.target.matches?.('[data-train-identity-search]')){
+   const row=event.target.closest('[data-train-identity-row]');
+   const model=cache.trainSheet?.model,review=model?.identityReviews.find(r=>r.key===row.dataset.trainIdentityKey);
+   const select=row.querySelector('[data-train-identity-select]');
+   if(review&&select)select.innerHTML=trainIdentityChoices(review,model.identityOptions,event.target.value,select.value,officerLanguage(mount.ownerDocument));
+  }
   const draftFields={'trainMessageName':'messageName','trainMessageReason':'messageReason','trainMessageNext':'messageNext','trainMessageNotes':'messageNotes'};
   if(event.target.matches?.('[data-train-message-name],[data-train-message-reason],[data-train-message-next],[data-train-message-notes]')){
    cache.trainSheet??={checked:new Set()};
@@ -3077,22 +3083,18 @@ export function initNativeAdmin(mount){
     if(state.setupLinks?.length){
      const verified=resolveSetupLinks(state.setupLinks,members);
      const conflicting=Object.entries(verified.links).filter(([alias,id])=>Object.hasOwn(confirmedNames,alias)&&confirmedNames[alias]!==id);
-     if(!verified.issues.length&&!conflicting.length){
-      const fresh=Object.entries(verified.links).filter(([alias,id])=>confirmedNames[alias]!==id);
-      if(fresh.length&&window.confirm('Save these confirmed sheet name links on this device?\n'+fresh.map(([alias,id])=>alias+' → '+members.find(m=>m.id===id).name).join('\n'))){
-       confirmedNames={...confirmedNames,...verified.links};
-       window.localStorage.setItem('rzsn-train-links:'+encodeURIComponent(officer?.name||'')+':'+trainSheetExportUrl(source),JSON.stringify(confirmedNames));
-      }
-      state.setupLinks=[];
-     }else{
-      state.setupLinks=[];
-      status.textContent='Setup names conflict with the current registry; review them manually.';
+     const fresh=Object.entries(verified.links).filter(([alias,id])=>!Object.hasOwn(confirmedNames,alias));
+     if(fresh.length&&window.confirm('Save these confirmed sheet name links on this device?\n'+fresh.map(([alias,id])=>alias+' → '+members.find(m=>m.id===id).name).join('\n'))){
+      confirmedNames={...confirmedNames,...Object.fromEntries(fresh)};
+      window.localStorage.setItem('rzsn-train-links:'+encodeURIComponent(officer?.name||'')+':'+trainSheetExportUrl(source),JSON.stringify(confirmedNames));
      }
+     state.setupLinks=[];
+     state.setupNotice=verified.issues.length||conflicting.length?'Some setup names could not be verified or conflict with saved links; review only those names.':'';
     }
     const model=buildTrainTimetable({rows,members,confirmedNames,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents),vipHistory:Array.isArray(cache.trains.vip_passengers)?cache.trains.vip_passengers:null,diceResults:cache.dice});
     if(state.selectedMemberId){const refreshed=model.candidates.items.find(m=>m.id===state.selectedMemberId);if(!refreshed){state.selectedMemberId=null;state.messageName=undefined;state.messageReason='';}else{state.messageName=refreshed.name;state.messageReason=candidateReason(refreshed,model.candidates);}}
     for(const slot of ['1','2'])if(state.vipDraft?.[slot]&&(!model.vipOptions.some(m=>m.id===state.vipDraft[slot])||state.vipDraft[slot]===state.selectedMemberId))state.vipDraft[slot]='';
-    cache.trainSheet={...state,stale:false,registryWriteEnabled:ALLIANCE_CONFIG.trainRegistryWriteEnabled===true,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates · no database write'+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')};
+    cache.trainSheet={...state,stale:false,registryWriteEnabled:ALLIANCE_CONFIG.trainRegistryWriteEnabled===true,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates · no database write'+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')+(state.setupNotice?' | '+state.setupNotice:'')};
     try{mount.ownerDocument.defaultView.localStorage.setItem('rzsn-train-source:device',trainSheetExportUrl(source));}catch{}
     // Refresh only the daily projection: keep any open legacy editor intact.
     const updatedSection=mount.ownerDocument.createElement('div');

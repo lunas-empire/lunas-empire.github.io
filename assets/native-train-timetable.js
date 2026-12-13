@@ -169,7 +169,6 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
   const r=mappedByDate.get(date),monday=dow(date)===0,officer=expected(date);
   const slots=(r?.slots||[resolve(''),resolve('')]).map((s,i)=>{
    const warnings=[],member=s.member,role=monday?'R5':i===0?'R4':'R3';
-   if(s.localOnly)warnings.push('Device-only link: confirm in member registry');
    if(s.source&&!member)warnings.push(s.identity==='ambiguous'?'Ambiguous ID':'Unresolved ID');
    if(member&&date>=today&&(member.status!=='active'||member.rank!==role))warnings.push('Current rank/status differs from '+role);
    if(member&&date>=today&&absences.some(a=>a.member_id===member.id&&a.start_date<=date&&a.end_date>=date))warnings.push('Absent');
@@ -318,7 +317,7 @@ function candidateHtml(model,english,state={}){
 }
 function dayHtml(day,english){
  const slotHtml=(s,i)=>'<div class="native-timetable-slot"><small>TRAIN '+(i+1)+' · '+s.role+'</small><strong data-native-no-translate>'+escape(s.source||'—')+'</strong>'+
-  (s.member?'<small data-native-no-translate>'+escape(s.member.name)+' · '+escape(s.member.rank)+'</small>':'')+
+  (s.member?'<small data-native-no-translate>'+escape(s.member.name)+' · '+escape(s.member.rank)+(s.localOnly?' | '+(english?'Local link':'Lokal zugeordnet'):'')+'</small>':'')+
   (s.expected?'<small data-native-no-translate>Rotation: '+escape(s.expected.name)+'</small>':'')+
   (s.warnings.length?'<span class="native-timetable-warning">'+s.warnings.map(escape).join(' · ')+'</span>':'')+'</div>';
  return '<article class="native-timetable-day"><header><b>'+escape(day.date)+'</b><span>'+escape(day.theme)+'</span></header><div class="native-timetable-slots">'+day.slots.map(slotHtml).join('')+'</div>'+
@@ -326,6 +325,28 @@ function dayHtml(day,english){
   (day.legacyConflicts?'<p class="native-timetable-warning">'+(english?'Existing assignment differs; no automatic overwrite.':'Bestehender Eintrag weicht ab; keine automatische Überschreibung.')+'</p>':'')+
   (day.logs?.length?'<details class="native-fold"><summary>Alliance log appointments · '+day.logs.length+'</summary><div class="native-fold-body">'+day.logs.map(p=>'<p data-native-no-translate>'+escape(p.timestamp)+' · '+escape(p.name)+' · '+(p.matchedSlots.length===1?'Matches planned slot '+p.matchedSlots[0]:p.matchedSlots.length>1?'Both slots match; slot unknown':'No linked plan match')+'</p>').join('')+'<p class="native-muted">Appointments only — no proof of departure or completed ride.</p></div></details>':'')+
   (!day.hasSource?'<p class="native-muted">'+(english?'No source row.':'Keine Tabellenzeile.')+'</p>':'')+'</article>';
+}
+// Search only the in-memory authenticated roster. Never guess a selected ID.
+export function trainIdentityChoices(review,members,query='',selected='',lang='en'){
+ const needle=normalize(query),current=selected||review.localId||'';
+ const suggestions=new Set((review.suggestions||[]).map(m=>m.id));
+ const matches=members.filter(m=>m.id&&(m.id===current||(needle?normalize(m.name+' '+m.id).includes(needle):suggestions.has(m.id))));
+ matches.sort((a,b)=>Number(b.id===current)-Number(a.id===current)||Number(suggestions.has(b.id))-Number(suggestions.has(a.id))||a.name.localeCompare(b.name));
+ return '<option value="">'+(lang==='de'?'Mitglied auswählen':'Choose member')+'</option>'+matches.map(m=>'<option value="'+escape(m.id)+'" '+(current===m.id?'selected':'')+'>'+escape(m.name)+' | '+escape(m.rank||'?')+'</option>').join('');
+}
+function trainIdentityReviewHtml(model,state,lang){
+ const en=lang!=='de',t=(de,english)=>en?english:de;
+ const open=(model?.identityReviews||[]).filter(r=>!r.localId);
+ const local=(model?.identityReviews||[]).filter(r=>r.localId);
+ const editor=r=>'<div class="native-duty-identity-editor"><label>'+t('Mitglied suchen','Search member')+'<input type="search" data-train-identity-search aria-label="'+escape(t('Mitglied suchen','Search member'))+'" autocomplete="off" placeholder="'+escape(t('Spielername eingeben','Enter player name'))+'"></label><select data-train-identity-select aria-label="'+escape(t('Mitglied auswählen','Choose member'))+'">'+trainIdentityChoices(r,model.identityOptions,'','',lang)+'</select><button type="button" data-train-confirm-name="'+escape(r.key)+'">'+(state.registryWriteEnabled?t('Alias speichern','Save alias'):r.localId?t('Änderung speichern','Save change'):t('Lokal zuordnen','Link locally'))+'</button></div>';
+ const row=r=>{
+  const member=model.identityOptions.find(m=>m.id===r.localId);
+  return '<div class="native-duty-identity-row" data-train-identity-row data-train-identity-key="'+escape(r.key)+'">'+
+   (r.localId?'<details class="native-duty-local-edit"><summary><span data-native-no-translate>'+escape(r.source)+' → '+escape(member?.name||'')+'</span><small>'+t('Ändern','Edit')+'</small></summary>'+editor(r)+'</details>':'<strong data-native-no-translate>'+escape(r.source)+'</strong>'+editor(r))+'</div>';
+ };
+ return '<div class="native-duty-identity-status"><strong>'+open.length+' '+t('offene Namenszuordnungen','unresolved name links')+'</strong><small>'+local.length+' '+t('lokal bestätigt','confirmed locally')+'</small></div>'+
+  (open.length?'<details class="native-fold native-duty-identity" open><summary>'+t('Offene Namen pr?fen','Review unresolved names')+' | '+open.length+'</summary><div class="native-fold-body"><p class="native-muted">'+t('Nur sicher identische Spieler zuordnen. Suche auch nach fr?heren Namen in der Mitgliederakte.','Confirm only identical players. Check historical names in the member registry if needed.')+'</p>'+open.map(row).join('')+'</div></details>':'')+
+  (local.length?'<details class="native-fold native-duty-identity native-duty-local-links"><summary>'+t('Bestätigte lokale Zuordnungen','Confirmed local links')+' | '+local.length+'</summary><div class="native-fold-body"><p class="native-muted">'+(state.registryWriteEnabled?t('Für die Mitgliederakte zusätzlich bestätigen.','Confirm separately to save in the member registry.'):t('Diese Namen sind bereits zugeordnet. Keine weitere Aktion nötig; gespeichert nur in diesem Browser für deinen Login.','These names are linked already. No further action needed; stored in this browser for your login only.'))+'</p>'+local.map(row).join('')+'</div></details>':'');
 }
 export function trainTimetableHtml(state,lang='en'){
  const en=lang!=='de',t=(de,enText)=>en?enText:de;
@@ -340,7 +361,7 @@ export function trainTimetableHtml(state,lang='en'){
  const slot=(i)=>{
   const s=day?.slots[i],role=monday?'R5':i===0?'R4':'R3';
   const display=s?.member?.name||s?.source||s?.expected?.name||t('Noch nicht eingelesen','Not loaded yet');
-  const label=s?.member?t('Mitglied zugeordnet','Member linked'):s?.source?t('Zuordnung offen','Unlinked source name'):s?.expected?t('Rotationsvorschlag','Rotation suggestion'):t('Offen','Open');
+  const label=s?.localOnly?t('Lokal zugeordnet','Linked locally'):s?.member?t('Mitglied zugeordnet','Member linked'):s?.source?t('Zuordnung offen','Unlinked source name'):s?.expected?t('Rotationsvorschlag','Rotation suggestion'):t('Offen','Open');
   return '<article class="native-duty-train"><div class="native-duty-train-header"><span>TRAIN '+(i+1)+'</span><span class="native-duty-role">'+role+'</span></div>'+
    '<strong data-native-no-translate>'+escape(display)+'</strong><small>'+label+'</small>'+(s?.member&&s.source!==s.member.name?'<small data-native-no-translate>Sheet: '+escape(s.source)+'</small>':'')+
    (i===1&&selected?'<small data-train-selected-label data-native-no-translate>Draft: '+escape(selected.name)+' (not saved)</small>':'')+(s?.warnings.length?'<p class="native-timetable-warning">'+s.warnings.map(escape).join(' · ')+'</p>':'')+
@@ -354,10 +375,7 @@ export function trainTimetableHtml(state,lang='en'){
   '<button type="button" class="native-duty-primary" data-train-sheet-sync>'+t(model?'Aktualisieren':'Tabelle einlesen',model?'Refresh plan':'Load spreadsheet')+'</button>'+(sheetLink?'<a target="_blank" rel="noopener noreferrer" href="'+escape(sheetLink)+'">'+t('Tabelle öffnen','Open spreadsheet')+'</a>':'')+'</div>'+
   '<details class="native-fold native-duty-source-settings" '+(!state.source?'open':'')+'><summary>'+t('Tabellenverbindung','Spreadsheet connection')+'</summary><div class="native-fold-body"><label>Google Sheets · Train Conductor Overview<input data-train-sheet-url type="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…" value="'+escape(state.source||'')+'"></label><p class="native-muted">'+t('Die Verbindung wird auf diesem Gerät gespeichert. Linkwechsel hier möglich. Keine serverseitige Speicherung.','Connection saved on this device. Change the link here. No server storage.')+'</p></div></details>'+
   '<p data-train-sheet-status role="status" aria-live="polite"></p>';
- const review=model?.identityReviews?.length?'<details class="native-fold native-duty-identity" '+(model.identityReviews.some(r=>!r.localId)||state.registryWriteEnabled?'open':'')+'><summary>'+t('Namenszuordnung prüfen','Review name links')+' · '+model.identityReviews.length+'</summary><div class="native-fold-body"><p class="native-muted">'+(state.registryWriteEnabled?t('Nur bestätigen, wenn es sicher dieselbe Person ist. Die Bestätigung speichert den Alias in der Mitgliederakte und prüft ihn serverseitig.','Confirm only if it is the same person. Confirmation saves the alias in the member registry and verifies it with a separate read.'):t('Nur sicher identische Spieler zuordnen. Diese Zuordnung bleibt lokal; die Datenbankfreigabe fehlt.','Confirm only identical players. Links remain local; registry writes are not enabled.'))+'</p>'+
- model.identityReviews.map(r=>'<div class="native-duty-identity-row" data-train-identity-row><strong data-native-no-translate>'+escape(r.source)+'</strong><select data-train-identity-select><option value="">'+t('Mitglied auswählen','Choose member')+'</option>'+
- [...model.identityOptions].sort((a,b)=>Number(r.suggestions.some(x=>x.id===b.id))-Number(r.suggestions.some(x=>x.id===a.id))||a.name.localeCompare(b.name)).map(m=>'<option value="'+escape(m.id)+'" '+(r.localId===m.id?'selected':'')+'>'+(r.suggestions.some(x=>x.id===m.id)?'★ ':'')+escape(m.name)+' · '+escape(m.rank||'?')+'</option>').join('')+
- '</select><button type="button" data-train-confirm-name="'+escape(r.key)+'">'+(state.registryWriteEnabled?t('Alias speichern','Save alias'):r.localId?t('Lokale Zuordnung ändern','Change local link'):t('Lokal zuordnen','Link locally'))+'</button></div>').join('')+'</div></details>':'';
+ const review=model?trainIdentityReviewHtml(model,state,lang):'';
  const memberName=draftName;
  const nextName=state.messageNext||model?.nextOfficer?.name||'';
  const tasks='<div class="native-duty-check-heading"><h4>'+t('Dein Dienst heute','Today’s duty')+'</h4><span data-train-duty-count>'+checked.size+' / '+checklist.length+'</span></div><progress data-train-duty-progress max="'+checklist.length+'" value="'+checked.size+'" aria-label="Daily checklist progress"></progress><div class="native-timetable-checks">'+checklist.map((x,i)=>'<label class="native-check"><input type="checkbox" data-train-duty="'+i+'" '+(checked.has(i)?'checked':'')+'><span>'+escape(x)+'</span></label>').join('')+'</div><p class="native-muted">'+t('Checkliste bleibt in diesem Tab; keine Fahrtbestätigung.','Checklist stays in this tab; not ride confirmation.')+'</p>';
