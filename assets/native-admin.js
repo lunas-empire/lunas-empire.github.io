@@ -25,7 +25,7 @@ import {createAllianceAnalysisController} from './alliance-analysis.js';
 import {diceHistory} from './dice-winners.js';
 import {formerArchiveFromTrain} from './former-train-archive.js';
 import {renderImpactWarnings} from './native-impact-warnings.js';
-import {buildTrainTimetable,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan} from './native-train-timetable.js';
+import {buildTrainTimetable,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan,trainSheetExportUrl,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks} from './native-train-timetable.js';
 const apiBase=ALLIANCE_CONFIG.commandCenterEmbedUrl.replace('/?embed=1','');
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 let sessionToken='',officer=null,panel='overview',cache={},pageLimit=20,historyLimit=20,activityLimit=30,registryFilter='all',activityCategory='all',activityGroupBy='type';
@@ -34,7 +34,7 @@ const registryCompletions=new Map();
 let registryLoadTicket=0;
 let duelLeagueController=null;
 let trainHistoryFilters={member:'',date:''},trainHistoryExpanded=false;
-export function clearOfficer(){clearSourceImages();sessionGeneration++;registryCompletions.clear();registryLoadTicket++;statViewer.close();clearReviewImages();duelLeagueController?.destroy();duelLeagueController=null;sessionToken='';officer=null;cache={};panel='overview';pageLimit=20;historyLimit=20;trainHistoryFilters={member:'',date:''};trainHistoryExpanded=false;activityLimit=30;registryFilter='all';activityCategory='all';activityGroupBy='type';}
+export function clearOfficer(){pendingTrainSource='';pendingTrainLinks=[];clearSourceImages();sessionGeneration++;registryCompletions.clear();registryLoadTicket++;statViewer.close();clearReviewImages();duelLeagueController?.destroy();duelLeagueController=null;sessionToken='';officer=null;cache={};panel='overview';pageLimit=20;historyLimit=20;trainHistoryFilters={member:'',date:''};trainHistoryExpanded=false;activityLimit=30;registryFilter='all';activityCategory='all';activityGroupBy='type';}
 export const hasOfficer=()=>Boolean(sessionToken);
 const canManageSite=()=>officer?.role==='R5'||(officer?.role==='R4'&&officer?.siteOwner===true);
 async function request(path,options={}){
@@ -374,7 +374,9 @@ async function view(mount,{registrySnapshot=null}={}){
     request('/api/train-manager'),request('/api/train-dice').catch(()=>[]),request('/api/members').catch(()=>[])]);
     await formerArchiveFromTrain(cache.trains,cache.diceMembers);
     cache.rotation=await request('/api/train-rotation').catch(()=>null);
-   target.innerHTML='<div class="native-row"><h2>Zugplanung</h2><div class="native-row-actions"><button type="button" data-native-dice-date="'+e(cache.trains.today)+'">🎲 Dice Game</button><button data-native-new="train">+ Fahrer / Datum</button></div></div><div id="native-train-body"></div>';renderTrain(target);
+   target.innerHTML='<div id="native-train-body"></div>';renderTrain(target);
+   const sync=target.querySelector('[data-train-sheet-sync]');
+   if(cache.trainSheet?.source&&sync)sync.click();
   }else if(['tasks','absences','events'].includes(panel)){
    [cache.ops,cache.trains,cache.eventInsights]=await Promise.all([request('/api/operations'),panel==='events'?request('/api/train-manager').catch(()=>null):Promise.resolve(null),panel==='events'?request('/api/event-insights'):Promise.resolve(null)]);
    target.innerHTML='<div class="native-row"><h2>'+({tasks:'Admin-Aufgaben',absences:'Abwesenheiten & Vertretung',events:'Allianz-Events'}[panel])+'</h2><button data-native-new="'+panel+'">+ Eintragen</button></div>'+renderImpactWarnings(cache.ops.warnings||[],officerLanguage(target.ownerDocument))+'<div id="native-form"></div><div id="native-records"></div>';
@@ -1614,12 +1616,41 @@ function renderTrain(target){
  const plan=target.ownerDocument.createElement('div');
  cache.trainSheet??={checked:new Set()};
  if(cache.trainSheet.checkDay!==today){
-  let checked=[];try{checked=JSON.parse(sessionStorage.getItem('rzsn-train-checklist:'+encodeURIComponent(officer?.name||'')+':'+today)||'[]');}catch{}
+  let checked=[];try{checked=JSON.parse(target.ownerDocument.defaultView.sessionStorage.getItem('rzsn-train-checklist:'+encodeURIComponent(officer?.name||'')+':'+today)||'[]');}catch{}
   cache.trainSheet.checked=new Set(Array.isArray(checked)?checked.filter(i=>Number.isInteger(i)&&i>=0&&i<6):[]);
   cache.trainSheet.checkDay=today;
+  cache.trainSheet.messageName='';cache.trainSheet.messageReason='';cache.trainSheet.messageNext='';cache.trainSheet.vipDraft={};
+ }
+ cache.trainSheet.today=today;
+ if(cache.trainSheet.model?.upcoming[0]?.date!==today)cache.trainSheet.model=null;
+ if(!cache.trainSheet.source){
+  try{const w=target.ownerDocument.defaultView,k='rzsn-train-source:'+encodeURIComponent(officer?.name||'');
+  cache.trainSheet.source=w.localStorage.getItem('rzsn-train-source:device')||w.localStorage.getItem(k)||w.sessionStorage.getItem(k)||'';}catch{}
+ }
+ if(pendingTrainSource){
+  const next=pendingTrainSource;pendingTrainSource='';
+  let same=false;try{same=!!cache.trainSheet.source&&trainSheetExportUrl(cache.trainSheet.source)===next;}catch{}
+  // A provisioning link must not silently overwrite a different saved source.
+  if(!cache.trainSheet.source||same||target.ownerDocument.defaultView.confirm('Replace the saved train spreadsheet with the supplied link?')){
+   if(!same){cache.trainSheet.source=next;cache.trainSheet.model=null;}
+   cache.trainSheet.setupLinks=pendingTrainLinks;
+  }
+  pendingTrainLinks=[];
+  try{target.ownerDocument.defaultView.history.replaceState(null,'','#admin');}catch{}
  }
  plan.innerHTML=trainTimetableHtml(cache.trainSheet,lang);
- target.querySelector('#native-train-body').prepend(plan.firstElementChild);
+ const trainBody=target.querySelector('#native-train-body');
+ const legacy=target.ownerDocument.createElement('details');legacy.className='native-fold native-train-legacy';
+ const legacyHeading=target.ownerDocument.createElement('summary');legacyHeading.textContent=lang==='de'?'Bisherige Ein-Zug-Verwaltung & Historie':'Legacy single-train database & history';
+ const legacyBody=target.ownerDocument.createElement('div');legacyBody.className='native-fold-body';
+ const legacyActions=target.ownerDocument.createElement('div');legacyActions.className='native-row-actions';
+ legacyActions.innerHTML='<button type="button" data-native-dice-date="'+e(today)+'">🎲 Dice Game</button><button data-native-new="train">+ Fahrer / Datum</button>';
+ legacyBody.append(legacyActions);
+ while(trainBody.firstChild)legacyBody.append(trainBody.firstChild);
+ // The editor and its status remain visible when opened from an existing dashboard shortcut.
+ const status=legacyBody.querySelector('[data-native-train-status]'),editor=legacyBody.querySelector('#native-train-form');
+ legacy.append(legacyHeading,legacyBody);
+ trainBody.append(plan.firstElementChild,status,editor,legacy);
  rewardFairnessView(target);renderTrainRotation(target);
  updateTrainHistoryResults(target);
 }
@@ -2872,6 +2903,12 @@ export async function renderNativeAdmin(mount){
  await view(mount);
  localizeOfficerTree(mount);
 }
+let pendingTrainSource='',pendingTrainLinks=[];
+export async function openNativeTrain(mount,hash=''){
+ pendingTrainSource=trainSourceFromHash(hash);pendingTrainLinks=trainLinksFromHash(hash);
+ panel='train';
+ await renderNativeAdmin(mount);
+}
 export async function openNativeReviews(mount){panel='reviews';if(sessionToken)await renderNativeAdmin(mount)}
 export function initNativeAdmin(mount){
  if(mount.dataset.nativeReady)return;
@@ -2886,12 +2923,23 @@ export function initNativeAdmin(mount){
  mount.addEventListener('input',event=>{
   if(!sessionToken||panel!=='train')return;
   if(event.target.matches?.('[data-train-sheet-filter]'))filterTrainPlan(event.target.closest('[data-native-train-timetable]'),event.target.value);
+  const draftFields={'trainMessageName':'messageName','trainMessageReason':'messageReason','trainMessageNext':'messageNext'};
+  if(event.target.matches?.('[data-train-message-name],[data-train-message-reason],[data-train-message-next]')){
+   cache.trainSheet??={checked:new Set()};
+   const key=Object.keys(draftFields).find(k=>Object.hasOwn(event.target.dataset,k));
+   if(key)cache.trainSheet[draftFields[key]]=event.target.value;
+  }
+  if(event.target.matches?.('[data-train-message-vip]')){
+   cache.trainSheet??={checked:new Set()};cache.trainSheet.vipDraft??={};
+   cache.trainSheet.vipDraft[event.target.dataset.trainMessageVip]=event.target.value;
+  }
   if(event.target.matches?.('[data-train-duty]')){
    cache.trainSheet??={checked:new Set()};cache.trainSheet.checked??=new Set();
    const i=Number(event.target.dataset.trainDuty),day=cache.trains?.today;
    if(event.target.checked)cache.trainSheet.checked.add(i);else cache.trainSheet.checked.delete(i);
    cache.trainSheet.checkDay=day;
-   try{sessionStorage.setItem('rzsn-train-checklist:'+encodeURIComponent(officer?.name||'')+':'+day,JSON.stringify([...cache.trainSheet.checked]));}catch{}
+   const count=event.target.closest('[data-native-train-timetable]')?.querySelector('[data-train-duty-count]');if(count)count.textContent=cache.trainSheet.checked.size+' / 6';
+   try{mount.ownerDocument.defaultView.sessionStorage.setItem('rzsn-train-checklist:'+encodeURIComponent(officer?.name||'')+':'+day,JSON.stringify([...cache.trainSheet.checked]));}catch{}
   }
  });
  mount.addEventListener('toggle',event=>{
@@ -2900,10 +2948,22 @@ export function initNativeAdmin(mount){
  mount.lang=officerLanguage(mount.ownerDocument);
  mount.dir=mount.lang==='ar'?'rtl':'ltr';
  mount.addEventListener('click',async event=>{
-  const trainSheetControl=event.target.closest?.('[data-train-sheet-sync],[data-train-copy],[data-train-use-member]');
+  const trainSheetControl=event.target.closest?.('[data-train-sheet-sync],[data-train-copy],[data-train-use-member],[data-train-confirm-name]');
   if(trainSheetControl){
    const section=trainSheetControl.closest('[data-native-train-timetable]');
    if(!section||!sessionToken||panel!=='train')return;
+   if(trainSheetControl.hasAttribute('data-train-confirm-name')){
+    const state=cache.trainSheet,review=state?.model?.identityReviews?.find(r=>r.key===trainSheetControl.dataset.trainConfirmName);
+    const id=trainSheetControl.closest('[data-train-identity-row]')?.querySelector('[data-train-identity-select]')?.value;
+    if(!review||!id||!state.model.identityOptions.some(m=>m.id===id))return;
+    if(!window.confirm('Confirm that "'+review.source+'" and "'+state.model.identityOptions.find(m=>m.id===id).name+'" are the same player?'))return;
+    const k='rzsn-train-links:'+encodeURIComponent(officer?.name||'')+':'+trainSheetExportUrl(state.source);
+    let links={};try{links=JSON.parse(window.localStorage.getItem(k)||'{}');}catch{}
+    if(!links||typeof links!=='object'||Array.isArray(links))links={};
+    const updated={...links,[review.key]:id};
+    try{window.localStorage.setItem(k,JSON.stringify(updated));}catch{section.querySelector('[data-train-sheet-status]').textContent='Local storage unavailable; link not saved.';return;}
+    section.querySelector('[data-train-sheet-sync]').click();return;
+   }
    if(trainSheetControl.hasAttribute('data-train-use-member')){
     const candidate=cache.trainSheet?.model?.candidates?.items.find(m=>m.id===trainSheetControl.dataset.trainUseMember);
     if(!candidate)return;
@@ -2915,7 +2975,7 @@ export function initNativeAdmin(mount){
    }
    if(trainSheetControl.hasAttribute('data-train-copy')){
     const kind=trainSheetControl.dataset.trainCopy;
-    const name=kind==='vip'?section.querySelector('[data-train-message-vip]').selectedOptions[0]?.dataset.name||'':section.querySelector('[data-train-message-name]').value.trim();
+    const name=kind==='vip'?section.querySelector('[data-train-message-vip="'+(trainSheetControl.dataset.trainVipSlot==='2'?'2':'1')+'"]').selectedOptions[0]?.dataset.name||'':section.querySelector('[data-train-message-name]').value.trim();
     const value=copyTrainText(kind,name,section.querySelector('[data-train-message-next]').value.trim(),section.querySelector('[data-train-message-reason]').value);
     const notice=section.querySelector('[data-train-copy-status]'),fallback=section.querySelector('[data-train-copy-fallback]');
     if(!value){notice.textContent='Enter the required name and contribution first.';return;}
@@ -2926,7 +2986,7 @@ export function initNativeAdmin(mount){
    const generation=sessionGeneration;
    const source=section.querySelector('[data-train-sheet-url]').value.trim(),status=section.querySelector('[data-train-sheet-status]');
    const state=cache.trainSheet||{checked:new Set()};
-   if(!source){status.textContent='Enter the Google Sheets link first.';return;}
+   if(!source){status.textContent='Enter the Google Sheets link first.';section.querySelector('.native-duty-source-settings').open=true;section.querySelector('[data-train-sheet-url]').focus();return;}
    trainSheetControl.disabled=true;status.textContent='Loading source and verified identities…';
    try{
     const [rows,identity,vs,donations,ops]=await Promise.all([fetchTrainSheet(source),request('/api/identity-options?include_former=1'),
@@ -2940,7 +3000,7 @@ export function initNativeAdmin(mount){
     const knownNames=new Set(members.map(m=>String(m.name).normalize('NFKC').trim().toLowerCase()));
     const needAliases=[...allNames].some(n=>!knownNames.has(n));
     const aliasIssues=[];
-    const priorAliases=state.aliases||{};
+    const priorAliases=state.source===source&&Date.now()-(state.aliasFetchedAt||0)<300000?state.aliases||{}:{};
     for(const m of members)if(Object.hasOwn(priorAliases,m.id))m.aliases=priorAliases[m.id];
     if(needAliases){
      const roster=members.filter(m=>!Object.hasOwn(priorAliases,m.id));
@@ -2950,17 +3010,37 @@ export function initNativeAdmin(mount){
        try{
         const res=await request('/api/member/'+encodeURIComponent(m.id)+'/aliases');
         if(!Array.isArray(res.aliases))throw Error('Invalid alias response');
-        m.aliases=res.aliases.filter(a=>typeof a.alias==='string'&&a.verified!==false&&a.verified!==0).map(a=>({alias:a.alias,verified:true}));
+        m.aliases=res.aliases.filter(a=>a&&typeof a.alias==='string'&&a.verified!==false&&a.verified!==0&&a.confirmed!==false&&a.confirmed!==0).map(a=>({alias:a.alias,verified:true}));
        }catch{aliasIssues.push(m.id)}
       }));
      }
     }
     if(generation!==sessionGeneration||!section.isConnected||panel!=='train')return;
-    const model=buildTrainTimetable({rows,members,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents)});
-    cache.trainSheet={...state,source,model,aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates · no database write'+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')};
-    renderTrain(mount.querySelector('#native-admin-content'));
+    let confirmedNames={};try{const value=JSON.parse(window.localStorage.getItem('rzsn-train-links:'+encodeURIComponent(officer?.name||'')+':'+trainSheetExportUrl(source))||'{}');if(value&&typeof value==='object'&&!Array.isArray(value))confirmedNames=value;}catch{}
+    if(state.setupLinks?.length){
+     const verified=resolveSetupLinks(state.setupLinks,members);
+     const conflicting=Object.entries(verified.links).filter(([alias,id])=>Object.hasOwn(confirmedNames,alias)&&confirmedNames[alias]!==id);
+     if(!verified.issues.length&&!conflicting.length){
+      const fresh=Object.entries(verified.links).filter(([alias,id])=>confirmedNames[alias]!==id);
+      if(fresh.length&&window.confirm('Save these confirmed sheet name links on this device?\n'+fresh.map(([alias,id])=>alias+' → '+members.find(m=>m.id===id).name).join('\n'))){
+       confirmedNames={...confirmedNames,...verified.links};
+       window.localStorage.setItem('rzsn-train-links:'+encodeURIComponent(officer?.name||'')+':'+trainSheetExportUrl(source),JSON.stringify(confirmedNames));
+      }
+      state.setupLinks=[];
+     }else{
+      state.setupLinks=[];
+      status.textContent='Setup names conflict with the current registry; review them manually.';
+     }
+    }
+    const model=buildTrainTimetable({rows,members,confirmedNames,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents)});
+    cache.trainSheet={...state,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates · no database write'+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')};
+    try{mount.ownerDocument.defaultView.localStorage.setItem('rzsn-train-source:device',trainSheetExportUrl(source));}catch{}
+    // Refresh only the daily projection: keep any open legacy editor intact.
+    const updatedSection=mount.ownerDocument.createElement('div');
+    updatedSection.innerHTML=trainTimetableHtml(cache.trainSheet,officerLanguage(mount.ownerDocument));
+    section.replaceWith(updatedSection.firstElementChild);
     localizeOfficerTree(mount.querySelector('[data-native-train-timetable]'));
-   }catch(error){if(generation===sessionGeneration&&section.isConnected)status.textContent='Sync stopped: '+String(error.message||error);}
+   }catch(error){if(generation===sessionGeneration&&section.isConnected)status.textContent='Sync stopped: '+String(error.message||error)+' — previously displayed plan, if any, is not refreshed.';}
    finally{trainSheetControl.disabled=false;}
    return;
   }

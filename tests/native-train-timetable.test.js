@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek} from '../assets/native-train-timetable.js';
+import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks} from '../assets/native-train-timetable.js';
 const header=' ,Date,Train No. 1 (R4),Train No. 2 (R3),Notes\r\n';
 const members=[
  ...Array.from({length:5},(_,i)=>({id:'o'+i,name:'Officer '+i,rank:'R4',status:'active'})),
@@ -114,4 +114,104 @@ test('Candidate and VIP message controls use distinct permanent IDs and prefill 
  assert.match(html,/data-train-message-vip/);
  assert.doesNotMatch(html,/data-train-use-member="o0"/);
  assert.match(html,/data-train-message-next autocomplete="off" value="Officer 2"/);
+});
+
+test('Private one-click setup is accepted only from a valid fragment with a Google sheet',()=>{
+ const source='https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit?gid=42';
+ assert.equal(trainSourceFromHash('#admin-train?sheet='+encodeURIComponent(source)),trainSheetExportUrl(source));
+ assert.equal(trainSourceFromHash('#admin-train?sheet='+encodeURIComponent('https://evil.example/')), '');
+ assert.equal(trainSourceFromHash('#admin-train?sheet='+encodeURIComponent(source)+'&sheet='+encodeURIComponent(source)), '');
+ assert.equal(trainSourceFromHash('#admin'), '');
+});
+test('Formatting matches and confirmed alias schema work; prefix matches stay suggestions',()=>{
+ const people=[...members,{id:'x',name:'SyntheticName 77',rank:'R3',status:'active',aliases:[{alias:'Former X',confirmed:true}]},
+ {id:'y',name:'Synthetic Other',rank:'R3',status:'active',aliases:[{alias:'Unconfirmed',confirmed:false}]}];
+ const plan=[...rows,{date:'2026-12-16',one:'Officer 1',two:'Synthetic Name 77',notes:''},{date:'2026-12-17',one:'Officer 2',two:'SyntheticName',notes:''},
+ {date:'2026-12-18',one:'Officer 3',two:'Former X',notes:''},{date:'2026-12-19',one:'Officer 4',two:'Unconfirmed',notes:''}];
+ const model=buildTrainTimetable({rows:plan,members:people,today:'2026-12-16'});
+ assert.equal(model.upcoming[0].slots[1].member.id,'x');
+ assert.equal(model.upcoming[1].slots[1].member,null);
+ assert.ok(model.upcoming[1].slots[1].suggestions.some(m=>m.id==='x'));
+ assert.equal(model.upcoming[2].slots[1].member.id,'x');
+ assert.equal(model.upcoming[3].slots[1].member,null);
+ const linked=buildTrainTimetable({rows:plan,members:people,today:'2026-12-16',confirmedNames:{syntheticname:'x'}});
+ assert.equal(linked.upcoming[1].slots[1].member.id,'x');
+ assert.match(trainTimetableHtml({model:linked},'en'),/Member linked/);
+});
+test('Normalization collision needs a decision; exact ID cannot be overridden by local link',()=>{
+ const people=[...members,{id:'x',name:'Alpha Beta',rank:'R3',status:'active'},{id:'y',name:'AlphaBeta',rank:'R3',status:'active'}];
+ const plan=[...rows,{date:'2026-12-16',one:'Officer 1',two:'Alpha-Beta',notes:''},{date:'2026-12-17',one:'Officer 2',two:'AlphaBeta',notes:''}];
+ const open=buildTrainTimetable({rows:plan,members:people,today:'2026-12-16'});
+ assert.equal(open.upcoming[0].slots[1].identity,'ambiguous');
+ const confirmed=buildTrainTimetable({rows:plan,members:people,today:'2026-12-16',confirmedNames:{'alpha-beta':'x',alphabeta:'x'}});
+ assert.equal(confirmed.upcoming[0].slots[1].member.id,'x');
+ assert.equal(confirmed.upcoming[1].slots[1].member.id,'y');
+});
+test('Two separate VIP selectors, daily task count, direct sheet link and private connection settings',()=>{
+ const model=buildTrainTimetable({rows,members,today:'2026-12-13'});
+ const html=trainTimetableHtml({model,checked:new Set([0,2]),source:'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit?gid=42'},'en');
+ assert.match(html,/data-train-message-vip="1"/);
+ assert.match(html,/data-train-message-vip="2"/);
+ assert.match(html,/data-train-duty-count>2 \/ 6/);
+ assert.match(html,/Open spreadsheet/);
+ assert.match(html,/Connection saved on this device/);
+ assert.doesNotMatch(html,/native-duty-source-settings" open/);
+});
+import {JSDOM} from 'jsdom';
+import {initNativeAdmin,renderNativeAdmin,clearOfficer,openNativeTrain} from '../assets/native-admin.js';
+test('Authenticated one-click setup loads the plan, remembers source on the device and never writes train data',async t=>{
+ const source='https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit?gid=42';
+ const dom=new JSDOM('<main id="mount"></main>',{url:'https://lunas-empire.github.io/#admin-train?sheet='+encodeURIComponent(source)});
+ const previousWindow=globalThis.window,previousFetch=globalThis.fetch,previousForm=globalThis.FormData;
+ globalThis.window=dom.window;globalThis.FormData=dom.window.FormData;
+ dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
+ t.after(()=>{clearOfficer();globalThis.window=previousWindow;globalThis.fetch=previousFetch;globalThis.FormData=previousForm;dom.window.close()});
+ const calls=[];
+ const registry=members;
+ globalThis.fetch=async (url,options={})=>{
+  const u=new URL(url);calls.push({path:u.pathname,host:u.hostname,method:options.method||'GET'});
+  if(u.hostname==='docs.google.com')return new Response(header+['Wed,2026-12-09,Officer 0,Old A,','Thu,2026-12-10,Officer 1,,','Fri,2026-12-11,Officer 2,,','Sat,2026-12-12,Officer 3,,','Sun,2026-12-13,Officer 4,Member B,','Mon,2026-12-14,Leader,Leader,','Tue,2026-12-15,Officer 0,,'].join('\r\n'),{headers:{'Content-Type':'text/csv'}});
+  if(u.pathname==='/api/native-login')return Response.json({token:'test-token',name:'Synthetic R4',role:'R4',siteOwner:true});
+  if(u.pathname==='/api/train-manager')return Response.json({today:'2026-12-13',history:[],calendar:[],counts:{},members:registry,absences:[]});
+  if(u.pathname==='/api/train-dice')return Response.json([]);
+  if(u.pathname==='/api/members'||u.pathname==='/api/identity-options')return Response.json(registry.map(({aliases,...m})=>({...m})));
+  if(u.pathname==='/api/train-rotation')return Response.json(null);
+  if(u.pathname==='/api/vs-intelligence'||u.pathname==='/api/donations-intelligence')return Response.json({weeks:[]});
+  if(u.pathname==='/api/operations')return Response.json({tasks:[],events:[],members:[],absences:[],protocolEvents:[]});
+  if(u.pathname.endsWith('/aliases'))return Response.json({aliases:registry.find(m=>m.id===u.pathname.split('/')[3])?.aliases||[]});
+  if(u.pathname==='/api/overview')return Response.json({active:registry.length,reviews:0});
+  throw Error('Unexpected '+u.pathname);
+ };
+ const mount=dom.window.document.querySelector('#mount'),q=x=>mount.querySelector(x);
+ const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10))}assert.ok(fn(),'render did not settle')};
+ initNativeAdmin(mount);await openNativeTrain(mount,dom.window.location.hash);
+ assert.equal(calls.length,0);
+ q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+ await until(()=>q('.native-duty-live')?.textContent.includes('loaded')||q('.native-duty-live')?.textContent.includes('eingelesen'));
+ assert.equal(q('[data-native-train-timetable] .native-duty-train strong').textContent,'Officer 4');
+ assert.equal(dom.window.localStorage.getItem('rzsn-train-source:device'),trainSheetExportUrl(source));
+ assert.equal(dom.window.location.hash,'#admin');
+ assert.equal(q('.native-train-legacy').open,false);
+ assert.equal(q('.native-duty-source-settings').open,false);
+ assert.ok(q('[data-native-train-timetable] a[href*="docs.google.com"]'));
+ assert.equal(calls.filter(c=>c.method!=='GET').length,1);
+ clearOfficer();
+ await openNativeTrain(mount,'');
+ q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+ await until(()=>q('.native-duty-train strong')?.textContent==='Officer 4');
+ assert.equal(calls.filter(c=>c.host==='docs.google.com').length,2);
+ assert.equal(calls.filter(c=>c.method!=='GET').length,2);
+});
+
+test('Private setup links validate current registry and cannot override a different exact identity',()=>{
+ const source='https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit?gid=42';
+ const list=[['Short name','Member A'],['Other','Member B']];
+ const h='#admin-train?sheet='+encodeURIComponent(source)+'&links='+encodeURIComponent(JSON.stringify(list));
+ assert.deepEqual(trainLinksFromHash(h),list);
+ const result=resolveSetupLinks(list,members);
+ assert.deepEqual({...result.links},{'short name':'m1',other:'m2'});
+ assert.equal(result.issues.length,0);
+ assert.deepEqual(resolveSetupLinks([['Member B','Member A']],members).issues,['Member B']);
+ assert.deepEqual(resolveSetupLinks([['Unknown','Not in registry']],members).issues,['Unknown']);
+ assert.deepEqual(trainLinksFromHash(h+'&links='+encodeURIComponent(JSON.stringify(list))),[]);
 });

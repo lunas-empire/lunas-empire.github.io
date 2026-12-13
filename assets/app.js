@@ -640,7 +640,9 @@ function applyGuideFilters() {
 }
 function render({focus = false,preserve = false} = {}) {
   const nativeReview=location.hash==='#admin-review';
-  const route=memberRoute(nativeReview?'#admin':location.hash);
+  const nativeTrain=location.hash.startsWith('#admin-train?');
+  const trainHash=nativeTrain?location.hash:'';
+  const route=memberRoute(nativeTrain?'#admin':nativeReview?'#admin':location.hash);
   if (route.view === 'main') { main.focus(); return; }
   currentView = Object.hasOwn(views,route.view) ? route.view : 'today';
   document.documentElement.dataset.officerMode=String(currentView==='admin');
@@ -656,7 +658,8 @@ function render({focus = false,preserve = false} = {}) {
       mount.lang=lang;
       mount.dir=lang==='ar'?'rtl':'ltr';
       mod.initNativeAdmin(mount);
-      if(nativeReview&&(!retainedMount||!preserve)){
+      if(nativeTrain&&(!retainedMount||!preserve))await mod.openNativeTrain(mount,trainHash);
+      else if(nativeReview&&(!retainedMount||!preserve)){
         await mod.openNativeReviews(mount);
         if(!mod.hasOfficer())await mod.renderNativeAdmin(mount);
       }else if(!retainedMount||preserve)await mod.renderNativeAdmin(mount);

@@ -3,7 +3,7 @@
  * enrichment: original member-safe guide graphics · nav: N9 edge header + mobile bottom tabs · footer: Ft2
  * contrast: pass · mobile: pass 320/375/414/768 · slop: pass
  */
-@import url('./tokens.css?v=2026.12.13-train-duty-preview');
+@import url('./tokens.css?v=2026.12.13-train-dashboard');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}
@@ -2375,3 +2375,40 @@ button.native-trend-week{text-align:start;white-space:normal;color:inherit}butto
 .native-timetable-candidate{display:flex;justify-content:space-between;align-items:center;gap:.65rem;flex-wrap:wrap;padding:.65rem;border:1px solid var(--color-game-rim);border-radius:8px}
 .native-timetable-candidate>div{display:grid;gap:.25rem;min-width:0;overflow-wrap:anywhere}
 .native-timetable-candidate button{min-height:44px}
+/* Daily train command view: one task-focused primary surface, historic tools below. */
+.native-duty-dashboard{border:0;padding:0;background:transparent;display:grid;gap:14px}
+.native-duty-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 20px;background:#1c3147;color:#f5f2e9;border:1px solid #53677d;border-radius:12px}
+.native-duty-heading h2{color:#f1d092;margin:5px 0;font-size:clamp(1.35rem,3vw,2rem);line-height:1.15}
+.native-duty-heading p{margin:5px 0 0;font-size:.88rem;color:#c6d3df}
+.native-duty-kicker{font-size:.7rem;letter-spacing:.11em;font-weight:700;color:#e1c38a}
+.native-duty-live{font-size:.72rem;color:#e1c38a;border:1px solid #788796;padding:5px 9px;border-radius:6px;max-width:38%;text-align:center;overflow-wrap:anywhere}
+.native-duty-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.native-duty-train{padding:16px;display:grid;gap:9px;min-width:0;border:1px solid #52677e;border-top:3px solid #c5a363;background:#213a52;color:#f5f2e9;border-radius:10px;overflow-wrap:anywhere}
+.native-duty-train strong{font-size:clamp(1.05rem,2.4vw,1.4rem);line-height:1.2;color:#fff4db}
+.native-duty-train small,.native-duty-train label{color:#d1dce5;font-size:.82rem}
+.native-duty-train-header{display:flex;align-items:center;justify-content:space-between;font-size:.78rem;letter-spacing:.07em;color:#e4c78c;font-weight:700}
+.native-duty-role{border:1px solid #a48b5f;padding:3px 7px;border-radius:5px}
+.native-duty-train select{width:100%;margin-top:5px;background:#152b40;color:#f4ead7;border:1px solid #677b8f;border-radius:5px}
+.native-duty-dashboard button,.native-duty-dashboard input,.native-duty-dashboard select{min-height:44px;max-width:100%;box-sizing:border-box}
+.native-duty-source{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--color-game-rim);border-radius:8px;padding:12px}
+.native-duty-source>div{display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere}
+.native-duty-source small{font-size:.78rem}
+.native-duty-dashboard button.native-duty-primary{background:#d7b778;color:#182a3d;border:1px solid #d7b778;font-weight:700;padding-inline:16px}
+.native-duty-workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.native-duty-work-card{padding:15px;min-width:0;border:1px solid var(--color-game-rim);border-radius:10px;background:var(--color-panel)}
+.native-duty-work-card h4{margin:0 0 8px;font-size:1.02rem}
+.native-duty-check-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.native-duty-check-heading span{font-size:.8rem;font-variant-numeric:tabular-nums}
+.native-duty-dashboard .native-timetable-checks label{display:flex;gap:10px;align-items:center;min-height:44px;border-bottom:1px solid var(--color-game-rim);padding:4px 0;line-height:1.35;font-size:.9rem}
+.native-duty-dashboard .native-timetable-checks input{flex:0 0 18px;min-height:18px;width:18px;height:18px;margin:0}
+.native-duty-dashboard .native-timetable-checks input:checked+span{text-decoration:line-through;opacity:.72}
+.native-duty-messages{display:grid;gap:9px;min-width:0}
+.native-duty-messages label{display:grid;gap:5px;min-width:0}
+.native-duty-messages input{width:100%}
+.native-duty-messages .native-row-actions{display:flex;flex-wrap:wrap;gap:6px}
+.native-duty-dashboard [role=status]:empty{display:none}
+.native-duty-note{overflow-wrap:anywhere}
+@media(max-width:680px){.native-duty-workspace{grid-template-columns:minmax(0,1fr)}.native-duty-heading{padding:13px}.native-duty-slots{gap:7px}.native-duty-train{padding:10px;gap:7px}.native-duty-train button{white-space:normal;line-height:1.2;font-size:.78rem}.native-duty-source>button{flex:1 0 auto}}
+.native-duty-identity-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--color-game-rim)}
+.native-duty-identity-row select{min-width:0;width:100%}
+@media(max-width:680px){.native-duty-identity-row{grid-template-columns:minmax(0,1fr) auto}.native-duty-identity-row strong{grid-column:1/-1}}
