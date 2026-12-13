@@ -3,7 +3,7 @@
  * enrichment: original member-safe guide graphics · nav: N9 edge header + mobile bottom tabs · footer: Ft2
  * contrast: pass · mobile: pass 320/375/414/768 · slop: pass
  */
-@import url('./tokens.css?v=2026.12.13-train-registry');
+@import url('./tokens.css?v=2026.12.13-train-workspace');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}
@@ -2412,3 +2412,12 @@ button.native-trend-week{text-align:start;white-space:normal;color:inherit}butto
 .native-duty-identity-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--color-game-rim)}
 .native-duty-identity-row select{min-width:0;width:100%}
 @media(max-width:680px){.native-duty-identity-row{grid-template-columns:minmax(0,1fr) auto}.native-duty-identity-row strong{grid-column:1/-1}}
+
+.native-duty-dashboard progress{width:100%;height:8px;accent-color:#c5a363;margin:8px 0}
+.native-duty-month{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.native-duty-month-day{display:grid;gap:4px;padding:9px;border:1px solid var(--color-game-rim);border-radius:6px;min-width:0;overflow-wrap:anywhere}
+.native-duty-month-day small{font-size:.75rem}
+.native-duty-month-day span{font-size:.82rem}
+.native-duty-candidates input[type=search]{width:100%;margin:5px 0 8px}
+.native-duty-candidates [aria-pressed=true]{border:2px solid #c5a363;font-weight:700}
+.native-duty-candidates [hidden]{display:none!important}

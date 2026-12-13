@@ -91,7 +91,7 @@ export function parseTrainCsv(text){
  if(!result.length)throw Error('No timetable rows received.');
  return result.sort((a,b)=>a.date.localeCompare(b.date));
 }
-export function buildTrainTimetable({rows,members=[],history=[],today,absences=[],aliasCoverageComplete=true,confirmedNames={},vsWeeks=[],donationWeeks=[],protocolEvents=[],protocolAvailable=false}){
+export function buildTrainTimetable({rows,members=[],history=[],today,absences=[],aliasCoverageComplete=true,confirmedNames={},vsWeeks=[],donationWeeks=[],protocolEvents=[],protocolAvailable=false,vipHistory=null,diceResults=null}){
  if(!iso(today))throw Error('Invalid alliance date.');
  const ids=new Map(members.filter(m=>m.id).map(m=>[m.id,m]));
  const names=new Map(),compactNames=new Map();
@@ -155,7 +155,7 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
  function cooldown(date,id){
   const last=previous(doneById.get(id),date),assigned=previous(plannedById.get(id),date);
   const recent=d=>!!d&&(dateMs(date)-dateMs(d))/DAY<14;
-  return {last,assigned,completedBlocked:recent(last),sheetBlocked:recent(assigned)};
+  return {last,assigned,recordedRides:[...(doneById.get(id)||[])].filter(d=>d<date).length,completedBlocked:recent(last),sheetBlocked:recent(assigned)};
  }
  const mappedByDate=new Map(mapped.map(r=>[r.date,r]));
  const appointments=protocolEvents.filter(p=>p.event==='train_leader_appointed'&&iso(String(p.game_timestamp||'').slice(0,10)));
@@ -201,15 +201,43 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
  for(const r of mapped.filter(r=>(r.date>=TRAIN_START||r.date>=addTrainDays(today,-14))&&r.date<=addTrainDays(today,21)))for(const slot of r.slots){
   if(slot.source&&(!slot.member||slot.localOnly)&&!reviewNames.has(normalize(slot.source)))reviewNames.set(normalize(slot.source),{source:slot.source,key:normalize(slot.source),suggestions:slot.suggestions,localId:slot.localOnly?slot.member.id:null});
  }
- const candidates=rankTrainCandidates({today,eligible,vsWeeks,donationWeeks});
+ const candidates=rankTrainCandidates({today,eligible,vsWeeks,donationWeeks,diceResults});
  const nextDuty=upcoming.slice(1).find(d=>dow(d.date)!==0);
  const nextSlot=nextDuty?.slots[0];
  const nextOfficer=nextSlot?.member?.rank==='R4'&&nextSlot.member.status==='active'?nextSlot.member:nextSlot?.source?null:nextSlot?.expected;
  const nextOfficerWarning=nextSlot?.warnings?.length?nextSlot.warnings.join(' · '):'';
- const vipOptions=members.filter(m=>m.rank==='R3'&&m.status==='active'&&!absences.some(a=>a.member_id===m.id&&a.start_date<=today&&a.end_date>=today)).sort((a,b)=>a.name.localeCompare(b.name));
- return {upcoming,past,eligibilityVerified,rotation:rotationValid?anchors.map(a=>a.member):[],eligible,candidates,protocolAvailable,
+ const vipOptions=rankTrainVips({members,absences,today,vipHistory,excludedIds:upcoming[0].slots.map(s=>s.member?.id).filter(Boolean)});
+ const coverage=Array.isArray(vipHistory);
+ return {upcoming,past,month:mapped.filter(r=>r.date.slice(0,7)===today.slice(0,7)).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>enrich(r.date)),vipCoverage:coverage,eligibilityVerified,rotation:rotationValid?anchors.map(a=>a.member):[],eligible,candidates,protocolAvailable,
   nextOfficer:nextOfficer||null,nextOfficerWarning,nextDutyDate:nextDuty?.date||null,vipOptions,identityReviews:[...reviewNames.values()],identityOptions:[...ids.values()].sort((a,b)=>a.name.localeCompare(b.name)),sourceCount:rows.length,
   unresolved:mapped.filter(r=>r.date>=TRAIN_START&&r.date<=addTrainDays(today,21)).flatMap(r=>r.slots).filter(s=>s.source&&!s.member).length};
+}
+export function rankTrainVips({members=[],absences=[],today,vipHistory=null,excludedIds=[]}){
+ const dates=new Map();
+ for(const row of vipHistory||[]){
+  if(row.vip_status!=='selected'||!row.vip_member_id||!iso(row.ride_date)||row.ride_date>=today)continue;
+  if(!dates.has(row.vip_member_id))dates.set(row.vip_member_id,new Set());
+  dates.get(row.vip_member_id).add(row.ride_date);
+ }
+ return members.filter(m=>m.rank==='R3'&&m.status==='active'&&!excludedIds.includes(m.id)&&!absences.some(a=>a.member_id===m.id&&a.start_date<=today&&a.end_date>=today)).map(m=>{
+  const recorded=[...(dates.get(m.id)||[])].sort();
+  return {...m,vipCount:Array.isArray(vipHistory)?recorded.length:null,lastVip:recorded.at(-1)||null};
+ }).sort((a,b)=>(a.vipCount??0)-(b.vipCount??0)||(a.lastVip||'').localeCompare(b.lastVip||'')||a.name.localeCompare(b.name));
+}
+export function candidateReason(candidate,ranking){
+ if(!candidate)return '';
+ if(ranking?.kind==='game')return 'winning the recorded Dice Game';
+ if(ranking?.kind!=='ranked'||ranking.provisional)return '';
+ if(!Number.isSafeInteger(candidate.points)||candidate.points<0)return '';
+ const points=candidate.points.toLocaleString('en-US');
+ return ranking.theme==='VS Hero'?'your '+points+' verified VS points in '+ranking.sourceWeek:
+ ranking.theme==='Donation King'?'your '+points+' verified alliance tech donations in '+ranking.sourceWeek:'';
+}
+export function trainHandover({next='',date='',checked=[],total=6,name='',vipNames=[],notes=''}={}){
+ if(!next)return '';
+ return '@'+next+' you are next'+(date?' ('+date+')':'')+'! '+checked.length+'/'+total+' R4 tasks checked locally.'+
+ (name?' Member train draft: '+name+'.':'')+(vipNames.filter(Boolean).length?' VIP draft: '+vipNames.filter(Boolean).join(' / ')+'.':'')+
+ (notes.trim()?' Notes: '+notes.trim():'')+' Please check the sheet and confirm in game.';
 }
 export function trainIsoWeek(date){
  if(!iso(date))throw Error('Invalid date');
@@ -224,9 +252,18 @@ function vsTotal(p){
  const sum=days.reduce((a,d)=>a+d.points,0);
  return Number.isSafeInteger(sum)?sum:null;
 }
-export function rankTrainCandidates({today,eligible=[],vsWeeks=[],donationWeeks=[]}){
+export function rankTrainCandidates({today,eligible=[],vsWeeks=[],donationWeeks=[],diceResults=null}){
  const theme=trainTheme(today),week=trainIsoWeek(today);
- const base=[...eligible].sort((a,b)=>(a.last||'').localeCompare(b.last||'')||a.name.localeCompare(b.name));
+ const base=[...eligible].sort((a,b)=>(a.last||'').localeCompare(b.last||'')||(a.recordedRides??0)-(b.recordedRides??0)||a.name.localeCompare(b.name));
+ if(theme==='Game Day'){
+  const results=Array.isArray(diceResults)?diceResults.filter(r=>r.ride_date===today):[];
+  if(results.length>1)return {theme,week,kind:'unavailable',items:[],reason:'Conflicting game results; check the recorded winner.'};
+  if(results.length===1){
+   const winner=base.find(m=>m.id===results[0].winner_id);
+   return winner?{theme,week,kind:'game',items:[winner]}:{theme,week,kind:'unavailable',items:[],reason:'Recorded game winner is not cleared for Train 2. Check rank, availability and cooldown.'};
+  }
+  return {theme,week,kind:'manual',items:base,reason:'No game winner confirmed for this date. Check whether a game took place before choosing a Members Day candidate.'};
+ }
  if(theme!=='Donation King'&&theme!=='VS Hero')return {theme,week,kind:'manual',items:base};
  const vs=theme==='VS Hero',weeks=vs?vsWeeks:donationWeeks;
  // VS Hero is this week, never silently substitute last week. Wednesday may
@@ -267,16 +304,16 @@ export const copyTrainText=(kind,name='',next='',reason='')=>({
  praise:name&&reason.trim()?'🚂 @'+name+' — thank you for '+reason.trim()+'! You are today’s member train conductor. All aboard!':'',
  next:next?'@'+next+' you’re next 🚂':''
 })[kind]||'';
-function candidateHtml(model,english){
+function candidateHtml(model,english,state={}){
  const c=model.candidates;
  if(!c)return '';
  const heading=c.kind==='ranked'?'Top 20 · '+escape(c.sourceWeek):escape(c.theme);
- const note=!model.eligibilityVerified?'Cooldown not verifiable — no clearance.':
+ const note=state.stale?'Refresh failed; candidates are not cleared from stale data.':!model.eligibilityVerified?'Cooldown not verifiable — no clearance.':
   c.kind==='unavailable'?c.reason:c.provisional?'Reference snapshot only; confirm in game before selecting.':
-  c.kind==='manual'?'Choose based on today’s category and in-game availability.':'Alliance-wide top 20 ranks (ties included), filtered by eligibility. Confirm in-game availability.';
+  c.kind==='game'?'Recorded game winner; confirm availability in game.':c.kind==='manual'?(c.reason||'Choose based on today’s category and in-game availability.'):'Alliance-wide top 20 ranks (ties included), filtered by eligibility. Confirm in-game availability.';
  return '<section class="native-timetable-candidates"><h4>'+heading+'</h4><p class="native-muted">'+escape(note)+'</p>'+
-  (model.eligibilityVerified&&c.items.length?'<div class="native-list">'+c.items.map(m=>'<div class="native-timetable-candidate"><div><strong data-native-no-translate>'+escape(m.name)+'</strong><small>'+
-   (c.kind==='ranked'?'#'+escape(m.rank)+' · '+escape(m.points.toLocaleString('en-US'))+' · ':'')+'Last recorded ride: '+escape(m.last||'—')+'</small></div><button type="button" data-train-use-member="'+escape(m.id)+'">Select for message</button></div>').join('')+'</div>':'<p class="native-muted">No cleared candidates in this view.</p>')+
+  (model.eligibilityVerified&&c.items.length&&!state.stale?'<label>'+ (english?'Find eligible member':'Geeignetes Mitglied suchen')+'<input type="search" data-train-candidate-filter autocomplete="off" placeholder="Name"></label><div class="native-list" data-train-candidate-list>'+c.items.map(m=>'<div class="native-timetable-candidate" data-train-candidate-row><div><strong data-native-no-translate>'+escape(m.name)+'</strong><small>'+
+   (c.kind==='ranked'?'#'+escape(m.rank)+' · '+escape(m.points.toLocaleString('en-US'))+' · ':'')+'Last recorded ride: '+escape(m.last||'—')+'; recorded rides: '+escape(m.recordedRides??'?')+'; last sheet assignment: '+escape(m.assigned||'—')+'</small></div><button type="button" data-train-use-member="'+escape(m.id)+'" aria-pressed="'+String(state.selectedMemberId===m.id)+'">'+(state.selectedMemberId===m.id?'Selected draft':'Choose &amp; prepare')+'</button></div>').join('')+'</div>':'<p class="native-muted">No cleared candidates in this view.</p>')+
   '</section>';
 }
 function dayHtml(day,english){
@@ -296,15 +333,19 @@ export function trainTimetableHtml(state,lang='en'){
  const day=model?.upcoming[0],monday=iso(today)&&dow(today)===0;
  const theme=iso(today)?trainTheme(today):'Alliance Train';
  const checked=state.checked||new Set();
+ const selected=model?.candidates?.items.find(m=>m.id===state.selectedMemberId);
+ const draftName=selected?.name??state.messageName??day?.slots[1]?.member?.name??'';
+ const draftConductor=selected?.id||day?.slots[1]?.member?.id||'';
+ const vipLabel=m=>m.name+(m.vipCount===null?'':' | '+m.vipCount+' recorded VIP'+(m.lastVip?' (last '+m.lastVip+')':''));
  const slot=(i)=>{
   const s=day?.slots[i],role=monday?'R5':i===0?'R4':'R3';
   const display=s?.member?.name||s?.source||s?.expected?.name||t('Noch nicht eingelesen','Not loaded yet');
   const label=s?.member?t('Mitglied zugeordnet','Member linked'):s?.source?t('Zuordnung offen','Unlinked source name'):s?.expected?t('Rotationsvorschlag','Rotation suggestion'):t('Offen','Open');
   return '<article class="native-duty-train"><div class="native-duty-train-header"><span>TRAIN '+(i+1)+'</span><span class="native-duty-role">'+role+'</span></div>'+
    '<strong data-native-no-translate>'+escape(display)+'</strong><small>'+label+'</small>'+(s?.member&&s.source!==s.member.name?'<small data-native-no-translate>Sheet: '+escape(s.source)+'</small>':'')+
-   (s?.warnings.length?'<p class="native-timetable-warning">'+s.warnings.map(escape).join(' · ')+'</p>':'')+
+   (i===1&&selected?'<small data-train-selected-label data-native-no-translate>Draft: '+escape(selected.name)+' (not saved)</small>':'')+(s?.warnings.length?'<p class="native-timetable-warning">'+s.warnings.map(escape).join(' · ')+'</p>':'')+
    '<label>VIP · '+t('nur Nachricht','message only')+'<select data-train-message-vip="'+(i+1)+'" aria-label="Train '+(i+1)+' VIP"><option value="">'+t('R3 auswählen','Choose R3')+'</option>'+
-   (model?.vipOptions||[]).map(m=>'<option value="'+escape(m.id)+'" data-name="'+escape(m.name)+'" '+(state.vipDraft?.[i+1]===m.id?'selected':'')+'>'+escape(m.name)+'</option>').join('')+
+   (model?.vipOptions||[]).filter(m=>m.id!==draftConductor&&normalize(m.name)!==normalize(draftName)).map(m=>'<option value="'+escape(m.id)+'" data-name="'+escape(m.name)+'" '+(state.vipDraft?.[i+1]===m.id?'selected':'')+' '+(state.vipDraft?.[i===0?2:1]===m.id?'disabled':'')+'>'+escape(vipLabel(m))+'</option>').join('')+
    '</select></label><button type="button" data-train-copy="vip" data-train-vip-slot="'+(i+1)+'" '+(!model?'disabled':'')+'>'+t('VIP-Nachricht kopieren','Copy VIP message')+'</button></article>';
  };
  const guide='<details class="native-fold"><summary>Train Guide for Members · English</summary><div class="native-fold-body"><p class="native-timetable-guide" data-native-no-translate>'+escape(MEMBER_TRAIN_GUIDE)+'</p></div></details>';
@@ -317,26 +358,32 @@ export function trainTimetableHtml(state,lang='en'){
  model.identityReviews.map(r=>'<div class="native-duty-identity-row" data-train-identity-row><strong data-native-no-translate>'+escape(r.source)+'</strong><select data-train-identity-select><option value="">'+t('Mitglied auswählen','Choose member')+'</option>'+
  [...model.identityOptions].sort((a,b)=>Number(r.suggestions.some(x=>x.id===b.id))-Number(r.suggestions.some(x=>x.id===a.id))||a.name.localeCompare(b.name)).map(m=>'<option value="'+escape(m.id)+'" '+(r.localId===m.id?'selected':'')+'>'+(r.suggestions.some(x=>x.id===m.id)?'★ ':'')+escape(m.name)+' · '+escape(m.rank||'?')+'</option>').join('')+
  '</select><button type="button" data-train-confirm-name="'+escape(r.key)+'">'+(state.registryWriteEnabled?t('Alias speichern','Save alias'):r.localId?t('Lokale Zuordnung ändern','Change local link'):t('Lokal zuordnen','Link locally'))+'</button></div>').join('')+'</div></details>':'';
- const memberName=state.messageName||day?.slots[1]?.member?.name||'';
+ const memberName=draftName;
  const nextName=state.messageNext||model?.nextOfficer?.name||'';
- const tasks='<div class="native-duty-check-heading"><h4>'+t('Dein Dienst heute','Today’s duty')+'</h4><span data-train-duty-count>'+checked.size+' / '+checklist.length+'</span></div><div class="native-timetable-checks">'+checklist.map((x,i)=>'<label class="native-check"><input type="checkbox" data-train-duty="'+i+'" '+(checked.has(i)?'checked':'')+'><span>'+escape(x)+'</span></label>').join('')+'</div><p class="native-muted">'+t('Checkliste bleibt in diesem Tab; keine Fahrtbestätigung.','Checklist stays in this tab; not ride confirmation.')+'</p>';
- const messages='<div class="native-duty-messages" data-native-no-translate><h4>'+t('Mitglied kontaktieren','Contact member')+'</h4><label>Exact in-game name<input data-train-message-name autocomplete="off" value="'+escape(memberName)+'"></label><div class="native-row-actions"><button type="button" data-train-copy="invitation">Copy invitation</button><button type="button" data-train-copy="guide">Copy Member Guide</button></div><label>Contribution for praise<input data-train-message-reason autocomplete="off" value="'+escape(state.messageReason||'')+'"></label><button type="button" data-train-copy="praise">Copy praise</button><h4>'+t('Nächster R4','Next R4')+'</h4><label>Next R4 · '+escape(model?.nextDutyDate||'—')+'<input data-train-message-next autocomplete="off" value="'+escape(nextName)+'"></label>'+
-  (model?.nextOfficerWarning?'<p class="native-timetable-warning">'+escape(model.nextOfficerWarning)+'</p>':'')+'<button type="button" data-train-copy="next">Copy R4 handover</button><p data-train-copy-status role="status" aria-live="polite"></p><textarea data-train-copy-fallback readonly hidden rows="4"></textarea></div>';
+ const tasks='<div class="native-duty-check-heading"><h4>'+t('Dein Dienst heute','Today’s duty')+'</h4><span data-train-duty-count>'+checked.size+' / '+checklist.length+'</span></div><progress data-train-duty-progress max="'+checklist.length+'" value="'+checked.size+'" aria-label="Daily checklist progress"></progress><div class="native-timetable-checks">'+checklist.map((x,i)=>'<label class="native-check"><input type="checkbox" data-train-duty="'+i+'" '+(checked.has(i)?'checked':'')+'><span>'+escape(x)+'</span></label>').join('')+'</div><p class="native-muted">'+t('Checkliste bleibt in diesem Tab; keine Fahrtbestätigung.','Checklist stays in this tab; not ride confirmation.')+'</p>';
+ const messages='<div class="native-duty-messages" data-native-no-translate><h4>'+t('Mitglied kontaktieren','Contact member')+'</h4><p data-train-selected-status class="native-muted">'+(selected?'Draft: '+escape(selected.name)+' (not saved)':'Choose a candidate or enter an exact name.')+'</p><label>Exact in-game name<input data-train-message-name autocomplete="off" value="'+escape(memberName)+'"></label><div class="native-row-actions"><button type="button" data-train-copy="invitation">Copy invitation</button><button type="button" data-train-copy="guide">Copy Member Guide</button></div><label>Contribution for praise<input data-train-message-reason autocomplete="off" value="'+escape(state.messageReason||'')+'"></label><button type="button" data-train-copy="praise">Copy praise</button><h4>'+t('Nächster R4','Next R4')+'</h4><label>Next R4 · '+escape(model?.nextDutyDate||'—')+'<input data-train-message-next autocomplete="off" value="'+escape(nextName)+'"></label>'+
+  (model?.nextOfficerWarning?'<p class="native-timetable-warning">'+escape(model.nextOfficerWarning)+'</p>':'')+'<label>Handover notes (optional)<input data-train-message-notes autocomplete="off" value="'+escape(state.messageNotes||'')+'"></label><button type="button" data-train-copy="next">Copy R4 handover</button><button type="button" data-train-copy="summary">Copy daily draft for sheet</button><p data-train-copy-status role="status" aria-live="polite"></p><textarea data-train-copy-fallback readonly hidden rows="4"></textarea></div>';
  return '<section class="native-timetable native-duty-dashboard" data-native-train-timetable>'+
-  '<div class="native-duty-heading"><div><span class="native-duty-kicker">RISING SUN · ALLIANCE TRAIN</span><h2>'+escape(theme)+'</h2><p>'+escape(today||'—')+' · 08:00–20:00 CET</p></div><span class="native-duty-live">'+t(model?'Plan eingelesen':'Nicht verbunden',model?'Plan loaded':'Not connected')+'</span></div>'+
+  '<div class="native-duty-heading"><div><span class="native-duty-kicker">RISING SUN · ALLIANCE TRAIN</span><h2>'+escape(theme)+'</h2><p>'+escape(today||'—')+' · 08:00–20:00 CET</p></div><span class="native-duty-live">'+(state.stale?t('Aktualisierung fehlgeschlagen','Refresh failed'):t(model?'Plan eingelesen':'Nicht verbunden',model?'Plan loaded':'Not connected'))+'</span></div>'+
   '<div class="native-duty-slots">'+slot(0)+slot(1)+'</div>'+connection+
   '<p class="native-muted">'+(state.registryWriteEnabled?t('Luna-Test: Planungen und Nachrichten speichern keine Fahrten oder VIPs. Nur ausdrücklich bestätigte Namenszuordnungen werden in der Mitgliederakte gespeichert.','Luna test: plans and messages do not save rides or VIPs. Only explicitly confirmed name links are saved in the member registry.'):t('Luna-Test: nur lokale Planung. Keine Datenbankänderung durch die Tabellenvorschau.','Luna test: local planning only. The spreadsheet preview does not write to the database.'))+'</p>'+
   (day?.notes?'<p class="native-duty-note" data-native-no-translate>Notes: '+escape(day.notes)+'</p>':'')+
   (model&&day?.legacyConflicts?'<p class="native-timetable-warning">'+t('Bestehender Datenbankeintrag weicht ab. Kein Überschreiben.','Existing database entry differs. No overwrite.')+'</p>':'')+
-  review+'<div class="native-duty-workspace"><section class="native-duty-work-card">'+tasks+'</section><section class="native-duty-work-card">'+messages+'</section></div>'+
-  (model?'<details class="native-fold native-duty-candidates" '+(model.candidates?.items?.length&&model.candidates.items.length<=8?'open':'')+'><summary>'+t('Kandidaten für Zug 2','Candidates for Train 2')+' · '+(model.candidates?.items?.length||0)+'</summary><div class="native-fold-body">'+candidateHtml(model,en)+'</div></details>'+
+  (model?'<details class="native-fold native-duty-candidates" '+(model.candidates?.items?.length&&!monday&&!day?.slots[1]?.source?'open':'')+'><summary>'+t('Kandidaten für Zug 2','Candidates for Train 2')+' · '+(model.candidates?.items?.length||0)+'</summary><div class="native-fold-body">'+candidateHtml(model,en,state)+'</div></details>':'')+
+  '<p class="native-muted">'+(model?.vipCoverage?'VIP list: fewest recorded selections first; historical coverage may be incomplete.':'VIP history unavailable; alphabetical list only.')+'</p>'+review+'<div class="native-duty-workspace"><section class="native-duty-work-card">'+tasks+'</section><section class="native-duty-work-card">'+messages+'</section></div>'+
+  (model?
   '<details class="native-fold"><summary>'+t('Rotation & nächste 6 Tage','Rotation & next 6 days')+'</summary><div class="native-fold-body native-list">'+
   (model.rotation.length?'<p data-native-no-translate>R4: '+model.rotation.map(x=>escape(x.name)).join(' → ')+'</p>':'<p class="native-timetable-warning">'+t('Rotation noch nicht eindeutig bestätigt.','Rotation not yet verified.')+'</p>')+
   model.upcoming.slice(1).map(d=>dayHtml(d,en)).join('')+'</div></details>'+
+  '<details class="native-fold"><summary>'+t('Monatsplan','Monthly timetable')+' | '+escape(today.slice(0,7))+'</summary><div class="native-fold-body"><p class="native-muted">Spreadsheet assignments only; missing dates are not filled automatically.</p><div class="native-duty-month">'+(model.month||[]).map(d=>'<article class="native-duty-month-day"><b>'+escape(d.date.slice(8))+' '+escape(weekdaysShort[dow(d.date)])+'</b><small>'+escape(d.theme)+'</small>'+d.slots.map((slot,i)=>'<span data-native-no-translate>'+ (i+1)+': '+escape(slot.member?.name||slot.source||'Open')+'</span>').join('')+'</article>').join('')+'</div></div></details>'+
   '<details class="native-fold"><summary>'+t('Vergangener Tabellenplan','Past spreadsheet plan')+' · '+model.past.length+'</summary><div class="native-fold-body"><p class="native-muted">'+t('Planungen sind kein Fahrtbeleg.','Plans are not ride receipts.')+'</p><label>'+t('Name oder Datum','Name or date')+'<input type="search" data-train-sheet-filter autocomplete="off"></label><div data-train-sheet-past>'+model.past.map(d=>dayHtml(d,en)).join('')+'</div></div></details>'+
   (day?.logs?.length?'<details class="native-fold"><summary>Today’s alliance log appointments · '+day.logs.length+'</summary><div class="native-fold-body">'+day.logs.map(p=>'<p data-native-no-translate>'+escape(p.timestamp)+' · '+escape(p.name)+' · '+(p.matchedSlots.length===1?'Matches planned slot '+p.matchedSlots[0]:p.matchedSlots.length>1?'Both slots match; slot unknown':'No linked plan match')+'</p>').join('')+'<p class="native-muted">Appointments only — no proof of departure or completed ride.</p></div></details>':'')+
   '<p class="native-muted">'+(model.protocolAvailable?'Alliance log read; appointment dates as recorded in game.':'Alliance log currently unavailable; no reconciliation claim.')+'</p>':'<p class="native-muted">'+t('Nach dem Einlesen erscheinen Tagesfahrer, Kandidaten und Wochenplan hier.','Load the spreadsheet to see conductors, candidates and the weekly plan here.')+'</p>')+
   guide+'<details class="native-fold"><summary>'+t('Regeln & Wochenthemen','Rules & weekly themes')+'</summary><div class="native-fold-body" data-native-no-translate><ul>'+rules.map(x=>'<li>'+escape(x)+'</li>').join('')+'</ul></div></details></section>';
+}
+export function filterTrainCandidates(host,value){
+ const needle=normalize(value);
+ for(const row of host.querySelectorAll('[data-train-candidate-row]'))row.hidden=!normalize(row.textContent).includes(needle);
 }
 export function filterTrainPlan(host,value){
  const needle=normalize(value);

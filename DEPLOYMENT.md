@@ -186,3 +186,23 @@ binding is independently confirmed, a private backup verified, and an
 authenticated staging test can be performed. No live alias, ride, VIP or
 production data change was performed. No spreadsheet URL or member names
 are added to the public source. Device-local links are not server aliases.
+
+
+## 2026-12-13 - Guided train workspace (Luna)
+
+The existing two-slot dashboard now exposes eligible candidates before the
+message editor, with search, verified performance, recorded rides, last
+assignment, and an explicitly unsaved ID-bound draft. Manual name edits clear
+the old praise; verified final rankings populate praise, provisional ones do
+not. Friday uses a recorded eligible same-date game winner or requires manual
+review. Other qualitative themes remain officer decisions. VIP options use
+documented past selections, exclude absent members and conductors, and block
+duplicate drafts. Incomplete history is not proof of no VIP ride. The new
+monthly view is source-only; checklist progress and daily/next-R4 copy actions
+do not record departures. A failed refresh visibly invalidates candidates.
+
+Registry writes remain gated off; spreadsheet provisioning remains local.
+No live database or spreadsheet mutations, no production deployment.
+Synthetic tests verify interaction, name reset, VIP conflict, clipboard,
+source-only month and ranking safeguards. Authenticated live and physical
+iPhone QA remain separate acceptance steps.

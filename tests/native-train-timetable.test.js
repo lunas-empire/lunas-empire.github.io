@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks} from '../assets/native-train-timetable.js';
+import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,rankTrainVips,candidateReason,trainHandover} from '../assets/native-train-timetable.js';
 const header=' ,Date,Train No. 1 (R4),Train No. 2 (R3),Notes\r\n';
 const members=[
  ...Array.from({length:5},(_,i)=>({id:'o'+i,name:'Officer '+i,rank:'R4',status:'active'})),
@@ -171,12 +171,12 @@ test('Authenticated setup is read-only; explicit alias confirmation handles conf
  t.after(()=>{ALLIANCE_CONFIG.trainRegistryWriteEnabled=false;clearOfficer();globalThis.window=previousWindow;globalThis.fetch=previousFetch;globalThis.FormData=previousForm;dom.window.close()});
  const calls=[];
  const registry=members.map(m=>({...m,aliases:[...(m.aliases||[])]}));
- let rejectAlias=true,omitAlias=true;
+ let rejectAlias=true,omitAlias=true,today='2026-12-13';
  globalThis.fetch=async (url,options={})=>{
   const u=new URL(url);calls.push({path:u.pathname,host:u.hostname,method:options.method||'GET'});
   if(u.hostname==='docs.google.com')return new Response(header+['Wed,2026-12-09,Officer 0,Old A,','Thu,2026-12-10,Officer 1,Sheet B,','Fri,2026-12-11,Officer 2,,','Sat,2026-12-12,Officer 3,,','Sun,2026-12-13,Officer 4,Member B,','Mon,2026-12-14,Leader,Leader,','Tue,2026-12-15,Officer 0,,'].join('\r\n'),{headers:{'Content-Type':'text/csv'}});
   if(u.pathname==='/api/native-login')return Response.json({token:'test-token',name:'Synthetic R4',role:'R4',siteOwner:true});
-  if(u.pathname==='/api/train-manager')return Response.json({today:'2026-12-13',history:[],calendar:[],counts:{},members:registry,absences:[]});
+  if(u.pathname==='/api/train-manager')return Response.json({today,history:[],calendar:[],counts:{},members:registry,absences:[],vip_passengers:[{ride_date:'2026-12-09',vip_member_id:'m1',vip_status:'selected'}]});
   if(u.pathname==='/api/train-dice')return Response.json([]);
   if(u.pathname==='/api/members'||u.pathname==='/api/identity-options')return Response.json(registry.map(({aliases,...m})=>({...m})));
   if(u.pathname==='/api/train-rotation')return Response.json(null);
@@ -238,6 +238,44 @@ test('Authenticated setup is read-only; explicit alias confirmation handles conf
  const writes=calls.filter(c=>c.method==='POST'&&c.path==='/api/member/m2/aliases');
  assert.equal(writes.length,3);
  assert.ok(calls.slice(calls.findLastIndex(c=>c.method==='POST')).some(c=>c.method==='GET'&&c.path==='/api/member/m2/aliases'));
+ // A different day with manual category, a clear eligible candidate and
+ // historical VIP selections. No new database write is allowed for drafts.
+ clearOfficer();ALLIANCE_CONFIG.trainRegistryWriteEnabled=false;today='2026-12-15';
+ await openNativeTrain(mount,'');
+ q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+ await until(()=>q('[data-train-use-member="m3"]'));
+ const before=calls.filter(c=>c.method!=='GET').length;
+ const input=(el,val)=>{el.value=val;el.dispatchEvent(new dom.window.Event('input',{bubbles:true}));};
+ input(q('[data-train-candidate-filter]'),'no such member');
+ assert.equal(q('[data-train-candidate-row]').hidden,true);
+ input(q('[data-train-candidate-filter]'),'Member C');
+ assert.equal(q('[data-train-candidate-row]').hidden,false);
+ q('[data-train-use-member="m3"]').click();
+ assert.equal(q('[data-train-message-name]').value,'Member C');
+ assert.equal(q('[data-train-use-member="m3"]').getAttribute('aria-pressed'),'true');
+ assert.match(q('[data-train-selected-status]').textContent,/not saved/);
+ assert.equal(q('[data-train-message-vip="1"] option[value="m3"]'),null);
+ const vip1=q('[data-train-message-vip="1"]'),vip2=q('[data-train-message-vip="2"]');
+ input(vip1,'m1');assert.equal(vip2.querySelector('option[value="m1"]').disabled,true);
+ input(vip2,'m1');assert.equal(vip2.value,'');
+ input(vip2,'m2');
+ const duty=q('[data-train-duty="0"]');duty.checked=true;duty.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+ assert.equal(q('[data-train-duty-progress]').value,1);
+ let copied='';Object.defineProperty(dom.window.navigator,'clipboard',{value:{writeText:async text=>{copied=text;}},configurable:true});
+ input(q('[data-train-message-notes]'),'Verify in game');
+ q('[data-train-copy="next"]').click();
+ await until(()=>copied.includes('Verify in game'));
+ assert.match(copied,/1\/6 R4 tasks checked locally/);
+ assert.match(copied,/Member train draft: Member C/);
+ q('[data-train-copy="summary"]').click();
+ await until(()=>copied.includes('Train 2 draft: Member C'));
+ assert.match(copied,/Draft only/);
+ input(q('[data-train-message-reason]'),'previous reason');
+ input(q('[data-train-message-name]'),'New manual name');
+ assert.equal(q('[data-train-message-reason]').value,'');
+ assert.equal(q('[data-train-selected-label]'),null);
+ assert.equal(calls.filter(c=>c.method!=='GET').length,before);
+
 });
 
 test('Private setup links validate current registry and cannot override a different exact identity',()=>{
@@ -252,4 +290,40 @@ test('Private setup links validate current registry and cannot override a differ
  assert.deepEqual(resolveSetupLinks([['Unknown','Not in registry']],members).issues,['Unknown']);
  assert.deepEqual({...resolveSetupLinks([['Short name','Old A']],members).links},{'short name':'m1'});
  assert.deepEqual(trainLinksFromHash(h+'&links='+encodeURIComponent(JSON.stringify(list))),[]);
+});
+
+test('VIP fairness counts documented past selections by ID, excludes current conductor and absent R3, marks missing coverage',()=>{
+ const vipHistory=[
+  {ride_date:'2026-12-08',vip_member_id:'m1',vip_status:'selected'},
+  {ride_date:'2026-12-08',vip_member_id:'m1',vip_status:'selected'},
+  {ride_date:'2026-12-09',vip_member_id:'m1',vip_status:'unknown'},
+  {ride_date:'2026-12-15',vip_member_id:'m2',vip_status:'selected'}
+ ];
+ const args={members,today:'2026-12-13',excludedIds:['m3']};
+ assert.deepEqual(rankTrainVips({...args,vipHistory}).map(m=>[m.id,m.vipCount,m.lastVip]),[['m2',0,null],['m1',1,'2026-12-08']]);
+ assert.equal(rankTrainVips(args)[0].vipCount,null);
+ assert.deepEqual(rankTrainVips({...args,vipHistory,absences:[{member_id:'m2',start_date:'2026-12-13',end_date:'2026-12-13'}]}).map(m=>m.id),['m1']);
+});
+test('Praise is populated only from verified final ranking and handover is explicitly a draft',()=>{
+ const c={points:123456};
+ const r={kind:'ranked',theme:'VS Hero',sourceWeek:'2026-W50',provisional:false};
+ assert.equal(candidateReason(c,r),'your 123,456 verified VS points in 2026-W50');
+ assert.equal(candidateReason(c,{...r,provisional:true}),'');
+ assert.equal(candidateReason(c,{...r,kind:'manual'}),'');
+ assert.equal(candidateReason({points:null},r),'');
+ assert.match(trainHandover({next:'Officer',date:'2026-12-15',checked:[0,2],name:'Member A',notes:'Check'}),/2\/6 R4 tasks checked locally.*Member train draft: Member A.*Notes: Check/);
+});
+test('Monthly view contains only source dates in selected month, never manufactured assignments',()=>{
+ const model=buildTrainTimetable({rows:[...rows,{date:'2027-01-01',one:'',two:'',notes:''}],members,today:'2026-12-13'});
+ assert.deepEqual(model.month.map(d=>d.date),rows.map(r=>r.date));
+ assert.match(trainTimetableHtml({model}),/Monthly timetable/);
+});
+
+test('Friday prioritises only the recorded eligible game winner; no winner is not proof no game took place',()=>{
+ const args={today:'2026-12-11',eligible:members.filter(m=>m.rank==='R3')};
+ const r=rankTrainCandidates({...args,diceResults:[{ride_date:args.today,winner_id:'m2'}]});
+ assert.equal(r.kind,'game');assert.deepEqual(r.items.map(m=>m.id),['m2']);
+ assert.equal(candidateReason(r.items[0],r),'winning the recorded Dice Game');
+ assert.equal(rankTrainCandidates({...args,diceResults:[{ride_date:args.today,winner_id:'m4'}]}).kind,'unavailable');
+ assert.match(rankTrainCandidates({...args,diceResults:[]}).reason,/Check whether a game took place/);
 });
