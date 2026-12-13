@@ -3,7 +3,7 @@
  * enrichment: original member-safe guide graphics · nav: N9 edge header + mobile bottom tabs · footer: Ft2
  * contrast: pass · mobile: pass 320/375/414/768 · slop: pass
  */
-@import url('./tokens.css?v=2026.11.23-alliance-analysis-workbench');
+@import url('./tokens.css?v=2026.12.13-train-timetable-preview');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}
@@ -2361,3 +2361,13 @@ button.native-trend-week{text-align:start;white-space:normal;color:inherit}butto
 .native-alliance-pending-item>summary small{color:var(--color-muted)}
 .native-alliance-pending-item :is(input,select),.native-alliance-request :is(input,select){width:100%;min-width:0;max-width:100%}
 @media(min-width:45rem){.native-alliance-request form,.native-alliance-pending-item form{grid-template-columns:repeat(2,minmax(0,1fr))}.native-alliance-request form button,.native-alliance-pending-item form button{grid-column:1/-1}}
+/* Two-train timetable uses the existing native officer theme. */
+.native-timetable{margin-block:0 1.25rem;padding:1rem;border:1px solid var(--color-game-rim);border-radius:12px;background:var(--color-panel)}
+.native-timetable .native-row{margin-bottom:.5rem}.native-timetable-day{padding:.75rem;border:1px solid var(--color-game-rim);border-radius:9px;min-width:0}
+.native-timetable-day>header{display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem}
+.native-timetable-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.native-timetable-slot{border-left:2px solid var(--color-action);padding:.5rem;display:grid;gap:.25rem;overflow-wrap:anywhere;min-width:0}
+.native-timetable-slot strong{font-size:1.04rem}.native-timetable-warning{color:#e7ad61;font-size:.86rem}
+.native-timetable-day p{margin:.5rem 0 0;overflow-wrap:anywhere}.native-timetable-guide{white-space:pre-wrap;overflow-wrap:anywhere}
+.native-timetable-checks{display:grid;gap:.5rem}.native-timetable-day[hidden],.native-timetable textarea[hidden]{display:none}
+@media(max-width:360px){.native-timetable{padding:.65rem}.native-timetable-slot{padding:.35rem}}

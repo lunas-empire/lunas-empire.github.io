@@ -203,3 +203,19 @@ export function trainGuideHtml(lang,escape){
     ${figure}
   </div>`;
 }
+
+export const MEMBER_TRAIN_GUIDE = [
+ '🚂 TRAIN GUIDE FOR MEMBERS',
+ 'Once you accept my invitation, the train becomes yours. Open the Train menu and collect donated tickets from the bottom-right corner.',
+ 'STEP 1: MAKE THE TRAIN GOLD',
+ 'Use the green Refresh button 5 times as quickly as possible. After the fifth refresh the train becomes Gold. Only then is the train rating visible, you can save your setup, and members know where to queue.',
+ 'STEP 2: IMPROVE THE TRAIN',
+ 'You have 4 hours before departure. Alliance members will continue donating tickets. Check back regularly, collect new tickets and keep improving the train instead of spending everything at once. Aim for 50,000+ whenever possible. A higher rating means better rewards for the entire alliance. As the train owner you receive the rewards from every wagon at the end of the journey.',
+ 'SAVE THE BEST TRAIN',
+ 'Once the train is Gold, use the Save button on the left. If a new train is better, save it. If it is worse, restore your previously saved train. Repeat until departure so you never lose your best setup.',
+ 'FINAL HOUR',
+ 'In the last hour before departure, check again and use newly donated tickets. Many members queue and donate extra tickets then.',
+ 'CHOOSE A VIP',
+ 'Choose one R3 member (no R4 or R5). Tell your VIP that they can choose 2 wagons and receive their rewards.',
+ 'Have a great ride, and good luck with your loot, Pirate! ☀️'
+].join('\n\n');
