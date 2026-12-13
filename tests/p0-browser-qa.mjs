@@ -28,10 +28,11 @@ const fixture=role=>`(() => {
   const json=(value,status=200)=>Promise.resolve(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}}));
   if(window.__trainRecommendationsFixture){
    const roster=[...Array.from({length:5},(_,i)=>({id:'o'+i,name:'Officer '+i,rank:'R4',status:'active'})),{id:'r5',name:'Leader',rank:'R5',status:'active'},...Array.from({length:7},(_,i)=>({id:'m'+i,name:'Synthetic member '+i,rank:'R3',status:'active'}))];
-   if(path==='/api/train-manager')return json({today:'2026-12-15',calendar:[],counts:{},history:[{date:'2026-12-12',status:'completed',linked:true,member_id:'m0'}],members:roster,absences:[{member_id:'m1',start_date:'2026-12-15',end_date:'2026-12-15'}],vip_passengers:[]});
+   if(path==='/api/train-manager')return json({today:window.__trainWarFixture?'2026-12-12':'2026-12-15',calendar:[],counts:{},history:[{date:'2026-12-12',status:'completed',linked:true,member_id:'m0'}],members:roster,absences:[{member_id:'m1',start_date:'2026-12-15',end_date:'2026-12-15'}],vip_passengers:[]});
    if(path==='/api/members'||path==='/api/identity-options')return json(roster);
    if(path==='/api/train-rotation')return json(null);
    if(path==='/api/vs-intelligence')return json({weeks:[{week:'2026-W50',state:'final',threshold:3600000,members:[{id:'m3',days:Array.from({length:6},(_,weekday)=>({weekday,verified:true,points:4000000}))}]}]});
+   if(path==='/api/alliance-trends')return json({weeks:[{week:'2026-W48',captured_at:'2026-11-29',members:[{id:'m3',kills:100},{id:'m4',kills:100}]},{week:'2026-W49',captured_at:'2026-12-06',members:[{id:'m3',kills:10000},{id:'m4',kills:200}]}]});
    if(path==='/api/donations-intelligence')return json({minimum:20000,weeks:[{week:'2026-W50',is_complete:true,members:[{id:'m3',points:30000}]}]});
   }
   if(path==='/api/native-login')return json({token:'synthetic-only',name:'Synthetic Officer',role:'${role}'});
@@ -138,12 +139,28 @@ async function browserQA(executable,role){
   assert.equal(await evaluate(`document.querySelector('[data-train-message-name]').value`),'Synthetic member 3');
   assert.match(await evaluate(`document.querySelector('[data-train-message-reason]').value`),/6 VS daily goals.*30,000 verified tech donations/);
   assert.equal(await evaluate(`window.__syntheticWrites.length`),writesBeforeRecommendation);
-  await evaluate(`(()=>{window.__trainRecommendationsFixture=false;localStorage.removeItem('rzsn-train-source:device')})()`);
+  await evaluate(`(()=>{window.__trainWarFixture=true;document.querySelector('[data-officer-tab=train]').click()})()`);
+  await until(`Boolean(document.querySelector('[data-train-war-member]'))`);
+  assert.equal(await evaluate(`document.querySelector('[data-train-recommendation] button').dataset.trainUseMember`),'m3');
+  await evaluate(`(()=>{const section=document.querySelector('.native-duty-war');section.open=true;section.querySelector('[data-train-war-member]').value='m4';section.querySelector('[data-train-war-kind]').value='defense';section.querySelector('[data-train-war-note]').value='reinforcing the frontline';window.confirm=()=>true;section.querySelector('[data-train-war-save]').click()})()`);
+  assert.equal(await evaluate(`document.querySelector('[data-train-recommendation] button').dataset.trainUseMember`),'m4');
+  for(const width of [320,375,390,430])for(const theme of ['dark','light']){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:2,mobile:true});
+   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme}]});
+   assert.ok(await evaluate(`document.documentElement.scrollWidth`)<=width,executable+' war assessment '+width+' '+theme+': horizontal scroll');
+  }
+  await evaluate(`document.querySelector('[data-train-recommendation] button').click()`);
+  assert.equal(await evaluate(`document.querySelector('[data-train-message-reason]').value`),'reinforcing the frontline');
+  await evaluate(`document.querySelector('[data-train-war-remove]').click()`);
+  assert.equal(await evaluate(`document.querySelector('[data-train-recommendation] button').dataset.trainUseMember`),'m3');
+  assert.equal(await evaluate(`document.querySelector('[data-train-message-reason]').value`),'');
+  assert.equal(await evaluate(`window.__syntheticWrites.length`),writesBeforeRecommendation);
+  await evaluate(`(()=>{window.__trainWarFixture=false;window.__trainRecommendationsFixture=false;localStorage.removeItem('rzsn-train-source:device')})()`);
   }
   if(process.argv.includes('--train')){
    await checkTrainRecommendations();
    socket.close();
-   return executable.split('\\').at(-1)+' '+role+': recommendation flow passed at 320, 375, 390, 430 px, dark/light';
+   return executable.split('\\').at(-1)+' '+role+': recommendation and war assessment flow passed at 320, 375, 390, 430 px, dark/light';
   }
   await evaluate(`document.querySelector('[data-officer-tab=more]').click()`);
   await until(`Boolean(document.querySelector('[data-officer-tab=reviews]'))`);

@@ -238,3 +238,20 @@ absence dates; recheck on the day. The current driver choice remains a draft.
 No live database writes or production changes. The shared-D1 write gate remains
 disabled. The existing browser harness can exercise only this flow with
 node tests/p0-browser-qa.mjs --train, using synthetic data and no live writes.
+
+
+## 2026-12-13 - War Hero contribution assessment
+
+The existing train workspace reads the already-authorized alliance-trends
+endpoint. Consecutive previous dated weekly profile snapshots provide
+nonnegative per-ID kill gains; duplicates, gaps, negative differences and
+missing values are excluded, not converted to zero. This is explicitly a
+weekly proxy, not individual battle participation. The recommendation
+prioritizes actual officer-attested attack, defense, support or coordination
+with a concrete contribution note, then fairness; absent/ineligible players
+remain excluded. The note can prefill the praise message and be removed.
+Observations are date- and ID-bound drafts in the current authenticated
+session, lost on reload. No new backend, permanent database writes, fabricated
+combat scores or production changes. The current backend has no individual
+event attendance or verified battle report feed. Actual live member-data
+acceptance remains outstanding.

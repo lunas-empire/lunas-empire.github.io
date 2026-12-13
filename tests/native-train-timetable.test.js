@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,rankTrainVips,candidateReason,trainHandover,trainIdentityChoices,recommendTrainCandidates} from '../assets/native-train-timetable.js';
+import {parseTrainCsv,trainSheetExportUrl,buildTrainTimetable,trainTimetableHtml,copyTrainText,rankTrainCandidates,trainIsoWeek,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,rankTrainVips,candidateReason,trainHandover,trainIdentityChoices,recommendTrainCandidates,warKillEvidence,applyWarObservation,validWarObservations} from '../assets/native-train-timetable.js';
 const header=' ,Date,Train No. 1 (R4),Train No. 2 (R3),Notes\r\n';
 const members=[
  ...Array.from({length:5},(_,i)=>({id:'o'+i,name:'Officer '+i,rank:'R4',status:'active'})),
@@ -283,6 +283,25 @@ test('Authenticated setup is read-only; explicit alias confirmation handles conf
  assert.equal(q('[data-train-message-reason]').value,'');
  assert.equal(q('[data-train-selected-label]'),null);
  assert.equal(calls.filter(c=>c.method!=='GET').length,before);
+ // Saturday: officer observation, never a backend mutation.
+ clearOfficer();today='2026-12-12';
+ await openNativeTrain(mount,'');
+ q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+ await until(()=>q('[data-train-war-member]'));
+ const warBefore=calls.filter(c=>c.method!=='GET').length;
+ input(q('[data-train-war-member]'),'m3');input(q('[data-train-war-kind]'),'defense');
+ q('[data-train-war-save]').click();
+ assert.match(q('[data-train-war-status]').textContent,/specific observed action/);
+ input(q('[data-train-war-note]'),'reinforcing our frontline');
+ q('[data-train-war-save]').click();
+ assert.match(q('[data-train-war-status]').textContent,/recommendations updated/);
+ assert.equal(q('[data-train-recommendation] button').dataset.trainUseMember,'m3');
+ q('[data-train-recommendation] button').click();
+ assert.equal(q('[data-train-message-reason]').value,'reinforcing our frontline');
+ q('[data-train-copy="praise"]').click();await until(()=>copied.includes('reinforcing our frontline'));
+ q('[data-train-war-remove]').click();
+ assert.equal(q('[data-train-message-reason]').value,'');
+ assert.equal(calls.filter(c=>c.method!=='GET').length,warBefore);
 
 });
 
@@ -422,5 +441,37 @@ test('Next open member train preview uses its own date and cooldown, without cre
  assert.equal(q('.native-duty-next-preview').open,true);
  assert.ok(q('[data-train-preview-recommendation]'));
  assert.equal(q('.native-duty-next-preview [data-train-use-member]'),null);
+ dom.window.close();
+});
+
+test('War proxy uses consecutive dated weekly captures, verified numeric gains only; zero is distinct from missing',()=>{
+ const today='2026-12-19';
+ const trends={weeks:[
+  {week:'2026-W49',captured_at:'2026-12-06',members:[{id:'a',kills:100},{id:'b',kills:100},{id:'c',kills:100},{id:'d',kills:null},{id:'e',kills:100}]},
+  {week:'2026-W50',captured_at:'2026-12-13',members:[{id:'a',kills:120},{id:'b',kills:100},{id:'c',kills:90},{id:'d',kills:500},{id:'e',kills:200},{id:'e',kills:200}]},
+  {week:'2026-W51',captured_at:'2026-12-20',members:[{id:'a',kills:900}]}
+ ]};
+ const evidence=warKillEvidence(today,trends);
+ assert.deepEqual([...evidence.keys()],['a','b']);
+ assert.equal(evidence.get('a').gain,20);assert.equal(evidence.get('b').gain,0);
+ assert.equal(warKillEvidence(today,{weeks:trends.weeks.slice(1)}).size,0);
+ assert.equal(warKillEvidence(today,{weeks:[{...trends.weeks[0],captured_at:null},trends.weeks[1]]}).size,0);
+ const eligible=['a','b','c','d','e'].map(id=>({id,name:id,recordedRides:0}));
+ const candidates=rankTrainCandidates({today,eligible});
+ const r=recommendTrainCandidates({today,candidates,trends});
+ assert.equal(r.mode,'war-proxy');assert.equal(r.items[0].id,'a');assert.equal(r.items.find(x=>x.id==='c').evidence.killGain,null);
+ assert.equal(candidateReason(r.items[0],candidates,r.items[0]),'');
+});
+test('War observations outrank the weekly proxy and are bound to date and eligible IDs; removal restores prior ranking',()=>{
+ const today='2026-12-12',model=buildTrainTimetable({rows,members,today});
+ const note={date:today,memberId:'m3',kind:'defense',note:'reinforcing the frontline'};
+ const altered=applyWarObservation(model,[note,{...note,date:'2026-12-05'},{...note,memberId:'o1'},{...note,memberId:'m2',note:''}]);
+ assert.equal(altered.warObservations.length,1);assert.equal(altered.recommendations.mode,'war-observed');
+ assert.equal(altered.recommendations.items[0].id,'m3');
+ assert.equal(candidateReason(altered.recommendations.items[0],altered.candidates,altered.recommendations.items[0]),note.note);
+ assert.equal(applyWarObservation(altered,[]).recommendations.mode,'war-review');
+ assert.equal(validWarObservations([note],'2026-12-13',model.eligible).length,0);
+ const dom=new JSDOM(trainTimetableHtml({model:altered},'en'));
+ assert.match(dom.window.document.querySelector('[data-train-recommendation]').textContent,/Officer observation, local/);
  dom.window.close();
 });

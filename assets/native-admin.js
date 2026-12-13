@@ -25,7 +25,7 @@ import {createAllianceAnalysisController} from './alliance-analysis.js';
 import {diceHistory} from './dice-winners.js';
 import {formerArchiveFromTrain} from './former-train-archive.js';
 import {renderImpactWarnings} from './native-impact-warnings.js';
-import {buildTrainTimetable,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan,trainSheetExportUrl,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,filterTrainCandidates,candidateReason,trainHandover,trainIdentityChoices} from './native-train-timetable.js';
+import {buildTrainTimetable,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan,trainSheetExportUrl,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,filterTrainCandidates,candidateReason,trainHandover,trainIdentityChoices,applyWarObservation,validWarObservations} from './native-train-timetable.js';
 const apiBase=ALLIANCE_CONFIG.commandCenterEmbedUrl.replace('/?embed=1','');
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 let sessionToken='',officer=null,panel='overview',cache={},pageLimit=20,historyLimit=20,activityLimit=30,registryFilter='all',activityCategory='all',activityGroupBy='type';
@@ -2925,6 +2925,12 @@ export function initNativeAdmin(mount){
   if(!sessionToken||panel!=='train')return;
   if(event.target.matches?.('[data-train-sheet-filter]'))filterTrainPlan(event.target.closest('[data-native-train-timetable]'),event.target.value);
   if(event.target.matches?.('[data-train-candidate-filter]'))filterTrainCandidates(event.target.closest('[data-native-train-timetable]'),event.target.value);
+  if(event.target.matches?.('[data-train-war-member]')){
+   const section=event.target.closest('[data-native-train-timetable]');
+   const existing=cache.trainSheet?.model?.warObservations?.find(r=>r.memberId===event.target.value);
+   section.querySelector('[data-train-war-kind]').value=existing?.kind||'';
+   section.querySelector('[data-train-war-note]').value=existing?.note||'';
+  }
   if(event.target.matches?.('[data-train-identity-search]')){
    const row=event.target.closest('[data-train-identity-row]');
    const model=cache.trainSheet?.model,review=model?.identityReviews.find(r=>r.key===row.dataset.trainIdentityKey);
@@ -2971,10 +2977,27 @@ export function initNativeAdmin(mount){
  mount.lang=officerLanguage(mount.ownerDocument);
  mount.dir=mount.lang==='ar'?'rtl':'ltr';
  mount.addEventListener('click',async event=>{
-  const trainSheetControl=event.target.closest?.('[data-train-sheet-sync],[data-train-copy],[data-train-use-member],[data-train-confirm-name]');
+  const trainSheetControl=event.target.closest?.('[data-train-sheet-sync],[data-train-copy],[data-train-use-member],[data-train-confirm-name],[data-train-war-save],[data-train-war-remove]');
   if(trainSheetControl){
    const section=trainSheetControl.closest('[data-native-train-timetable]');
    if(!section||!sessionToken||panel!=='train')return;
+   if(trainSheetControl.hasAttribute('data-train-war-save')||trainSheetControl.hasAttribute('data-train-war-remove')){
+    const state=cache.trainSheet,model=state?.model,status=section.querySelector('[data-train-war-status]');
+    if(!model||state.stale||!['R4','R5'].includes(officer?.role)||section.querySelector('[data-train-sheet-sync]').disabled)return;
+    const date=model.upcoming[0].date,memberId=section.querySelector('[data-train-war-member]').value,kind=section.querySelector('[data-train-war-kind]').value,note=section.querySelector('[data-train-war-note]').value.trim();
+    if(!model.eligible.some(m=>m.id===memberId)){status.textContent='Select an eligible member.';return;}
+    const remove=trainSheetControl.hasAttribute('data-train-war-remove');
+    const record={date,memberId,kind,note};
+    if(!remove&&!validWarObservations([record],date,model.eligible).length){status.textContent='Choose a contribution and enter the specific observed action.';return;}
+    if(!remove&&!window.confirm('Confirm that you observed this contribution or checked its battle report? Local draft only.'))return;
+    const updated=[...(model.warObservations||[]).filter(r=>r.memberId!==memberId),...(remove?[]:[record])];
+    state.model=applyWarObservation(model,updated);state.warEditorOpen=true;state.warMemberId=memberId;
+    if(state.selectedMemberId===memberId){const candidate=state.model.candidates.items.find(m=>m.id===memberId);state.messageReason=candidateReason(candidate,state.model.candidates,state.model.recommendations.allItems?.find(m=>m.id===memberId));}
+    const wrapper=mount.ownerDocument.createElement('div');wrapper.innerHTML=trainTimetableHtml(state,officerLanguage(mount.ownerDocument));
+    const replacement=wrapper.firstElementChild;section.replaceWith(replacement);localizeOfficerTree(replacement);
+    replacement.querySelector('[data-train-war-status]').textContent=remove?'Local observation removed.':'Local contribution recorded; recommendations updated.';
+    return;
+   }
    if(trainSheetControl.hasAttribute('data-train-confirm-name')){
     const state=cache.trainSheet,review=state?.model?.identityReviews?.find(r=>r.key===trainSheetControl.dataset.trainConfirmName);
     const id=trainSheetControl.closest('[data-train-identity-row]')?.querySelector('[data-train-identity-select]')?.value;
@@ -3018,7 +3041,7 @@ export function initNativeAdmin(mount){
     const candidate=cache.trainSheet?.model?.candidates?.items.find(m=>m.id===trainSheetControl.dataset.trainUseMember);
     if(!candidate||cache.trainSheet.stale||section.querySelector('[data-train-sheet-sync]').disabled)return;
     const state=cache.trainSheet;
-    state.selectedMemberId=candidate.id;state.messageName=candidate.name;state.messageReason=candidateReason(candidate,state.model.candidates,state.model.recommendations?.items.find(m=>m.id===candidate.id));
+    state.selectedMemberId=candidate.id;state.warMemberId=candidate.id;state.messageName=candidate.name;state.messageReason=candidateReason(candidate,state.model.candidates,(state.model.recommendations?.allItems||state.model.recommendations?.items||[]).find(m=>m.id===candidate.id));
     for(const key of ['1','2'])if(state.vipDraft?.[key]===candidate.id)state.vipDraft[key]='';
     const wrapper=mount.ownerDocument.createElement('div');
     wrapper.innerHTML=trainTimetableHtml(state,officerLanguage(mount.ownerDocument));
@@ -3052,8 +3075,8 @@ export function initNativeAdmin(mount){
    if(!source){status.textContent='Enter the Google Sheets link first.';section.querySelector('.native-duty-source-settings').open=true;section.querySelector('[data-train-sheet-url]').focus();return;}
    trainSheetControl.disabled=true;status.textContent='Loading source and verified identities…';
    try{
-    const [rows,identity,vs,donations,ops]=await Promise.all([fetchTrainSheet(source),request('/api/identity-options?include_former=1'),
-     request('/api/vs-intelligence').then(enrichVsWeeks).catch(()=>null),request('/api/donations-intelligence').catch(()=>null),request('/api/operations').catch(()=>null)]);
+    const [rows,identity,vs,donations,ops,trends]=await Promise.all([fetchTrainSheet(source),request('/api/identity-options?include_former=1'),
+     request('/api/vs-intelligence').then(enrichVsWeeks).catch(()=>null),request('/api/donations-intelligence').catch(()=>null),request('/api/operations').catch(()=>null),request('/api/alliance-trends').catch(()=>null)]);
     if(generation!==sessionGeneration||!section.isConnected||panel!=='train')return;
     const members=Array.isArray(identity)?identity:identity.members;
     if(!Array.isArray(members))throw Error('Verified member registry unavailable.');
@@ -3091,8 +3114,8 @@ export function initNativeAdmin(mount){
      state.setupLinks=[];
      state.setupNotice=verified.issues.length||conflicting.length?'Some setup names could not be verified or conflict with saved links; review only those names.':'';
     }
-    const model=buildTrainTimetable({rows,members,confirmedNames,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents),vipHistory:Array.isArray(cache.trains.vip_passengers)?cache.trains.vip_passengers:null,diceResults:cache.dice,donationMinimum:Number.isSafeInteger(donations?.minimum)?donations.minimum:null});
-    if(state.selectedMemberId){const refreshed=model.candidates.items.find(m=>m.id===state.selectedMemberId);if(!refreshed){state.selectedMemberId=null;state.messageName=undefined;state.messageReason='';}else{state.messageName=refreshed.name;state.messageReason=candidateReason(refreshed,model.candidates,model.recommendations?.items.find(m=>m.id===refreshed.id));}}
+    const model=buildTrainTimetable({rows,members,confirmedNames,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents),vipHistory:Array.isArray(cache.trains.vip_passengers)?cache.trains.vip_passengers:null,diceResults:cache.dice,donationMinimum:Number.isSafeInteger(donations?.minimum)?donations.minimum:null,trends,warObservations:state.model?.warObservations||[]});
+    if(state.selectedMemberId){const refreshed=model.candidates.items.find(m=>m.id===state.selectedMemberId);if(!refreshed){state.selectedMemberId=null;state.messageName=undefined;state.messageReason='';}else{state.messageName=refreshed.name;state.messageReason=candidateReason(refreshed,model.candidates,(model.recommendations?.allItems||model.recommendations?.items||[]).find(m=>m.id===refreshed.id));}}
     for(const slot of ['1','2'])if(state.vipDraft?.[slot]&&(!model.vipOptions.some(m=>m.id===state.vipDraft[slot])||state.vipDraft[slot]===state.selectedMemberId))state.vipDraft[slot]='';
     cache.trainSheet={...state,stale:false,registryWriteEnabled:ALLIANCE_CONFIG.trainRegistryWriteEnabled===true,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates · no database write'+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')+(state.setupNotice?' | '+state.setupNotice:'')};
     try{mount.ownerDocument.defaultView.localStorage.setItem('rzsn-train-source:device',trainSheetExportUrl(source));}catch{}
