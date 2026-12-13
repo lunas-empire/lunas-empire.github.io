@@ -1612,7 +1612,13 @@ function renderTrain(target){
   '<div id="native-reward-fairness-body"></div><details class="native-fold native-train-rotation"><summary>Wochenrotation & Zuständigkeiten bearbeiten</summary><div class="native-fold-body" id="native-train-rotation-body"></div></details>';
  // The existing legacy train manager stays intact while the two-slot plan is tested.
  const plan=target.ownerDocument.createElement('div');
- plan.innerHTML=trainTimetableHtml(cache.trainSheet||{},lang);
+ cache.trainSheet??={checked:new Set()};
+ if(cache.trainSheet.checkDay!==today){
+  let checked=[];try{checked=JSON.parse(sessionStorage.getItem('rzsn-train-checklist:'+encodeURIComponent(officer?.name||'')+':'+today)||'[]');}catch{}
+  cache.trainSheet.checked=new Set(Array.isArray(checked)?checked.filter(i=>Number.isInteger(i)&&i>=0&&i<6):[]);
+  cache.trainSheet.checkDay=today;
+ }
+ plan.innerHTML=trainTimetableHtml(cache.trainSheet,lang);
  target.querySelector('#native-train-body').prepend(plan.firstElementChild);
  rewardFairnessView(target);renderTrainRotation(target);
  updateTrainHistoryResults(target);
@@ -2882,8 +2888,10 @@ export function initNativeAdmin(mount){
   if(event.target.matches?.('[data-train-sheet-filter]'))filterTrainPlan(event.target.closest('[data-native-train-timetable]'),event.target.value);
   if(event.target.matches?.('[data-train-duty]')){
    cache.trainSheet??={checked:new Set()};cache.trainSheet.checked??=new Set();
-   const i=Number(event.target.dataset.trainDuty);
+   const i=Number(event.target.dataset.trainDuty),day=cache.trains?.today;
    if(event.target.checked)cache.trainSheet.checked.add(i);else cache.trainSheet.checked.delete(i);
+   cache.trainSheet.checkDay=day;
+   try{sessionStorage.setItem('rzsn-train-checklist:'+encodeURIComponent(officer?.name||'')+':'+day,JSON.stringify([...cache.trainSheet.checked]));}catch{}
   }
  });
  mount.addEventListener('toggle',event=>{
@@ -2892,12 +2900,23 @@ export function initNativeAdmin(mount){
  mount.lang=officerLanguage(mount.ownerDocument);
  mount.dir=mount.lang==='ar'?'rtl':'ltr';
  mount.addEventListener('click',async event=>{
-  const trainSheetControl=event.target.closest?.('[data-train-sheet-sync],[data-train-copy]');
+  const trainSheetControl=event.target.closest?.('[data-train-sheet-sync],[data-train-copy],[data-train-use-member]');
   if(trainSheetControl){
    const section=trainSheetControl.closest('[data-native-train-timetable]');
    if(!section||!sessionToken||panel!=='train')return;
+   if(trainSheetControl.hasAttribute('data-train-use-member')){
+    const candidate=cache.trainSheet?.model?.candidates?.items.find(m=>m.id===trainSheetControl.dataset.trainUseMember);
+    if(!candidate)return;
+    const field=section.querySelector('[data-train-message-name]');
+    field.value=candidate.name;cache.trainSheet.messageName=candidate.name;
+    const note=section.querySelector('[data-train-copy-status]');
+    note.textContent='Selected for messages only. No assignment saved.';
+    field.focus();return;
+   }
    if(trainSheetControl.hasAttribute('data-train-copy')){
-    const value=copyTrainText(trainSheetControl.dataset.trainCopy,section.querySelector('[data-train-message-name]').value.trim(),section.querySelector('[data-train-message-next]').value.trim(),section.querySelector('[data-train-message-reason]').value);
+    const kind=trainSheetControl.dataset.trainCopy;
+    const name=kind==='vip'?section.querySelector('[data-train-message-vip]').selectedOptions[0]?.dataset.name||'':section.querySelector('[data-train-message-name]').value.trim();
+    const value=copyTrainText(kind,name,section.querySelector('[data-train-message-next]').value.trim(),section.querySelector('[data-train-message-reason]').value);
     const notice=section.querySelector('[data-train-copy-status]'),fallback=section.querySelector('[data-train-copy-fallback]');
     if(!value){notice.textContent='Enter the required name and contribution first.';return;}
     try{await window.navigator.clipboard.writeText(value);notice.textContent='Copied.';fallback.hidden=true;}
@@ -2910,7 +2929,8 @@ export function initNativeAdmin(mount){
    if(!source){status.textContent='Enter the Google Sheets link first.';return;}
    trainSheetControl.disabled=true;status.textContent='Loading source and verified identities…';
    try{
-    const [rows,identity]=await Promise.all([fetchTrainSheet(source),request('/api/identity-options?include_former=1')]);
+    const [rows,identity,vs,donations,ops]=await Promise.all([fetchTrainSheet(source),request('/api/identity-options?include_former=1'),
+     request('/api/vs-intelligence').then(enrichVsWeeks).catch(()=>null),request('/api/donations-intelligence').catch(()=>null),request('/api/operations').catch(()=>null)]);
     if(generation!==sessionGeneration||!section.isConnected||panel!=='train')return;
     const members=Array.isArray(identity)?identity:identity.members;
     if(!Array.isArray(members))throw Error('Verified member registry unavailable.');
@@ -2936,7 +2956,7 @@ export function initNativeAdmin(mount){
      }
     }
     if(generation!==sessionGeneration||!section.isConnected||panel!=='train')return;
-    const model=buildTrainTimetable({rows,members,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0});
+    const model=buildTrainTimetable({rows,members,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents)});
     cache.trainSheet={...state,source,model,aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates · no database write'+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')};
     renderTrain(mount.querySelector('#native-admin-content'));
     localizeOfficerTree(mount.querySelector('[data-native-train-timetable]'));
