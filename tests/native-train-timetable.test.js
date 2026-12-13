@@ -60,7 +60,7 @@ test('actual recorded completed and sheet planning never conflated; 14 days exac
 test('HTML escapes source names and notes; messages contain guide details and require praise text',()=>{
  const m=buildTrainTimetable({rows:[...rows,{date:'2026-12-16',one:'<script>',two:'',notes:'<img src=x>'}],members,today:'2026-12-13'});
  const html=trainTimetableHtml({model:m,source:'" onfocus="bad'},'en');
- assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('<img src=x>'));assert.ok(html.includes('read-only'));
+ assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('<img src=x>'));assert.ok(html.includes('does not write to the database'));
  assert.match(copyTrainText('guide'),/50,000\+/);assert.match(copyTrainText('guide'),/2 wagons/);
  assert.equal(copyTrainText('praise','A','',''),'');
 });
@@ -136,6 +136,8 @@ test('Formatting matches and confirmed alias schema work; prefix matches stay su
  assert.equal(model.upcoming[3].slots[1].member,null);
  const linked=buildTrainTimetable({rows:plan,members:people,today:'2026-12-16',confirmedNames:{syntheticname:'x'}});
  assert.equal(linked.upcoming[1].slots[1].member.id,'x');
+ assert.equal(linked.upcoming[1].slots[1].localOnly,true);
+ assert.equal(linked.identityReviews.find(r=>r.key==='syntheticname').localId,'x');
  assert.match(trainTimetableHtml({model:linked},'en'),/Member linked/);
 });
 test('Normalization collision needs a decision; exact ID cannot be overridden by local link',()=>{
@@ -158,19 +160,21 @@ test('Two separate VIP selectors, daily task count, direct sheet link and privat
  assert.doesNotMatch(html,/native-duty-source-settings" open/);
 });
 import {JSDOM} from 'jsdom';
+import {ALLIANCE_CONFIG} from '../assets/config.js';
 import {initNativeAdmin,renderNativeAdmin,clearOfficer,openNativeTrain} from '../assets/native-admin.js';
-test('Authenticated one-click setup loads the plan, remembers source on the device and never writes train data',async t=>{
+test('Authenticated setup is read-only; explicit alias confirmation handles conflict and independently verifies registry',async t=>{
  const source='https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit?gid=42';
  const dom=new JSDOM('<main id="mount"></main>',{url:'https://lunas-empire.github.io/#admin-train?sheet='+encodeURIComponent(source)});
  const previousWindow=globalThis.window,previousFetch=globalThis.fetch,previousForm=globalThis.FormData;
  globalThis.window=dom.window;globalThis.FormData=dom.window.FormData;
  dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
- t.after(()=>{clearOfficer();globalThis.window=previousWindow;globalThis.fetch=previousFetch;globalThis.FormData=previousForm;dom.window.close()});
+ t.after(()=>{ALLIANCE_CONFIG.trainRegistryWriteEnabled=false;clearOfficer();globalThis.window=previousWindow;globalThis.fetch=previousFetch;globalThis.FormData=previousForm;dom.window.close()});
  const calls=[];
- const registry=members;
+ const registry=members.map(m=>({...m,aliases:[...(m.aliases||[])]}));
+ let rejectAlias=true,omitAlias=true;
  globalThis.fetch=async (url,options={})=>{
   const u=new URL(url);calls.push({path:u.pathname,host:u.hostname,method:options.method||'GET'});
-  if(u.hostname==='docs.google.com')return new Response(header+['Wed,2026-12-09,Officer 0,Old A,','Thu,2026-12-10,Officer 1,,','Fri,2026-12-11,Officer 2,,','Sat,2026-12-12,Officer 3,,','Sun,2026-12-13,Officer 4,Member B,','Mon,2026-12-14,Leader,Leader,','Tue,2026-12-15,Officer 0,,'].join('\r\n'),{headers:{'Content-Type':'text/csv'}});
+  if(u.hostname==='docs.google.com')return new Response(header+['Wed,2026-12-09,Officer 0,Old A,','Thu,2026-12-10,Officer 1,Sheet B,','Fri,2026-12-11,Officer 2,,','Sat,2026-12-12,Officer 3,,','Sun,2026-12-13,Officer 4,Member B,','Mon,2026-12-14,Leader,Leader,','Tue,2026-12-15,Officer 0,,'].join('\r\n'),{headers:{'Content-Type':'text/csv'}});
   if(u.pathname==='/api/native-login')return Response.json({token:'test-token',name:'Synthetic R4',role:'R4',siteOwner:true});
   if(u.pathname==='/api/train-manager')return Response.json({today:'2026-12-13',history:[],calendar:[],counts:{},members:registry,absences:[]});
   if(u.pathname==='/api/train-dice')return Response.json([]);
@@ -178,7 +182,14 @@ test('Authenticated one-click setup loads the plan, remembers source on the devi
   if(u.pathname==='/api/train-rotation')return Response.json(null);
   if(u.pathname==='/api/vs-intelligence'||u.pathname==='/api/donations-intelligence')return Response.json({weeks:[]});
   if(u.pathname==='/api/operations')return Response.json({tasks:[],events:[],members:[],absences:[],protocolEvents:[]});
-  if(u.pathname.endsWith('/aliases'))return Response.json({aliases:registry.find(m=>m.id===u.pathname.split('/')[3])?.aliases||[]});
+  if(u.pathname.endsWith('/aliases')){
+   const member=registry.find(m=>m.id===u.pathname.split('/')[3]);
+   if(options.method==='POST'){
+    if(rejectAlias)return Response.json({error:'Name belongs to another member'},{status:409});
+    const body=JSON.parse(options.body);if(!omitAlias)member.aliases.push({alias:body.alias,verified:true});return Response.json({ok:true});
+   }
+   return Response.json({aliases:member?.aliases||[]});
+  }
   if(u.pathname==='/api/overview')return Response.json({active:registry.length,reviews:0});
   throw Error('Unexpected '+u.pathname);
  };
@@ -201,6 +212,32 @@ test('Authenticated one-click setup loads the plan, remembers source on the devi
  await until(()=>q('.native-duty-train strong')?.textContent==='Officer 4');
  assert.equal(calls.filter(c=>c.host==='docs.google.com').length,2);
  assert.equal(calls.filter(c=>c.method!=='GET').length,2);
+ dom.window.confirm=()=>true;
+ let review=q('[data-train-identity-row]');
+ assert.ok(review);
+ review.querySelector('select').value='m2';
+ review.querySelector('button').click();
+ await until(()=>q('[data-train-identity-row]')!==review&&q('[data-train-identity-row]')?.querySelector('select').value==='m2');
+ assert.equal(calls.filter(c=>c.method!=='GET').length,2);
+ assert.equal(q('.native-duty-identity').open,false);
+ ALLIANCE_CONFIG.trainRegistryWriteEnabled=true;
+ review=q('[data-train-identity-row]');
+ review.querySelector('button').click();
+ await until(()=>q('[data-train-sheet-status]').textContent.includes('belongs to another member'));
+ assert.ok(q('[data-train-identity-row]'));
+ assert.equal(registry.find(m=>m.id==='m2').aliases.length,0);
+ rejectAlias=false;
+ review.querySelector('button').click();
+ await until(()=>q('[data-train-sheet-status]').textContent.includes('registry verification failed'));
+ assert.ok(q('[data-train-identity-row]'));
+ assert.equal(q('[data-train-sheet-sync]').disabled,false);
+ omitAlias=false;
+ review.querySelector('button').click();
+ await until(()=>!q('[data-train-identity-row]'));
+ assert.deepEqual(registry.find(m=>m.id==='m2').aliases,[{alias:'Sheet B',verified:true}]);
+ const writes=calls.filter(c=>c.method==='POST'&&c.path==='/api/member/m2/aliases');
+ assert.equal(writes.length,3);
+ assert.ok(calls.slice(calls.findLastIndex(c=>c.method==='POST')).some(c=>c.method==='GET'&&c.path==='/api/member/m2/aliases'));
 });
 
 test('Private setup links validate current registry and cannot override a different exact identity',()=>{
@@ -213,5 +250,6 @@ test('Private setup links validate current registry and cannot override a differ
  assert.equal(result.issues.length,0);
  assert.deepEqual(resolveSetupLinks([['Member B','Member A']],members).issues,['Member B']);
  assert.deepEqual(resolveSetupLinks([['Unknown','Not in registry']],members).issues,['Unknown']);
+ assert.deepEqual({...resolveSetupLinks([['Short name','Old A']],members).links},{'short name':'m1'});
  assert.deepEqual(trainLinksFromHash(h+'&links='+encodeURIComponent(JSON.stringify(list))),[]);
 });

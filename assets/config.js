@@ -3,11 +3,13 @@ export const GUIDE_CONFIG = {
   serverDayAnchor: { date: '2026-09-12', day: 144 },
   seasonStart: '2026-09-21T04:00:00+02:00', server: 2261,
 };
-export const BUILD_VERSION_BASE = '2026.12.13-train-dashboard';
+export const BUILD_VERSION_BASE = '2026.12.13-train-registry';
 const productionHost='rzsn-home.github.io';
 export const BUILD_VERSION = globalThis.location?.hostname===productionHost ? BUILD_VERSION_BASE : `${BUILD_VERSION_BASE}-staging`;
 export const ALLIANCE_CONFIG = {
   vsDailyMinimum: 3600000,
+  // Keep registry writes disabled until staging D1 isolation is independently verified.
+  trainRegistryWriteEnabled: false,
   // Both sites use the native Commander Center with host-specific API backends.
   adminUrl: '#admin',
   commandCenterEmbedUrl: globalThis.location?.hostname===productionHost

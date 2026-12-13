@@ -52,8 +52,9 @@ export function trainLinksFromHash(hash){
 export function resolveSetupLinks(entries,members){
  const result=Object.create(null),issues=[];
  for(const [alias,name] of entries){
-  const found=members.filter(m=>m.id&&normalize(m.name)===normalize(name));
-  const exact=members.filter(m=>normalize(m.name)===normalize(alias)||(m.aliases||[]).some(a=>a.verified===true&&normalize(a.alias)===normalize(alias)));
+  const verifiedAlias=(m,v)=>(m.aliases||[]).some(a=>a&&normalize(a.alias)===normalize(v)&&(a.verified===true||a.verified===1||a.confirmed===true||a.confirmed===1)&&a.verified!==false&&a.verified!==0&&a.confirmed!==false&&a.confirmed!==0);
+  const found=members.filter(m=>m.id&&(normalize(m.name)===normalize(name)||verifiedAlias(m,name)));
+  const exact=members.filter(m=>normalize(m.name)===normalize(alias)||verifiedAlias(m,alias));
   if(found.length!==1||exact.some(m=>m.id!==found[0]?.id)){issues.push(alias);continue}
   result[normalize(alias)]=found[0].id;
  }
@@ -123,7 +124,7 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
    for(const [k,values] of compactNames)
     if(k.startsWith(shape)||shape.startsWith(k)&&k.length>=3||parts.length>=2&&parts.every(x=>k.includes(x)))for(const id of values)suggestions.add(id);
   }
-  return {source,member:member||null,identity:!source?'open':member?'linked':found?.size>1||formatted?.size>1?'ambiguous':'unresolved',suggestions:[...suggestions].map(id=>ids.get(id)).filter(Boolean)};
+  return {source,member:member||null,localOnly:!!member&&selected&&linked===local&&found?.size!==1&&formatted?.size!==1,identity:!source?'open':member?'linked':found?.size>1||formatted?.size>1?'ambiguous':'unresolved',suggestions:[...suggestions].map(id=>ids.get(id)).filter(Boolean)};
 
  };
  const sourceByDate=new Map(rows.map(r=>[r.date,r]));
@@ -168,6 +169,7 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
   const r=mappedByDate.get(date),monday=dow(date)===0,officer=expected(date);
   const slots=(r?.slots||[resolve(''),resolve('')]).map((s,i)=>{
    const warnings=[],member=s.member,role=monday?'R5':i===0?'R4':'R3';
+   if(s.localOnly)warnings.push('Device-only link: confirm in member registry');
    if(s.source&&!member)warnings.push(s.identity==='ambiguous'?'Ambiguous ID':'Unresolved ID');
    if(member&&date>=today&&(member.status!=='active'||member.rank!==role))warnings.push('Current rank/status differs from '+role);
    if(member&&date>=today&&absences.some(a=>a.member_id===member.id&&a.start_date<=date&&a.end_date>=date))warnings.push('Absent');
@@ -196,8 +198,8 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
  const eligible=(eligibilityVerified&&dow(today)!==0?members:[]).filter(m=>m.rank==='R3'&&m.status==='active').map(m=>({...m,...cooldown(today,m.id)}))
   .filter(m=>!m.completedBlocked&&!m.sheetBlocked&&!plannedById.get(m.id)?.has(today)&&!doneById.get(m.id)?.has(today)&&!absences.some(a=>a.member_id===m.id&&a.start_date<=today&&a.end_date>=today));
  const reviewNames=new Map();
- for(const r of mapped.filter(r=>r.date>=addTrainDays(today,-14)&&r.date<=addTrainDays(today,21)))for(const slot of r.slots){
-  if(slot.source&&!slot.member&&!reviewNames.has(normalize(slot.source)))reviewNames.set(normalize(slot.source),{source:slot.source,key:normalize(slot.source),suggestions:slot.suggestions});
+ for(const r of mapped.filter(r=>(r.date>=TRAIN_START||r.date>=addTrainDays(today,-14))&&r.date<=addTrainDays(today,21)))for(const slot of r.slots){
+  if(slot.source&&(!slot.member||slot.localOnly)&&!reviewNames.has(normalize(slot.source)))reviewNames.set(normalize(slot.source),{source:slot.source,key:normalize(slot.source),suggestions:slot.suggestions,localId:slot.localOnly?slot.member.id:null});
  }
  const candidates=rankTrainCandidates({today,eligible,vsWeeks,donationWeeks});
  const nextDuty=upcoming.slice(1).find(d=>dow(d.date)!==0);
@@ -311,10 +313,10 @@ export function trainTimetableHtml(state,lang='en'){
   '<button type="button" class="native-duty-primary" data-train-sheet-sync>'+t(model?'Aktualisieren':'Tabelle einlesen',model?'Refresh plan':'Load spreadsheet')+'</button>'+(sheetLink?'<a target="_blank" rel="noopener noreferrer" href="'+escape(sheetLink)+'">'+t('Tabelle öffnen','Open spreadsheet')+'</a>':'')+'</div>'+
   '<details class="native-fold native-duty-source-settings" '+(!state.source?'open':'')+'><summary>'+t('Tabellenverbindung','Spreadsheet connection')+'</summary><div class="native-fold-body"><label>Google Sheets · Train Conductor Overview<input data-train-sheet-url type="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…" value="'+escape(state.source||'')+'"></label><p class="native-muted">'+t('Die Verbindung wird auf diesem Gerät gespeichert. Linkwechsel hier möglich. Keine serverseitige Speicherung.','Connection saved on this device. Change the link here. No server storage.')+'</p></div></details>'+
   '<p data-train-sheet-status role="status" aria-live="polite"></p>';
- const review=model?.identityReviews?.length?'<details class="native-fold native-duty-identity" open><summary>'+t('Namenszuordnung prüfen','Review name links')+' · '+model.identityReviews.length+'</summary><div class="native-fold-body"><p class="native-muted">'+t('Nur bestätigen, wenn es sicher dieselbe Person ist. Diese Zuordnung gilt für die Tabellenvorschau auf diesem Gerät.','Confirm only if it is the same person. Links apply to this spreadsheet preview on this device.')+'</p>'+
+ const review=model?.identityReviews?.length?'<details class="native-fold native-duty-identity" '+(model.identityReviews.some(r=>!r.localId)||state.registryWriteEnabled?'open':'')+'><summary>'+t('Namenszuordnung prüfen','Review name links')+' · '+model.identityReviews.length+'</summary><div class="native-fold-body"><p class="native-muted">'+(state.registryWriteEnabled?t('Nur bestätigen, wenn es sicher dieselbe Person ist. Die Bestätigung speichert den Alias in der Mitgliederakte und prüft ihn serverseitig.','Confirm only if it is the same person. Confirmation saves the alias in the member registry and verifies it with a separate read.'):t('Nur sicher identische Spieler zuordnen. Diese Zuordnung bleibt lokal; die Datenbankfreigabe fehlt.','Confirm only identical players. Links remain local; registry writes are not enabled.'))+'</p>'+
  model.identityReviews.map(r=>'<div class="native-duty-identity-row" data-train-identity-row><strong data-native-no-translate>'+escape(r.source)+'</strong><select data-train-identity-select><option value="">'+t('Mitglied auswählen','Choose member')+'</option>'+
- [...model.identityOptions].sort((a,b)=>Number(r.suggestions.some(x=>x.id===b.id))-Number(r.suggestions.some(x=>x.id===a.id))||a.name.localeCompare(b.name)).map(m=>'<option value="'+escape(m.id)+'">'+(r.suggestions.some(x=>x.id===m.id)?'★ ':'')+escape(m.name)+' · '+escape(m.rank||'?')+'</option>').join('')+
- '</select><button type="button" data-train-confirm-name="'+escape(r.key)+'">'+t('Zuordnung bestätigen','Confirm link')+'</button></div>').join('')+'</div></details>':'';
+ [...model.identityOptions].sort((a,b)=>Number(r.suggestions.some(x=>x.id===b.id))-Number(r.suggestions.some(x=>x.id===a.id))||a.name.localeCompare(b.name)).map(m=>'<option value="'+escape(m.id)+'" '+(r.localId===m.id?'selected':'')+'>'+(r.suggestions.some(x=>x.id===m.id)?'★ ':'')+escape(m.name)+' · '+escape(m.rank||'?')+'</option>').join('')+
+ '</select><button type="button" data-train-confirm-name="'+escape(r.key)+'">'+(state.registryWriteEnabled?t('Alias speichern','Save alias'):r.localId?t('Lokale Zuordnung ändern','Change local link'):t('Lokal zuordnen','Link locally'))+'</button></div>').join('')+'</div></details>':'';
  const memberName=state.messageName||day?.slots[1]?.member?.name||'';
  const nextName=state.messageNext||model?.nextOfficer?.name||'';
  const tasks='<div class="native-duty-check-heading"><h4>'+t('Dein Dienst heute','Today’s duty')+'</h4><span data-train-duty-count>'+checked.size+' / '+checklist.length+'</span></div><div class="native-timetable-checks">'+checklist.map((x,i)=>'<label class="native-check"><input type="checkbox" data-train-duty="'+i+'" '+(checked.has(i)?'checked':'')+'><span>'+escape(x)+'</span></label>').join('')+'</div><p class="native-muted">'+t('Checkliste bleibt in diesem Tab; keine Fahrtbestätigung.','Checklist stays in this tab; not ride confirmation.')+'</p>';
@@ -323,7 +325,7 @@ export function trainTimetableHtml(state,lang='en'){
  return '<section class="native-timetable native-duty-dashboard" data-native-train-timetable>'+
   '<div class="native-duty-heading"><div><span class="native-duty-kicker">RISING SUN · ALLIANCE TRAIN</span><h2>'+escape(theme)+'</h2><p>'+escape(today||'—')+' · 08:00–20:00 CET</p></div><span class="native-duty-live">'+t(model?'Plan eingelesen':'Nicht verbunden',model?'Plan loaded':'Not connected')+'</span></div>'+
   '<div class="native-duty-slots">'+slot(0)+slot(1)+'</div>'+connection+
-  '<p class="native-muted">'+t('Luna-Test: read-only. Planungen und Nachrichten speichern keine Fahrten oder VIPs in der Datenbank.','Luna test: read-only. Plans and messages do not save rides or VIPs to the database.')+'</p>'+
+  '<p class="native-muted">'+(state.registryWriteEnabled?t('Luna-Test: Planungen und Nachrichten speichern keine Fahrten oder VIPs. Nur ausdrücklich bestätigte Namenszuordnungen werden in der Mitgliederakte gespeichert.','Luna test: plans and messages do not save rides or VIPs. Only explicitly confirmed name links are saved in the member registry.'):t('Luna-Test: nur lokale Planung. Keine Datenbankänderung durch die Tabellenvorschau.','Luna test: local planning only. The spreadsheet preview does not write to the database.'))+'</p>'+
   (day?.notes?'<p class="native-duty-note" data-native-no-translate>Notes: '+escape(day.notes)+'</p>':'')+
   (model&&day?.legacyConflicts?'<p class="native-timetable-warning">'+t('Bestehender Datenbankeintrag weicht ab. Kein Überschreiben.','Existing database entry differs. No overwrite.')+'</p>':'')+
   review+'<div class="native-duty-workspace"><section class="native-duty-work-card">'+tasks+'</section><section class="native-duty-work-card">'+messages+'</section></div>'+

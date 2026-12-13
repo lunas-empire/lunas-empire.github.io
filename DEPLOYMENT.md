@@ -168,3 +168,21 @@ The private authoritative continuation summary is `C:\Users\Besitzer\Documents\H
 - **Verification:** 1012/1012 Worker tests, 394/394 frontend tests, syntax checks, frontend lint and high-severity npm audit passed. Anonymous protected session/VIP calls return HTTP 403. D1 remains at 291 W46 profile values, 593 W46 VS values, 97 active members and the two pre-existing VIP rows; no officer test write was made to live data.
 - **Known baseline issue:** the production branch's full suite has three failures in unchanged legacy encrypted-admin tests (`tests/encrypted-admin.test.js` twice and `tests/public.test.js` once). The release diff leaves those files untouched; all 24 changed-area tests pass. This pre-existing mismatch was not hidden or used as a reason to weaken coverage.
 - **Not a live-user acceptance:** no real officer session or actual VIP/Dice change was performed on production data. Browser-executable unit/integration evidence and deployed asset checks exist, but a genuine R4 edit and a physical mobile Chrome run remain separate acceptance steps.
+
+
+## 2026-12-13 - Train identity links, registry release gate
+
+The Luna timetable retains device/officer-specific local links. They are clearly
+marked and remain reviewable; setup mappings resolve exact names or verified
+aliases, never ambiguous candidates. Past timetable names since the new rotation
+start remain reviewable, not just the preceding 14 days.
+
+The existing member alias POST + independent GET verification is implemented
+and tested with synthetic data (conflict, missing readback, successful readback).
+The public configuration deliberately keeps trainRegistryWriteEnabled false:
+docs/commander-admin-review-20261026.md records a previously shared D1 binding.
+Current isolation is unverified. Do not enable this flag until the staging
+binding is independently confirmed, a private backup verified, and an
+authenticated staging test can be performed. No live alias, ride, VIP or
+production data change was performed. No spreadsheet URL or member names
+are added to the public source. Device-local links are not server aliases.

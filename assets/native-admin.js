@@ -1615,6 +1615,7 @@ function renderTrain(target){
  // The existing legacy train manager stays intact while the two-slot plan is tested.
  const plan=target.ownerDocument.createElement('div');
  cache.trainSheet??={checked:new Set()};
+ cache.trainSheet.registryWriteEnabled=ALLIANCE_CONFIG.trainRegistryWriteEnabled===true;
  if(cache.trainSheet.checkDay!==today){
   let checked=[];try{checked=JSON.parse(target.ownerDocument.defaultView.sessionStorage.getItem('rzsn-train-checklist:'+encodeURIComponent(officer?.name||'')+':'+today)||'[]');}catch{}
   cache.trainSheet.checked=new Set(Array.isArray(checked)?checked.filter(i=>Number.isInteger(i)&&i>=0&&i<6):[]);
@@ -2956,13 +2957,40 @@ export function initNativeAdmin(mount){
     const state=cache.trainSheet,review=state?.model?.identityReviews?.find(r=>r.key===trainSheetControl.dataset.trainConfirmName);
     const id=trainSheetControl.closest('[data-train-identity-row]')?.querySelector('[data-train-identity-select]')?.value;
     if(!review||!id||!state.model.identityOptions.some(m=>m.id===id))return;
-    if(!window.confirm('Confirm that "'+review.source+'" and "'+state.model.identityOptions.find(m=>m.id===id).name+'" are the same player?'))return;
-    const k='rzsn-train-links:'+encodeURIComponent(officer?.name||'')+':'+trainSheetExportUrl(state.source);
-    let links={};try{links=JSON.parse(window.localStorage.getItem(k)||'{}');}catch{}
-    if(!links||typeof links!=='object'||Array.isArray(links))links={};
-    const updated={...links,[review.key]:id};
-    try{window.localStorage.setItem(k,JSON.stringify(updated));}catch{section.querySelector('[data-train-sheet-status]').textContent='Local storage unavailable; link not saved.';return;}
-    section.querySelector('[data-train-sheet-sync]').click();return;
+    const status=section.querySelector('[data-train-sheet-status]');
+    if(!['R4','R5'].includes(officer?.role)){status.textContent='Only R4/R5 may confirm member aliases.';return;}
+    const serverEnabled=ALLIANCE_CONFIG.trainRegistryWriteEnabled===true;
+    if(!window.confirm('Confirm that "'+review.source+'" and "'+state.model.identityOptions.find(m=>m.id===id).name+'" are the same player? '+(serverEnabled?'This saves the alias in the member registry.':'This saves a local preview link only.')))return;
+    if(!serverEnabled){
+     const key='rzsn-train-links:'+encodeURIComponent(officer?.name||'')+':'+trainSheetExportUrl(state.source);
+     let links={};try{links=JSON.parse(window.localStorage.getItem(key)||'{}');}catch{}
+     if(!links||typeof links!=='object'||Array.isArray(links))links={};
+     try{window.localStorage.setItem(key,JSON.stringify({...links,[review.key]:id}));}
+     catch{status.textContent='Local storage unavailable; link not saved.';return;}
+     section.querySelector('[data-train-sheet-sync]').click();return;
+    }
+    const generation=sessionGeneration;
+    const path='/api/member/'+encodeURIComponent(id)+'/aliases';
+    const normalizeAlias=v=>String(v??'').normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFEFF]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('en-US');
+    if(state.aliasSaving)return;
+    state.aliasSaving=true;
+    const controls=[...section.querySelectorAll('[data-train-confirm-name],[data-train-sheet-sync]')];
+    controls.forEach(button=>button.disabled=true);
+    status.textContent='Saving confirmed member alias...';
+    let saved=false,refreshing=false;
+    try{
+     await request(path,{method:'POST',body:{alias:review.source,reason:'Officer confirmed same player in train spreadsheet.'}});
+     saved=true;
+     const receipt=await request(path);
+     if(!Array.isArray(receipt.aliases)||!receipt.aliases.some(a=>normalizeAlias(a.alias)===normalizeAlias(review.source)&&a.verified!==false&&a.verified!==0&&a.confirmed!==false&&a.confirmed!==0))throw Error('Alias not found in registry reread.');
+     if(generation!==sessionGeneration||!section.isConnected||panel!=='train')return;
+     state.aliasFetchedAt=0;state.aliases={};
+     status.textContent='Alias verified in member registry. Refreshing plan...';
+     const sync=section.querySelector('[data-train-sheet-sync]');sync.disabled=false;refreshing=true;sync.click();
+    }catch(error){
+     if(generation===sessionGeneration&&section.isConnected)status.textContent=saved?'Save response received, but registry verification failed. Refresh before retrying.':error.status===409?'Name belongs to another member. Review the identity; nothing linked locally.':'Alias not confirmed: '+String(error.message||error);
+    }finally{state.aliasSaving=false;if(section.isConnected)controls.filter(button=>button!==section.querySelector('[data-train-sheet-sync]')||!refreshing).forEach(button=>button.disabled=false);}
+    return;
    }
    if(trainSheetControl.hasAttribute('data-train-use-member')){
     const candidate=cache.trainSheet?.model?.candidates?.items.find(m=>m.id===trainSheetControl.dataset.trainUseMember);
@@ -3033,7 +3061,7 @@ export function initNativeAdmin(mount){
      }
     }
     const model=buildTrainTimetable({rows,members,confirmedNames,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents)});
-    cache.trainSheet={...state,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates · no database write'+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')};
+    cache.trainSheet={...state,registryWriteEnabled:ALLIANCE_CONFIG.trainRegistryWriteEnabled===true,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates · no database write'+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')};
     try{mount.ownerDocument.defaultView.localStorage.setItem('rzsn-train-source:device',trainSheetExportUrl(source));}catch{}
     // Refresh only the daily projection: keep any open legacy editor intact.
     const updatedSection=mount.ownerDocument.createElement('div');
