@@ -17,17 +17,20 @@ export function guideState(now = getGuideDate()) {
   // Server Time stays UTC-02:00 year-round; Berlin civil time changes at DST.
   const serverNow = new Date(now.getTime() - GUIDE_CONFIG.serverResetUtcHour * 3600000);
   const date = serverNow.toISOString().slice(0,10);
-  const start = berlinParts(new Date(GUIDE_CONFIG.seasonStart));
+  // Show preparation after the eight weeks of S1 and its four-week Celebration.
+  const seasonNumber = now >= seasonEventInstant(85) ? 2 : 1;
+  const seasonStart = seasonNumber === 2 ? GUIDE_CONFIG.season2Start : GUIDE_CONFIG.seasonStart;
+  const start = berlinParts(new Date(seasonStart));
   const seasonDate = `${start.year}-${start.month}-${start.day}`;
   const delta = Math.round(ordinal(date) - ordinal(seasonDate));
-  const seasonDay = now < new Date(GUIDE_CONFIG.seasonStart) ? 0 : delta + 1;
+  const seasonDay = now < new Date(seasonStart) ? 0 : delta + 1;
   const week = seasonDay > 0 ? Math.ceil(seasonDay / 7) : 0;
   const weekdayIndex = new Date(`${date}T12:00:00Z`).getUTCDay();
   return {
-    date, now, weekdayIndex, weekday: WEEKDAYS[weekdayIndex],
+    date, now, seasonNumber, seasonStart, weekdayIndex, weekday: WEEKDAYS[weekdayIndex],
     serverDay: GUIDE_CONFIG.serverDayAnchor.day + Math.round(ordinal(date)-ordinal(GUIDE_CONFIG.serverDayAnchor.date)),
     seasonDay, week, phase: !seasonDay ? 'PRE_SEASON' : week > 8 ? 'POST_SEASON' : `SEASON_WEEK_${week}`,
-    countdown: Math.max(0, new Date(GUIDE_CONFIG.seasonStart) - now),
+    countdown: Math.max(0, new Date(seasonStart) - now),
     minute: +p.hour * 60 + +p.minute,
     serverMinute: serverNow.getUTCHours() * 60 + serverNow.getUTCMinutes(),
   };
@@ -36,7 +39,8 @@ export function selectedDate(state, weekdayIndex) {
   return new Date(Date.parse(`${state.date}T12:00:00Z`) + (weekdayIndex-state.weekdayIndex)*DAY_MS).toISOString().slice(0,10);
 }
 export function checklistKey(kind, state, date = state.date) {
-  return kind === 'season' ? `rzsn-season-${GUIDE_CONFIG.seasonStart.slice(0,10)}-${state.phase}` : `rzsn-${kind}-${date}`;
+  const start = state.seasonStart ?? GUIDE_CONFIG.seasonStart;
+  return kind === 'season' ? `rzsn-season-${start.slice(0,10)}-${state.phase}` : `rzsn-${kind}-${date}`;
 }
 export function armsWindow(state, guide) {
   if (!guide.arms) return 'unconfirmed';
@@ -59,8 +63,8 @@ export function resetInstant(date) {
   // ST 00:00 is always 02:00 UTC, irrespective of Berlin's DST offset.
   return new Date(Date.parse(`${date}T${String(GUIDE_CONFIG.serverResetUtcHour).padStart(2,'0')}:00:00Z`));
 }
-export function seasonEventInstant(day) {
+export function seasonEventInstant(day, seasonStart = GUIDE_CONFIG.seasonStart) {
   if (!Number.isInteger(day) || day<1) throw new RangeError('Season day must be a positive integer.');
-  const start=berlinParts(new Date(GUIDE_CONFIG.seasonStart));
+  const start=berlinParts(new Date(seasonStart));
   return resetInstant(civilDate(`${start.year}-${start.month}-${start.day}`,day-1));
 }

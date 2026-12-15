@@ -2,6 +2,7 @@ import { TASKS } from './content.js';
 import { EVENTS, seasonTasks, isSeasonDailyTask } from './season.js';
 import { checklistKey, DAY_MS, resetInstant } from './engine.js';
 import { checkedMap } from './storage.js';
+import { POLAR_TASK_GUIDES } from './polar-storm.js';
 
 // Canonical references also read pre-redesign checkmarks. Updates write every
 // equivalent legacy reference, so unchecking never resurrects an old checkmark.
@@ -48,6 +49,7 @@ export function conciseTask(text) {
   return first.length>=24 ? first.replace(/[.!]$/,'') : text;
 }
 export const TASK_GUIDES=Object.freeze({
+  ...POLAR_TASK_GUIDES,
   profession:'profession',serumPuzzle:'serum',geneticRecombination:'virus',
   farms:'farmsVri',vri:'farmsVri',firstBlood:'farmsVri',pass:'farmsVri',
   mason:'mason',levelSwap:'mason',wishHero:'wishHero',legion:'legion',

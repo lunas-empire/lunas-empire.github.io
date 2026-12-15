@@ -1,0 +1,59 @@
+# Polar Storm auf Luna · Quellen und Pflege
+
+Stand 15.12.2026 für Server 2261. In `assets/config.js` stehen `season2Start` und `season2Provisional`. Der 28.12.2026 um 03:00 Uhr in Berlin ist ein Planwert. Bei Bestätigung den Start mit UTC-Offset eintragen und die Vorläufigkeit auf `false` setzen. Der Serverreset liegt ganzjährig um 02:00 UTC. In Berlin entspricht das 03:00 MEZ oder 04:00 MESZ. Der Kalender zählt ab dem Serverdatum. Die Vorbereitung folgt auf acht Wochen Season 1 und vier Wochen Celebration.
+
+## Redaktion und Technik
+
+- 32 verschiedene Vorlagen, davon 26 PNG und 6 WebP. 27 Guides mit je einem Haupteintrag in `POLAR_WEEKS`. Die Spalte Phase nennt den ersten Einstieg. `polarWeekGuides` verknüpft laufende Ereignisse auch in späteren Wochen. W1–7 betreffen vor allem Kälte und Wärme, W1–3 die Städte, W2–4 die Bestien, W2–7 die Küche, W3–7 Violet, W4–7 die Kriege und W6–7 den Showdown. Der Ofen am Kapitol verbindet W4 und W5. Celebration beginnt in der Wochenzählung an Tag 57, der Markt ist ab Tag 64 eingeplant.
+- Die Bilder unter `assets/member/season-master/` und `assets/member/preview/season-master/` nutzen dieselben Bildkarten, den Link zur großen Datei und das Ladeverhalten der ersten Saison. Vorschauen bis 800 Pixel, große Fassungen bis 1600 Pixel Breite. Beschriftungen und sichtbare Urhebervermerke bleiben im Bild. Grundlage sind die für Luna bereitgestellten Vorlagen. Eine separate Lizenzbestätigung lag den Dateien nicht bei. Für weitere Verwendungen Rechte prüfen.
+- `assets/polar-storm.js` enthält Bildmetadaten, Guide-Blöcke, Suchwörter, Querverweise und relative Termine. `assets/polar-copy.js` nutzt die sieben Kernsprachen. Acht weitere Sprachen werden mit den bestehenden Sprachmodulen geladen. Die deutschen und englischen Texte wurden neu verfasst. Die 13 weiteren Fassungen sind maschinell übersetzt und stichprobenartig redigiert. Eine muttersprachliche Abnahme steht aus.
+- Das Archiv enthält 18 Bibliotheksguides und die frühere Celebration. Die Vorbereitung mit Tower of Victory bleibt unter den Details des Vorbereitungsguides erreichbar. Die Zusammenfassung behält die Adresse `#guides/polar-storm`.
+- Die Spalte SHA-256 enthält die ersten zwölf Zeichen der Prüfsumme der jeweiligen Quelldatei. Inhaltliche Überschneidungen blieben als Ergänzungen erhalten, etwa die Ofengrafiken, die beiden Einstiegsblätter, die Berufsbäume, die Kriegsrunden und der Öl-Ausbauplan.
+
+| Vorlage | Bildhinweis | Phase | Guide | Bilddatei | SHA-256 |
+|---|---|---|---|---|---|
+| clip_image004.png | ULG | Vorbereitung | [polar-storm](https://lunas-empire.github.io/#guides/polar-storm) | `s2-overview.webp` | `f212b851f60a` |
+| clip_image005.png | ULG | W1 | [s2-alliance](https://lunas-empire.github.io/#guides/s2-alliance) | `s2-furnace-mechanics.webp` | `f0872fa9c279` |
+| clip_image006.png | ULG | W1 | [s2-temperature](https://lunas-empire.github.io/#guides/s2-temperature) | `s2-temperature.webp` | `3695c4ce81fb` |
+| clip_image007.png | ULG | W1 | [s2-day-one](https://lunas-empire.github.io/#guides/s2-day-one) | `s2-polar-tips.webp` | `6132735287dd` |
+| clip_image008.png | ULG | W1 | [s2-city](https://lunas-empire.github.io/#guides/s2-city) | `s2-city-clash.webp` | `1e7f7dcb0271` |
+| clip_image009.png | ULG | W1 | [s2-supplies](https://lunas-empire.github.io/#guides/s2-supplies) | `s2-supplies.webp` | `0735371e034d` |
+| clip_image010.png | ULG | W1 | [s2-weapons](https://lunas-empire.github.io/#guides/s2-weapons) | `s2-exclusive-weapons.webp` | `3e1ec7a21b28` |
+| 11.png | ULG | W1 | [s2-cold](https://lunas-empire.github.io/#guides/s2-cold) | `s2-cold-wave.webp` | `089eb7f41cff` |
+| 12.png | ULG | W1 | [s2-heat](https://lunas-empire.github.io/#guides/s2-heat) | `s2-furnace-cycle.webp` | `83b505aa9e7c` |
+| 13.png | ULG | W1 | [s2-purge](https://lunas-empire.github.io/#guides/s2-purge) | `s2-purge-dig-sites.webp` | `d0d2cb752aec` |
+| 14.png | ULG | W2 | [s2-dishes](https://lunas-empire.github.io/#guides/s2-dishes) | `s2-polar-dishes.webp` | `d5d9d38800e9` |
+| 15.png | ULG | W2 | [s2-beasts](https://lunas-empire.github.io/#guides/s2-beasts) | `s2-beast-crisis.webp` | `183d802ec9d2` |
+| 16.png | ULG | W3 | [s2-violet](https://lunas-empire.github.io/#guides/s2-violet) | `s2-violet-ur.webp` | `aa6db26b1a83` |
+| 17.png | ULG | W3 | [s2-factions](https://lunas-empire.github.io/#guides/s2-factions) | `s2-factions.webp` | `4ff1bede4d88` |
+| 18.png | ULG | W4 | [s2-war](https://lunas-empire.github.io/#guides/s2-war) | `s2-soil-schedule.webp` | `d9160647b0de` |
+| 19.png | ULG | W4 | [s2-pvp](https://lunas-empire.github.io/#guides/s2-pvp) | `s2-soil-strategy.webp` | `fb6d6560c407` |
+| 20.png | ULG | W5 | [s2-nuclear](https://lunas-empire.github.io/#guides/s2-nuclear) | `s2-nuclear-furnace.webp` | `cfc21975a034` |
+| 21.png | ULG | W7 | [s2-duel](https://lunas-empire.github.io/#guides/s2-duel) | `s2-faction-duel.webp` | `61962f14d46c` |
+| 22.png | ULG | W8 | [s2-rewards](https://lunas-empire.github.io/#guides/s2-rewards) | `s2-season-rewards.webp` | `89a5c9971305` |
+| 23.png | ULG | W1 | [s2-profession](https://lunas-empire.github.io/#guides/s2-profession) | `s2-season-skills.webp` | `3f4dca85a9b6` |
+| 24.png | ULG | Celebration | [s2-oil](https://lunas-empire.github.io/#guides/s2-oil) | `s2-age-of-oil.webp` | `fed54f4e6ead` |
+| 25.png | ULG | Celebration | [s2-market](https://lunas-empire.github.io/#guides/s2-market) | `s2-black-market.webp` | `f5e7fb536454` |
+| 28.png | #1755 shi3ld x maid3n | Celebration | [s2-oil](https://lunas-empire.github.io/#guides/s2-oil) | `s2-oil-roadmap.webp` | `b85a5f90f196` |
+| 29.png | #1066 MissBengtsson | W1 | [s2-profession](https://lunas-empire.github.io/#guides/s2-profession) | `s2-engineer-priorities.webp` | `323e463f73cf` |
+| 30.png | ohne sichtbaren Namen | W1 | [s2-profession](https://lunas-empire.github.io/#guides/s2-profession) | `s2-engineer-tree.webp` | `37444fdc96b7` |
+| 31.png | ohne sichtbaren Namen | W1 | [s2-profession](https://lunas-empire.github.io/#guides/s2-profession) | `s2-war-leader-tree.webp` | `60677673afe6` |
+| 32.webp | #1356 Bean | Vorbereitung | [polar-storm](https://lunas-empire.github.io/#guides/polar-storm) | `s2-influence.webp` | `b05a37e1212f` |
+| 33.webp | #1356 Bean | Vorbereitung | [s2-preparation](https://lunas-empire.github.io/#guides/s2-preparation) | `s2-preparation.webp` | `5824b12f310b` |
+| 34.webp | #1356 Bean | W1 | [s2-factories](https://lunas-empire.github.io/#guides/s2-factories) | `s2-resources.webp` | `017271babc89` |
+| 36.webp | #1356 Bean | W1 | [s2-dig-sites](https://lunas-empire.github.io/#guides/s2-dig-sites) | `s2-day-one-map.webp` | `ac1bb3c0cbab` |
+| 37.webp | #1356 Bean | W1 | [s2-virus](https://lunas-empire.github.io/#guides/s2-virus) | `s2-day-one-rallies.webp` | `8ca441d8d73e` |
+| 39.webp | #1356 Bean | W6 | [s2-showdown](https://lunas-empire.github.io/#guides/s2-showdown) | `s2-soil-rounds.webp` | `24aea13df92a` |
+
+## Prüfgrundlage und offene Angaben
+
+Die Angaben beschreiben dokumentierte Serverstände. Für Server 2261 sind die Freischaltzeiten, die konkrete Gegnerzuordnung, Limits, Paketinhalte und Belohnungen erst im Eventfenster verbindlich. Relative Termine und Checklisten sind Planungshilfen. Zahlen in älteren Grafiken können von den Texten abweichen.
+
+- Das [deutsche Hauptvideo](https://www.youtube.com/watch?v=fyu9BqzLdtI) wurde über das verfügbare Transkript von 00:00 bis 17:17 ausgewertet. Besonders relevant waren die Ressourcen ab 02:12, Gebäude ab 04:27, Eroberungen ab 09:24, Vorräte ab 11:10, Violet ab 12:41, Waffen ab 13:22 und Temperatur ab 14:17. Von den 17 Transkripten der [Playlist](https://www.youtube.com/playlist?list=PLh8ctW05bLDKD6BFW8wbEv0rKFq59He1E) wurden passende Abschnitte herangezogen. Keine vollständige Sichtprüfung aller Videobilder oder Tonspuren.
+- Den [Saisonüberblick](https://www.lastwartutorial.com/season-2-polar-storm/) und die [Strategie zu Ausbau und Eroberungen](https://www.lastwartutorial.com/season-2-the-ultimate-strategy-guide-for-season-2-growth-captures-and-war/) mit [Last War Guide](https://lastwar-guide.org/season-2/last-war-season-2-guide), [RGBB](https://extremesecrecy.github.io/lastwar-research-trees/guides/s2_polar_storm.html) und [Codex](https://lastwarcodex.com/a/season-2-overview-polar-storm) abgeglichen. Die Community-Quellen greifen teilweise auf dieselben Vorlagen zurück.
+- **Start und Kälte.** [Woche 1](https://www.lastwartutorial.com/season-2-week-1/) und [Wochentranskript](https://www.youtube.com/watch?v=blW1SVBRG7o) mit 11.png verglichen. −10 °C und −15 °C sowie 7 und 11 Stunden sind für die erste Welle widersprüchlich. Ein Wochenminimum beschreibt ein anderes Zeitfenster. Deshalb gilt der Eventtimer. Die 40-, 50- und 70-Grad-Empfehlungen für Boni oder Bosskämpfe sind nicht allgemein gesichert. Die Brandwarnung hat Vorrang. Keine Garantie für automatische Truck-Abschlüsse zum Kartenwechsel, pauschale Gegnerlevel oder bezahlte Vorteile.
+- **Produktion.** Vier normale Fabriken nacheinander bis Stufe 15, die optionale Passfabrik separat. Die Angabe „5 + 1“ in 32.webp widerspricht 36.webp und der Ausbauübersicht. Danach spricht der konstante Zuwachs von 720 je Stunde für günstige Stufen. Die Kohleraten 300 und 1.200 pro Minute gelten für den Allianzofen auf Stufe 1. Der Bedarf pro Kopf hängt von Laufzeit, Lager und Teilnehmern ab. 50.000 sind keine nachgewiesene Pflicht. Rechenbeispiele ohne Boni.
+- **Karte und Berufe.** Die [Vorratskarte](https://cpt-hedge.com/maps/season-2/supplies) wurde im Browser aufgerufen. Die Quellen nennen 0 °C oder darüber. Auf freiem Boden über 0 °C prüfen. Fundorte sind Suchhilfen. Die Prioritäten der Berufsbäume und das [Engineer-Video](https://www.youtube.com/watch?v=9UVC-bNPtxo) liefern Empfehlungen, keine allein gültige Punkteverteilung.
+- **Küche, Verteidigung und Helden.** [Woche 2](https://www.lastwartutorial.com/season-2-week-2/) und [Video](https://www.youtube.com/watch?v=iHsWKmRnPUQ), [Woche 3](https://www.lastwartutorial.com/season-2-week-3/) und [Video](https://www.youtube.com/watch?v=scLrX-7oq4U). Die Wall of Honor erstattet die dort investierten Scherben als Violet-Scherben. Die Skill Medals kommen zurück, die ersten fünf Sterne nicht. 350 sind kein fester Rückzahlungsbetrag. 1.600 betreffen den erneuten Ausbau von drei auf fünf Sterne. [Waffen und Rekrutierung](https://blackbargaming.com/last-war/seasons/season-2/exclusive-weapons-and-season-recruiting/?lang=en) mit W1, W3 und W6 verglichen. Tag 4, 18 und 39 bezeichnen die Passfenster. Freischaltung erfordert fünf Sterne und 50 passende Scherben. Die Verfügbarkeit einzelner Auswahltruhen bleibt offen.
+- **Fraktionen und Kriege.** [Woche 4](https://www.lastwartutorial.com/season-2-week-4/), [Video](https://www.youtube.com/watch?v=El2TyiOW7L4) und Strategieartikel. Mittwochs gelten Einschränkungen beim Basis-PvP mit Ausnahmen für kontaminiertes Gebiet und den markierten Kriegsherrn. Am Samstag besteht kartenweit Risiko. 12:30 ST entspricht 15:30 MEZ oder 16:30 MESZ. [Woche 5](https://www.lastwartutorial.com/season-2-week-5/) und [Video](https://www.youtube.com/watch?v=YrQ-skKPeMI) trennen zehn mögliche Ofentransporte und fünf Angriffe auf Glacieradons je Kriegsgebiet. Den Wärmebonus nach Aktivierung nennen Quellen mit +10 oder +11 °C. Keine feste Zusage.
+- **Abschluss.** [Woche 6](https://www.lastwartutorial.com/season-2-week-6/), [Woche 7](https://www.lastwartutorial.com/season-2-week-7/), [Woche 8](https://www.lastwartutorial.com/season-2-week-8/), [Abschlussvideo](https://www.youtube.com/watch?v=P6mBU6yR4PA) und [Age of Oil](https://www.lastwartutorial.com/season-2-celebration-the-age-of-oil/). Duel-Punktwerte, konkrete Paketmengen, Zeitplan für HQ 35, Marktlimits und Startwoche des Markts können variieren. 25.png enthält auch ein älteres Beispiel aus der ersten Celebration.

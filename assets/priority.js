@@ -8,7 +8,7 @@ export function todayPriorities(state, notice = LIVE_NOTICE) {
   if (notice.active) add('notice',1,'call');
   add(guide.focus,3,'vs');
   seasonSynergies(state).forEach(id=>add(id,4,'season'));
-  if (state.seasonDay === 1) ['firstBlood','farms','vri'].forEach(id=>add(id,4,'season'));
+  if (state.seasonDay === 1 && state.seasonNumber !== 2) ['firstBlood','farms','vri'].forEach(id=>add(id,4,'season'));
   if (guide.arms) add('arms',5,'bestArms');
   add('save',6,'save');
   add('phone',7,'daily');

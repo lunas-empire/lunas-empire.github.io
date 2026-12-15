@@ -19,7 +19,7 @@ import { guideNavText } from './guide-library-nav-i18n.js';
 import { guideLanding, guideTopicSection } from './guide-library-ui.js';
 import { updateGuideLibrary } from './guide-library-filter.js';
 import { memberRoute, guideHash, guideUrl } from './guide-links.js';
-import { DAY_MS, WEEKDAYS, guideState, selectedDate, checklistKey, armsWindow, availableTask, enemyBusterPhase, seasonEventInstant } from './engine.js';
+import { DAY_MS, WEEKDAYS, berlinParts, resetInstant, guideState, selectedDate, checklistKey, armsWindow, availableTask, enemyBusterPhase, seasonEventInstant } from './engine.js';
 import { createStorage, checkedMap } from './storage.js';
 import { OVERVIEW_COPY } from './overview-i18n.js';
 import { localizeTerms, armsPhase, termLabel } from './terminology.js';
@@ -27,7 +27,10 @@ import { taskReferences, taskDone, writeTask, availabilityKey, taskToken, taskPr
 import { hudText } from './hud-i18n.js';
 import { NAV_ICONS, icon, missionIconType } from './icons.js';
 
-const dictionary = {...UI,...COPY,...SEASON_COPY,...GUIDE_COPY,...SEASON_LIBRARY_COPY};
+import { POLAR_COPY } from './polar-copy.js';
+import { POLAR_MEDIA, POLAR_GUIDES, POLAR_WEEKS, POLAR_ROADMAP, polarWeekGuides } from './polar-storm.js';
+
+const dictionary = {...UI,...COPY,...SEASON_COPY,...GUIDE_COPY,...SEASON_LIBRARY_COPY,...POLAR_COPY};
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 let storageFailed = false;
 const storage = createStorage(() => window.localStorage, () => { storageFailed = true; });
@@ -63,7 +66,7 @@ const installApp = document.querySelector('#install-app');
 const firstVisitNote = document.querySelector('#first-visit-note');
 const firstVisitSettings = document.querySelector('#first-visit-settings');
 const firstVisitDismiss = document.querySelector('#first-visit-dismiss');
-const phaseLabel = s => s.phase === 'PRE_SEASON' ? t('pre') : s.phase === 'POST_SEASON' ? t('post') : `${t('week')} ${s.week}`;
+const phaseLabel = s => s.phase === 'PRE_SEASON' ? t('pre') : s.phase === 'POST_SEASON' ? t(s.seasonNumber===2?'s2End':'post') : `${t('week')} ${s.week}`;
 const longDate = date => new Intl.DateTimeFormat(LOCALES[lang], {dateStyle:'full',timeZone:'UTC'}).format(new Date(`${date}T12:00:00Z`));
 const paragraph = key => `<p>${tx(key)}</p>`;
 const list = keys => `<ul class="plain">${keys.map(k=>`<li>${tx(k)}</li>`).join('')}</ul>`;
@@ -95,31 +98,41 @@ function guideDisclosure(id) {
   return `<details class="guide-disclosure" data-search data-filter-item data-guide-category="vs" data-guide-current="${current}" data-guide-today="${current}" data-guide-label="${tx('today')}" data-guide-id="${escape(id)}"><summary data-guide-label="${tx('today')}">${escape(title)}</summary><article class="guide-card guide-card--inside guide-card--split"><div class="guide-card__info">${guideText(id,{showTitle:false})}${guideShareButton(id)}</div><div class="guide-card__visuals">${guideFigure(id)}</div></article></details>`;
 }
 function seasonLibraryFigure(code,title) {
-  const media=SEASON_LIBRARY_MEDIA[code];
-  const alt=`${title} · #${code}`;
-  return `<figure class="guide-figure"><a href="${media.src}" target="_blank" rel="noopener" aria-label="${escape(alt)} ${tx('imageHint')}"><img src="${guidePreviewSrc(media.src)}" data-guide-image data-src="${guidePreviewSrc(media.src)}" width="${media.width}" height="${media.height}" loading="lazy" fetchpriority="low" decoding="async" alt="${escape(alt)}"></a><div class="guide-image-fallback" role="status" hidden><strong>${tx('imageUnavailable')}</strong><a href="${media.src}" target="_blank" rel="noopener">${tx('imageOpenOriginal')}</a></div><figcaption><strong>${escape(alt)}</strong><span>${tx('imageHint')}</span><small>${tx('imageLanguage')}</small></figcaption></figure>`;
+  const media=POLAR_MEDIA[code] || SEASON_LIBRARY_MEDIA[code];
+  const alt=POLAR_MEDIA[code] ? [title,media.alt && t(media.alt),media.credit].filter(Boolean).join(' · ') : `${title} · #${code}`;
+  return `<figure class="guide-figure"><a href="${media.src}" target="_blank" rel="noopener" aria-label="${escape(alt)} ${tx('imageHint')}"><img src="${guidePreviewSrc(media.src)}" data-guide-image data-src="${guidePreviewSrc(media.src)}" width="${media.width}" height="${media.height}" loading="lazy" fetchpriority="low" decoding="async" alt="${escape(alt)}"></a><div class="guide-image-fallback" role="status" hidden><strong>${tx('imageUnavailable')}</strong><a href="${media.src}" target="_blank" rel="noopener">${tx('imageOpenOriginal')}</a></div><figcaption><strong>${escape(alt)}</strong><span>${tx('imageHint')}</span><small>${tx(POLAR_MEDIA[code]?'s2Image':'imageLanguage')}</small></figcaption></figure>`;
 }
 function seasonGuideWeek(id) {
   return SEASON_GUIDE_ROADMAP.find(group=>group.guides.includes(id))?.week ?? '';
 }
 function seasonGuideIsCurrent(id) {
+  if (state.seasonNumber===2) return polarWeekGuides(state.week).includes(id);
   const week=seasonGuideWeek(id);
   if (typeof week==='number') return week===state.week;
   const range=String(week).match(/(\d+)\D+(\d+)/);
   return Boolean(range && state.week>=Number(range[1]) && state.week<=Number(range[2]));
 }
 function seasonGuideIsToday(id) {
-  return SEASON_ROADMAP.some(item=>item.day===state.seasonDay && item.guides.includes(id));
+  return milestones(state).some(item=>item.day===state.seasonDay && item.guides.includes(id));
+}
+function polarLinks(id,guide) {
+  const links=roadmapGuideLinks({guides:guide.related});
+  const resource=id===POLAR_STORM_GUIDE_ID ? ['s2Video','https://www.youtube.com/watch?v=fyu9BqzLdtI']
+    : id==='s2-supplies' ? ['s2Map','https://cpt-hedge.com/maps/season-2/supplies'] : null;
+  const external=resource ? `<a class="text-link" href="${resource[1]}" target="_blank" rel="noopener noreferrer">${tx(resource[0])} ↗</a>` : '';
+  const preparation=id==='s2-preparation' ? details(t('details'),season2GuideHtml(lang,escape),false,'polar-preparation') : '';
+  return preparation+external+links;
 }
 function seasonLibraryDisclosure(id) {
-  const guide=SEASON_LIBRARY_GUIDES[id];
+  const polar=POLAR_GUIDES[id];
+  const guide=polar || SEASON_LIBRARY_GUIDES[id];
   const title=t(guide.title);
   const images=`<div class="guide-card__visuals season-library-images">${guide.media.map(code=>seasonLibraryFigure(code,title)).join('')}</div>`;
   const profession=id==='profession'?professionGuideHtml(lang,escape):'';
-  const searchTerms=id==='profession'?` ${PROFESSION_GUIDE_SEARCH} ${guideSearchExtra(id)}`:guideSearchExtra(id);
+  const searchTerms=polar?`Season 2 Polar Storm ${guide.search}`:id==='profession'?` ${PROFESSION_GUIDE_SEARCH} ${guideSearchExtra(id)}`:guideSearchExtra(id);
   const today=seasonGuideIsToday(id);
   const current=seasonGuideIsCurrent(id)||today;
-  return `<details class="guide-disclosure" data-search data-filter-item data-guide-category="season" data-guide-current="${current}" data-guide-today="${today}" data-guide-label="${tx('today')}" data-guide-id="${escape(id)}" data-season-guide="${escape(id)}" data-search-extra="${escape(searchTerms)}"><summary data-guide-label="${tx('today')}">${escape(title)}</summary><article class="guide-card guide-card--inside guide-card--split"><div class="guide-card__info">${guideTextBlocks(title,guide.blocks,{showTitle:false})}${profession}${guideShareButton(id)}</div>${images}</article></details>`;
+  return `<details class="guide-disclosure" data-search data-filter-item data-guide-category="season" data-guide-current="${current}" data-guide-today="${today}" data-guide-label="${tx('today')}" data-guide-id="${escape(id)}" data-disclosure="library-${escape(id)}" data-season-guide="${escape(id)}" data-search-extra="${escape(searchTerms)}"><summary data-guide-label="${tx('today')}">${escape(title)}</summary><article class="guide-card guide-card--inside guide-card--split"><div class="guide-card__info">${guideTextBlocks(title,guide.blocks,{showTitle:false})}${polar?polarLinks(id,guide):profession}${guideShareButton(id)}</div>${images}</article></details>`;
 }
 function techGuideDisclosure() {
   return `<details class="guide-disclosure guide-disclosure--tech" data-search data-filter-item data-guide-id="tech" data-guide-category="tech" data-guide-current="false" data-tech-guide><summary>${escape(localizeTerms(TECH_GUIDE_TITLE,lang))}</summary><div class="tech-guide-shell">${techGuideHtml(lang,escape)}${guideShareButton('tech')}</div></details>`;
@@ -130,13 +143,13 @@ function t10GuideDisclosure() {
 }
 function blackMarketGuideDisclosure() {
   const title=blackMarketGuideTitle(lang);
-  const current=state.seasonDay>=49;
+  const current=state.seasonNumber===2?state.week>=10&&state.week<=13:state.seasonDay>=49;
   return `<details class="guide-disclosure guide-disclosure--black-market" data-search data-filter-item data-guide-id="black-market" data-guide-category="season" data-guide-current="${current}" data-search-extra="${escape(BLACK_MARKET_SEARCH)}"><summary>${escape(title)}</summary><article class="guide-card guide-card--inside">${blackMarketGuideHtml(lang,escape)}${guideShareButton('black-market')}</article></details>`;
 }
 function seasonTransitionGuideDisclosure(id) {
   const body=id===CELEBRATION_GUIDE_ID?celebrationGuideHtml(lang,escape):season2GuideHtml(lang,escape);
-  const current=state.phase==='POST_SEASON';
-  return `<details class="guide-disclosure guide-disclosure--season-transition" data-search data-filter-item data-guide-id="${id}" data-guide-category="season" data-guide-current="${current}" data-search-extra="${escape(SEASON_TRANSITION_SEARCH)}"><summary>${escape(seasonTransitionGuideTitle(lang,id))}</summary><article class="guide-card guide-card--inside">${body}${guideShareButton(id)}</article></details>`;
+  const current=state.seasonNumber===1 && state.phase==='POST_SEASON';
+  return `<details class="guide-disclosure guide-disclosure--season-transition" data-search data-filter-item data-guide-id="${id}" data-guide-category="season" data-guide-current="${current}" data-search-extra="${escape(state.seasonNumber===2?'season 1 celebration bingo black market':SEASON_TRANSITION_SEARCH)}"><summary>${escape(seasonTransitionGuideTitle(lang,id))}</summary><article class="guide-card guide-card--inside">${body}${guideShareButton(id)}</article></details>`;
 }
 function ghostOpsGuideDisclosure() {
   const current=state.weekday==='thursday';
@@ -182,7 +195,7 @@ function countdown() {
   return t('countdown',{d:Math.floor(minutes/1440),h:Math.floor(minutes%1440/60),m:minutes%60});
 }
 function status() {
-  return `<div class="overview-meta"><span>${tx('serverDay')} ${state.serverDay}</span><span>${escape(phaseLabel(state))}${state.seasonDay>0&&state.week<=8?` · ${tx('seasonDay')} ${state.seasonDay}`:''}</span>${state.phase==='PRE_SEASON'?`<span id="countdown">${escape(countdown())}</span>`:''}</div>`;
+  return `<div class="overview-meta"><span>${tx('serverDay')} ${state.serverDay}</span><span>${state.seasonNumber===2&&currentView!=='season'?'Polar Storm · ':''}${escape(phaseLabel(state))}${state.seasonDay>0&&state.week<=8?` · ${tx('seasonDay')} ${state.seasonDay}`:''}</span>${state.phase==='PRE_SEASON'?`<span>${state.seasonNumber===2&&GUIDE_CONFIG.season2Provisional&&currentView!=='season'?tx('s2Plan')+' · ':''}<span id="countdown">${escape(countdown())}</span></span>`:''}</div>`;
 }
 function arms(s, guide) {
   if (!guide.arms) return paragraph('unconfirmed');
@@ -191,6 +204,7 @@ function arms(s, guide) {
   return `<div class="arms-clock"><strong class="time">${hours(guide.arms.start)}–${hours(guide.arms.end)} ST</strong>${current?`<span class="time-status" data-arms-state data-state="${armsWindow(state,guide)}">${tx(armsWindow(state,guide))}</span>`:''}</div><small>${escape(armsPhase(guide.arms.type,lang))}</small>`;
 }
 function shortGuideTitle(id) {
+  if (state.seasonNumber===2 && POLAR_GUIDES[id]) return t(POLAR_GUIDES[id].title);
   if (id.startsWith('vs-') && WEEKDAYS.includes(id.slice(3))) return t(id.slice(3));
   if (id==='vs-secret-missions') return t('secretMissionsGuideTitle');
   if (id==='tech') return localizeTerms(TECH_GUIDE_TITLE,lang);
@@ -216,7 +230,7 @@ function taskItem(kind,task,s=state) {
 }
 function seasonTaskGroups(s=state) {
   const ids=seasonTasks(s).filter(id=>permitted(id)&&seasonTaskUnlocked(id,s));
-  const dailyIds=s.seasonDay===1?DAY_ONE_GROUP.tasks:s.phase==='PRE_SEASON'?['prepSeason']:seasonTodayTasks(s);
+  const dailyIds=s.seasonNumber===2 ? (s.week===0?['s2PrepTask']:seasonTodayTasks(s)) : s.seasonDay===1?DAY_ONE_GROUP.tasks:s.phase==='PRE_SEASON'?['prepSeason']:seasonTodayTasks(s);
   const todayIds=[...new Set(dailyIds)].filter(id=>ids.includes(id));
   const weekIds=ids.filter(id=>!todayIds.includes(id)&&!['legion'].includes(id));
   return {todayIds,weekIds};
@@ -240,8 +254,9 @@ function serverTime(s=state) {
 }
 function commandHud(items) {
   const stats=taskProgress(items);
+  const reset=berlinParts(resetInstant(state.date));
   const points=new Intl.NumberFormat(LOCALES[lang],{notation:'compact',maximumFractionDigits:1}).format(ALLIANCE_CONFIG.vsDailyMinimum);
-  return `<section class="command-hud" aria-label="${escape(hudText(lang,'commandCenter'))}"><div class="command-hud__cells"><div class="command-hud__cell" data-hud-vs-target="${ALLIANCE_CONFIG.vsDailyMinimum}"><span>${escape(hudText(lang,'vsTarget'))}</span><strong>${escape(points)}</strong><small>${escape(hudText(lang,'allianceTarget'))}</small></div><div class="command-hud__cell" data-hud-tasks data-refs="${escape(JSON.stringify(items.map(item=>item.refs)))}"><span>${escape(hudText(lang,'tasksComplete'))}</span><strong data-hud-task-count>${stats.done} / ${stats.total}</strong><progress value="${stats.done}" max="${stats.total||1}" aria-label="${escape(hudText(lang,'tasksComplete'))}" data-hud-progress></progress></div><div class="command-hud__cell"><span>${escape(hudText(lang,'serverTime'))}</span><strong data-server-time data-server-minute="${state.serverMinute}">${serverTime()}</strong><small>${escape(hudText(lang,'timeAnchor'))}</small></div></div></section>`;
+  return `<section class="command-hud" aria-label="${escape(hudText(lang,'commandCenter'))}"><div class="command-hud__cells"><div class="command-hud__cell" data-hud-vs-target="${ALLIANCE_CONFIG.vsDailyMinimum}"><span>${escape(hudText(lang,'vsTarget'))}</span><strong>${escape(points)}</strong><small>${escape(hudText(lang,'allianceTarget'))}</small></div><div class="command-hud__cell" data-hud-tasks data-refs="${escape(JSON.stringify(items.map(item=>item.refs)))}"><span>${escape(hudText(lang,'tasksComplete'))}</span><strong data-hud-task-count>${stats.done} / ${stats.total}</strong><progress value="${stats.done}" max="${stats.total||1}" aria-label="${escape(hudText(lang,'tasksComplete'))}" data-hud-progress></progress></div><div class="command-hud__cell"><span>${escape(hudText(lang,'serverTime'))}</span><strong data-server-time data-server-minute="${state.serverMinute}">${serverTime()}</strong><small>${escape(hudText(lang,'timeAnchor',{localTime:`${reset.hour}:${reset.minute}`}))}</small></div></div></section>`;
 }
 function remainingReset() {
   const minutes=Math.max(0,Math.ceil((nextReset(state)-state.now)/60000));
@@ -294,46 +309,48 @@ function nextCards(limit = 3, excludedDays = []) {
   return upcoming(state,limit,excludedDays).map(e=>{
     const id=TASK_GUIDES[e.id];
     const title=id?shortGuideTitle(id):conciseTask(t(e.id));
-    const day=e.day===state.seasonDay+1?t('tomorrow'):`${t('seasonDay')} ${e.day}`;
-    const time=new Intl.DateTimeFormat(LOCALES[lang],{day:'numeric',month:'short',timeZone:'Europe/Berlin'}).format(seasonEventInstant(e.day));
-    return `<details class="next-event" data-disclosure="next-${e.day}-${e.id}"><summary><small>${escape(day)} · ${escape(time)}</small><strong>${escape(title)}${['kim','dva','tesla'].includes(e.id)?` · ${{kim:'Kimberly',dva:'DVA',tesla:'Tesla'}[e.id]}`:''}</strong></summary>${paragraph(e.id)}${id?`<a href="${guideHash(id)}">${escape(shortGuideTitle(id))} →</a>`:''}</details>`;
+    const instant=seasonEventInstant(e.day,state.seasonStart);
+    const day=+instant===+nextReset(state)?t('tomorrow'):`${t('seasonDay')} ${e.day}`;
+    const time=new Intl.DateTimeFormat(LOCALES[lang],{day:'numeric',month:'short',timeZone:GUIDE_CONFIG.timezone}).format(instant);
+    return `<details class="next-event" data-disclosure="next-${e.day}-${e.id}"><summary><small>${escape(day)} · ${escape(time)}</small><strong>${escape(title)}${e.hero?` · ${escape(e.hero)}`:['kim','dva','tesla'].includes(e.id)?` · ${{kim:'Kimberly',dva:'DVA',tesla:'Tesla'}[e.id]}`:''}</strong></summary>${paragraph(e.id)}${id?`<a href="${guideHash(id)}">${escape(shortGuideTitle(id))} →</a>`:''}</details>`;
   }).join('');
 }
 
 const roadmapKindKey = kind => ({personal:'daily',alliance:'call',recurring:'action',mixed:'important'}[kind] || 'important');
 function roadmapGuideLinks(entry) {
-  const ids=[...new Set(entry.guides || [])].filter(id=>SEASON_LIBRARY_GUIDES[id]);
+  const ids=[...new Set(entry.guides || [])].filter(id=>SEASON_LIBRARY_GUIDES[id]||POLAR_GUIDES[id]||id==='tech');
   if (!ids.length) return '';
-  return `<div class="roadmap-guide-links">${ids.map(id=>`<a href="${guideHash(id)}">${tx(SEASON_LIBRARY_GUIDES[id].title)}</a>`).join('')}</div>`;
+  return `<div class="roadmap-guide-links">${ids.map(id=>`<a href="${guideHash(id)}">${escape(shortGuideTitle(id))}</a>`).join('')}</div>`;
 }
 function roadmapMilestone(entry,status) {
   const week=Math.ceil(entry.day/7);
   const here=status==='current'? `<span class="roadmap-here">${tx('roadmapHere')}</span>` : '';
-  return `<li class="roadmap-item roadmap-item--${status}" data-roadmap-day="${entry.day}"><span class="roadmap-dot" aria-hidden="true"></span><article><div class="roadmap-meta"><span>${tx('week')} ${week} · ${tx('seasonDay')} ${entry.day}</span><span class="roadmap-kind roadmap-kind--${escape(entry.kind)}">${tx(roadmapKindKey(entry.kind))}</span></div><div class="roadmap-title-row"><h3>${tx(entry.label)}</h3>${here}</div>${roadmapGuideLinks(entry)}</article></li>`;
+  return `<li class="roadmap-item roadmap-item--${status}" data-roadmap-day="${entry.day}"><span class="roadmap-dot" aria-hidden="true"></span><article><div class="roadmap-meta"><span>${week>8?tx('s2End'):`${tx('week')} ${week}`} · ${tx('seasonDay')} ${entry.day}</span><span class="roadmap-kind roadmap-kind--${escape(entry.kind)}">${tx(roadmapKindKey(entry.kind))}</span></div><div class="roadmap-title-row"><h3>${tx(entry.label)}${entry.hero?' · '+escape(entry.hero):''}</h3>${here}</div>${roadmapGuideLinks(entry)}</article></li>`;
 }
 function roadmapPositionMarker(day) {
   return `<li class="roadmap-position" aria-current="step"><span class="roadmap-dot" aria-hidden="true"></span><div><strong>${tx('roadmapHere')}</strong><span>${tx('seasonDay')} ${day}</span></div></li>`;
 }
+const milestones = s => s.seasonNumber===2 ? POLAR_ROADMAP : SEASON_ROADMAP;
 function roadmapGlance(s=state) {
-  const active=s.seasonDay>=1 && s.seasonDay<=56;
-  const current=active ? SEASON_ROADMAP.filter(entry=>entry.day===s.seasonDay) : [];
-  const next=SEASON_ROADMAP.find(entry=>entry.day>(s.seasonDay || 0));
+  const active=s.seasonDay>=1 && s.seasonDay<=(s.seasonNumber===2?64:56);
+  const current=active ? milestones(s).filter(entry=>entry.day===s.seasonDay) : [];
+  const next=milestones(s).find(entry=>entry.day>(s.seasonDay || 0));
   const nowText=current.length ? current.map(entry=>t(entry.label)).join(' · ') : active ? `${t('seasonDay')} ${s.seasonDay}` : phaseLabel(s);
-  const nextText=next ? `${t('seasonDay')} ${next.day} · ${t(next.label)}` : t('post');
+  const nextText=next ? `${t('seasonDay')} ${next.day} · ${t(next.label)}` : t(s.seasonNumber===2?'s2End':'post');
   return `<div class="roadmap-glance"><div><small>${tx('today')}</small><strong>${escape(nowText)}</strong></div><div><small>${tx('next')}</small><strong>${escape(nextText)}</strong></div></div>`;
 }
-function seasonRoadmap() {
-  const day=state.seasonDay;
-  const active=day>=1 && day<=56;
-  const exact=active && SEASON_ROADMAP.some(entry=>entry.day===day);
+function seasonRoadmap(s=state) {
+  const day=s.seasonDay;
+  const active=day>=1 && day<=(s.seasonNumber===2?64:56);
+  const exact=active && milestones(s).some(entry=>entry.day===day);
   let markerInserted=false;
   const rows=[];
-  for (const entry of SEASON_ROADMAP) {
+  for (const entry of milestones(s)) {
     if (active && !exact && !markerInserted && entry.day>day) {
       rows.push(roadmapPositionMarker(day));
       markerInserted=true;
     }
-    const status=state.phase==='POST_SEASON' || (active && entry.day<day) ? 'past'
+    const status=day>entry.day ? 'past'
       : active && entry.day===day ? 'current' : 'future';
     rows.push(roadmapMilestone(entry,status));
   }
@@ -342,18 +359,14 @@ function seasonRoadmap() {
 }
 function roadmapMiniPreview(s=state) {
   const day=s.seasonDay;
-  const active=day>=1 && day<=56;
+  const active=day>=1 && day<=(s.seasonNumber===2?64:56);
   const startIndex=active
-    ? Math.max(0,SEASON_ROADMAP.findIndex(entry=>entry.day>=day))
-    : s.phase==='POST_SEASON' ? Math.max(0,SEASON_ROADMAP.length-2) : 0;
-  return SEASON_ROADMAP.slice(startIndex,startIndex+3).map(entry=>`<span class="roadmap-mini-item"><small>${tx('seasonDay')} ${entry.day}</small><strong>${tx(entry.label)}</strong></span>`).join('');
+    ? Math.max(0,milestones(s).findIndex(entry=>entry.day>=day))
+    : s.phase==='POST_SEASON' ? Math.max(0,milestones(s).length-2) : 0;
+  return milestones(s).slice(startIndex,startIndex+3).map(entry=>`<span class="roadmap-mini-item"><small>${tx('seasonDay')} ${entry.day}</small><strong>${tx(entry.label)}</strong></span>`).join('');
 }
-function seasonRoadmapDisclosure() {
-  return `<details class="roadmap-disclosure" data-disclosure="season-roadmap"><summary><span class="roadmap-summary-copy"><strong>${tx('timeline')}</strong><small>${state.seasonDay>=1&&state.seasonDay<=56?`${tx('roadmapHere')} · ${tx('seasonDay')} ${state.seasonDay}`:escape(phaseLabel(state))}</small></span><span class="roadmap-mini">${roadmapMiniPreview()}</span></summary><div class="roadmap-disclosure__body">${roadmapGlance()}${seasonRoadmap()}</div></details>`;
-}
-function nextRoadmapText(s=state) {
-  const next=SEASON_ROADMAP.find(entry=>entry.day>s.seasonDay);
-  return next ? `${t('seasonDay')} ${next.day} · ${t(next.label)}` : t('post');
+function seasonRoadmapDisclosure(s=state) {
+  return `<details class="roadmap-disclosure" data-disclosure="season-roadmap${s.seasonNumber===2?'-2':''}"><summary><span class="roadmap-summary-copy"><strong>${tx('timeline')}</strong><small>${s.seasonDay>=1&&s.seasonDay<=56?`${tx('roadmapHere')} · ${tx('seasonDay')} ${s.seasonDay}`:escape(phaseLabel(s))}</small></span><span class="roadmap-mini">${roadmapMiniPreview(s)}</span></summary><div class="roadmap-disclosure__body">${roadmapGlance(s)}${seasonRoadmap(s)}</div></details>`;
 }
 function today() {
   const guide=DAILY_GUIDES[state.weekday];
@@ -362,11 +375,11 @@ function today() {
   const unique=[...new Map(candidates.filter(item=>permitted(item.id)).map(item=>[taskToken(item.refs[0]),item])).values()];
   const pending=unique.filter(item=>!item.done&&!item.unavailable).slice(0,4);
   const quickTasks=pending.map(item=>checklist(item.kind,[item],state,{filter:'open',group:'today'})).join('');
-  const related=[`vs-${state.weekday}`,...(state.weekday==='thursday'?[GHOST_OPS_ID]:[]),...seasonSynergies(state).map(id=>TASK_GUIDES[id]),...(state.week>=1&&state.week<=8?['profession']:[])].filter(Boolean);
-  const next=SEASON_ROADMAP.find(entry=>entry.day>state.seasonDay);
+  const related=[`vs-${state.weekday}`,...(state.seasonNumber===2?[polarWeekGuides(state.week)[0]]:[]),...(state.weekday==='thursday'?[GHOST_OPS_ID]:[]),...seasonSynergies(state).map(id=>TASK_GUIDES[id]),...(state.seasonNumber===1&&state.week>=1&&state.week<=8?['profession']:[])].filter(Boolean);
+  const next=milestones(state).find(entry=>entry.day>state.seasonDay);
   return `<header class="page-heading"><div><p class="eyebrow">${escape(longDate(state.date))}</p><h1>${tx('today')}</h1></div>${status()}</header>${notice()}${commandHud(routine)}${enemyBusterBanner(state)}
     <section class="focus-panel"><div class="focus-panel__main"><span class="eyebrow">${tx('focus')}</span><h2>${tx(state.weekday)}</h2><p>${tx(guide.focus)}</p><a class="primary-link" href="#vs">${tx('doNow')} →</a></div><div class="focus-panel__time"><span class="eyebrow">${tx('bestArms')}</span>${arms(state,guide)}${resetCard()}</div><div class="focus-panel__save"><strong>${tx('save')}</strong><span>${guide.save.filter(permitted).map(id=>tx(id)).join(' · ')}</span></div></section>
-    <div class="overview-columns"><section class="open-tasks"><div class="section-heading"><h2>${tx('doNow')}</h2><a href="#daily">${tx('tasks')} →</a></div>${quickTasks||`<p class="empty-state">${tx('allDone')}</p>`}<p class="empty-state" data-today-empty hidden>${tx('allDone')}</p><a class="text-link" href="#daily">${tx('checklist')} →</a></section><aside class="overview-aside"><section><h2>${tx('relevantGuides')}</h2><div class="related-guides">${[...new Set(related)].slice(0,3).map(id=>`<a href="${guideHash(id)}"><span>${escape(shortGuideTitle(id))}</span><span aria-hidden="true">↗</span></a>`).join('')}</div></section><section class="next-preview"><span class="eyebrow">${tx('nextMilestone')}</span><h2>${next?tx(next.label):tx('post')}</h2>${next?`<p>${tx('seasonDay')} ${next.day} · ${tx('week')} ${Math.ceil(next.day/7)}</p>`:''}<a href="#season">${tx('season')} →</a></section></aside></div>`;
+    <div class="overview-columns"><section class="open-tasks"><div class="section-heading"><h2>${tx('doNow')}</h2><a href="#daily">${tx('tasks')} →</a></div>${quickTasks||`<p class="empty-state">${tx('allDone')}</p>`}<p class="empty-state" data-today-empty hidden>${tx('allDone')}</p><a class="text-link" href="#daily">${tx('checklist')} →</a></section><aside class="overview-aside"><section><h2>${tx('relevantGuides')}</h2><div class="related-guides">${[...new Set(related)].slice(0,3).map(id=>`<a href="${guideHash(id)}"><span>${escape(shortGuideTitle(id))}</span><span aria-hidden="true">↗</span></a>`).join('')}</div></section><section class="next-preview"><span class="eyebrow">${tx('nextMilestone')}</span><h2>${next?tx(next.label):tx(state.seasonNumber===2?'s2End':'post')}</h2>${next?`<p>${tx('seasonDay')} ${next.day} · ${next.day>56?tx('s2End'):`${tx('week')} ${Math.ceil(next.day/7)}`}</p>`:''}<a href="#season">${tx('season')} →</a></section></aside></div>`;
 }
 function daySelector() {
   return `<div class="week-selector" role="group" aria-label="${tx('vs')}">${WEEKDAYS.map((day,index)=>{
@@ -403,17 +416,29 @@ function first24({withChecklist = false, open = false} = {}) {
 }
 function seasonOneArchive() {
   const timeline=Object.entries(SEASON_CONTENT).map(([phase,items],index)=>details(index===0?t('pre'):index===9?t('post'):`${t('week')} ${index}`,list(items)+guideGallery(SEASON_GUIDES[phase]||[]),false,phase)).join('');
-  return `<details class="st-details st-archive" data-disclosure="season-1-archive"><summary>${seasonTransitionText(lang,'archiveOpen')}</summary><div class="st-details-body"><h2>${seasonTransitionText(lang,'archiveTitle')}</h2><p class="st-status">${seasonTransitionText(lang,'archiveStatus')}</p>${paragraph('after')}<p>${seasonTransitionText(lang,'archiveText')}</p>${timeline}${section('timeline',seasonRoadmapDisclosure())}</div></details>`;
+  return `<details class="st-details st-archive" data-disclosure="season-1-archive"><summary>${seasonTransitionText(lang,'archiveOpen')}</summary><div class="st-details-body"><h2>${seasonTransitionText(lang,'archiveTitle')}</h2><p class="st-status">${seasonTransitionText(lang,'archiveStatus')}</p>${paragraph('after')}<p>${seasonTransitionText(lang,'archiveText')}</p><a class="text-link" href="${guideHash(CELEBRATION_GUIDE_ID)}">${escape(shortGuideTitle(CELEBRATION_GUIDE_ID))}</a>${timeline}${section('timeline',seasonRoadmapDisclosure({phase:'POST_SEASON',week:9,seasonDay:57}))}</div></details>`;
+}
+function polarLabel(week) {
+  return week===0?t('pre'):week>=9?t('s2End'):`${t('week')} ${week}`;
+}
+function polarIntro() {
+  const date=new Intl.DateTimeFormat(LOCALES[lang],{dateStyle:'long',timeStyle:'short',timeZone:GUIDE_CONFIG.timezone}).format(new Date(state.seasonStart));
+  const links=[POLAR_STORM_GUIDE_ID,'s2-preparation','s2-day-one'];
+  return `<div class="st-guide">${GUIDE_CONFIG.season2Provisional?`<strong>${tx('s2Plan')} · ${escape(date)}</strong>`:''}${paragraph('s2Notice')}
+    ${roadmapGuideLinks({guides:links})}</div>`;
 }
 function season() {
-  if(state.phase==='POST_SEASON')return `${notice()}${seasonTransitionPage(lang,escape,seasonOneArchive())}`;
+  const polar=state.seasonNumber===2;
+  if(!polar && state.phase==='POST_SEASON')return `${notice()}${seasonTransitionPage(lang,escape,seasonOneArchive())}`;
   const {todayIds,weekIds}=seasonTaskGroups();
   const current=state.week>8?9:state.week;
   const isPreSeason=state.phase==='PRE_SEASON';
   const contextIds=seasonContext(state).filter(permitted);
   const todayItems=todayIds.map(id=>taskItem('season',{id}));
-  const timeline=Object.entries(SEASON_CONTENT).map(([phase,items],index)=>details(index===0?t('pre'):index===9?t('post'):`${t('week')} ${index}`,list(items)+guideGallery(SEASON_GUIDES[phase]||[]),index===current,phase)).join('');
-  return `<header class="page-heading"><h1>${tx('season')}</h1>${status()}</header>${notice()}${seasonGuidePosition()}${chapterRail()}<nav class="section-links" aria-label="${tx('season')}"><a href="#season" data-season-jump="season-today">${tx('today')}</a><a href="#season" data-season-jump="season-week">${tx('thisWeek')}</a><a href="#season" data-season-jump="season-next">${tx('next')}</a></nav><div class="overview-columns season-columns"><div><section id="season-today"><div class="section-heading"><h2>${tx('today')}</h2><a href="#daily">${tx('tasks')} →</a></div>${progressMarkup(todayItems,t('season'))}${checklist('season',todayIds.map(id=>({id})),state,{group:'season'})}${state.seasonDay===1?first24({open:false}):''}</section><section class="section" id="season-week"><h2>${tx('thisWeek')}</h2>${weekIds.length?checklist('season',weekIds.map(id=>({id})),state,{group:'week'}):paragraph('allDone')}</section></div><aside id="season-next"><h2>${tx('nextMilestone')}</h2>${isPreSeason?first24({open:false})+nextCards(3,[DAY_ONE_GROUP.day]):nextCards()}</aside></div>${contextIds.length?details(t('important'),list(contextIds),false,'season-context'):''}${details(t('details'),timeline,false,'season-week-details')}${section('timeline',seasonRoadmapDisclosure())}`;
+  const timeline=polar ? POLAR_WEEKS.map(({week})=>
+    details(polarLabel(week),roadmapGuideLinks({guides:polarWeekGuides(week)}),week===current,`polar-${week}`)
+  ).join('') : Object.entries(SEASON_CONTENT).map(([phase,items],index)=>details(index===0?t('pre'):index===9?t('post'):`${t('week')} ${index}`,list(items)+guideGallery(SEASON_GUIDES[phase]||[]),index===current,phase)).join('');
+  return `<header class="page-heading"><h1>${tx('season')}${polar?' 2 · Polar Storm':''}</h1>${status()}</header>${notice()}${polar?polarIntro():''}${seasonGuidePosition()}${chapterRail()}<nav class="section-links" aria-label="${tx('season')}"><a href="#season" data-season-jump="season-today">${tx('today')}</a><a href="#season" data-season-jump="season-week">${tx('thisWeek')}</a><a href="#season" data-season-jump="season-next">${tx('next')}</a>${polar?`<a href="#season/archive">${escape(seasonTransitionText(lang,'archiveLink'))}</a>`:''}</nav><div class="overview-columns season-columns"><div><section id="season-today"><div class="section-heading"><h2>${tx('today')}</h2><a href="#daily">${tx('tasks')} →</a></div>${todayItems.length?progressMarkup(todayItems,t('season'))+checklist('season',todayIds.map(id=>({id})),state,{group:'season'}):paragraph('allDone')}${!polar&&state.seasonDay===1?first24({open:false}):''}</section><section class="section" id="season-week"><h2>${tx('thisWeek')}</h2>${weekIds.length?checklist('season',weekIds.map(id=>({id})),state,{group:'week'}):paragraph('allDone')}</section></div><aside id="season-next"><h2>${tx('nextMilestone')}</h2>${isPreSeason&&!polar?first24({open:false})+nextCards(3,[DAY_ONE_GROUP.day]):nextCards()||(polar?paragraph('s2End'):'')}</aside></div>${contextIds.length?details(t('important'),list(contextIds),false,'season-context'):''}${polar?section('guides',timeline):details(t('details'),timeline,false,'season-week-details')}${section('timeline',seasonRoadmapDisclosure())}${polar?seasonOneArchive():''}`;
 }
 
 function chapterRail() {
@@ -441,20 +466,21 @@ function referenceLibrary() {
   return `<div id="search-results" class="reference-groups">${REFERENCE_GROUPS.map(group=>`<section class="reference-group" data-search-group><h3>${tx(group.title)}</h3><dl class="reference-list">${group.ids.map(id=>`<div class="reference-note" data-search="${id}" data-filter-item data-guide-category="account" data-guide-current="false"><dt>${escape(localizeTerms(REFERENCE_LABELS[id],lang))}</dt><dd>${paragraph(id)}</dd></div>`).join('')}</dl></section>`).join('')}</div>`;
 }
 function seasonWeekIsCurrent(week) {
+  if (state.seasonNumber===2) return false;
   if (typeof week==='number') return week===state.week;
   const range=String(week).match(/(\d+)\D+(\d+)/);
   return Boolean(range && state.week>=Number(range[1]) && state.week<=Number(range[2]));
 }
-function seasonGuideRoadmapLibrary() {
-  const groups=[...SEASON_GUIDE_ROADMAP].sort((a,b)=>Number(seasonWeekIsCurrent(b.week))-Number(seasonWeekIsCurrent(a.week)));
+function seasonGuideRoadmapLibrary(polar=false) {
+  const groups=polar?POLAR_WEEKS:[...SEASON_GUIDE_ROADMAP].sort((a,b)=>Number(seasonWeekIsCurrent(b.week))-Number(seasonWeekIsCurrent(a.week)));
   return `<div class="guide-roadmap">${groups.map(group=>{
-    const current=seasonWeekIsCurrent(group.week);
-    return `<details class="guide-roadmap-week${current?' guide-roadmap-week--current':''}" data-search-group data-season-current="${current}"${current?' open':''}><summary>${tx('week')} ${escape(group.week)}</summary><div class="guide-disclosures">${group.guides.map(seasonLibraryDisclosure).join('')}</div></details>`;
+    const current=polar?group.week===Math.min(state.week,9):seasonWeekIsCurrent(group.week);
+    return `<details class="guide-roadmap-week${current?' guide-roadmap-week--current':''}" data-disclosure="weeks-${polar?2:1}-${group.week}" data-search-group data-season-current="${current}"${current?' open':''}><summary>${polar?escape(polarLabel(group.week)):`${tx('week')} ${escape(group.week)}`}</summary><div class="guide-disclosures">${group.guides.map(seasonLibraryDisclosure).join('')}</div></details>`;
   }).join('')}</div>`;
 }
 function seasonGuidePosition() {
   if (state.seasonDay<1 || state.seasonDay>56) return '';
-  const milestone=SEASON_ROADMAP.find(item=>item.day===state.seasonDay);
+  const milestone=milestones(state).find(item=>item.day===state.seasonDay);
   const progress=Math.max(0,Math.min(100,(state.seasonDay/56)*100));
   return `<div class="season-guide-position" aria-label="${tx('seasonDay')} ${state.seasonDay}, ${tx('week')} ${state.week}"><div class="season-guide-position__meta"><strong>${tx('seasonDay')} ${state.seasonDay}</strong><span>${tx('week')} ${state.week}</span>${milestone?`<small>${tx(milestone.label)}</small>`:''}</div><div class="season-guide-position__rail" aria-hidden="true"><span style="width:${progress.toFixed(2)}%"></span></div></div>`;
 }
@@ -465,15 +491,19 @@ function guides() {
   const currentVsGuide='vs-'+state.weekday;
   const vsGuides=[currentVsGuide,...WEEKDAYS.map(day=>'vs-'+day).filter(id=>id!==currentVsGuide),'vs-secret-missions'];
   const search=`<label class="search">${tx('search')}<input type="search" id="search" autocomplete="off" value="${escape(guideSearchQuery)}"></label><p id="no-results" role="status" hidden>${tx('noResults')}</p>`;
-  const landing=guideLanding({lang,escape,t,guideHash,shortTitle:shortGuideTitle,weekday:state.weekday,week:state.week,seasonGroups:SEASON_GUIDE_ROADMAP,weekdays:WEEKDAYS});
+  const polar=state.seasonNumber===2;
+  const seasonLabel=polar?`${t('season')} 2 · Polar Storm`:undefined;
+  const archiveGroup={week:-1,guides:[CELEBRATION_GUIDE_ID,...SEASON_GUIDE_ROADMAP.flatMap(group=>group.guides)]};
+  const seasonGroups=polar?[...POLAR_WEEKS,archiveGroup]:SEASON_GUIDE_ROADMAP;
+  const landing=guideLanding({lang,escape,t,guideHash,shortTitle:shortGuideTitle,weekday:state.weekday,week:polar?Math.min(state.week,9):state.week,seasonGroups,seasonLabel,weekLabel:polar?polarLabel(state.week):undefined,weekdays:WEEKDAYS});
   const practical=topic=>Object.entries(PRACTICAL_GUIDES).filter(([id])=>guideTopicOf(id)===topic).map(([id])=>practicalGuideDisclosure(id)).join('');
   const disclosures=html=>`<div class="guide-disclosures">${html}</div>`;
   const alliance=guideTopicSection('alliance',lang,escape,disclosures(practical('alliance')+ghostOpsGuideDisclosure()+teleportGuideDisclosure()+trainGuideDisclosure()));
   const power=guideTopicSection('power',lang,escape,disclosures(practical('power')+techGuideDisclosure()+t10GuideDisclosure())+`<details class="guide-reference-extra" data-search-group><summary>${tx('quickReference')}</summary>${referenceLibrary()}</details>`);
   const vs=guideTopicSection('vs',lang,escape,disclosures(vsGuides.map(guideDisclosure).join('')));
-  const seasonArchive=`<details class="guide-roadmap-week st-archive" data-disclosure="season-1-guide-archive"><summary>${seasonTransitionText(lang,'archiveTitle')}</summary><div class="st-details-body"><p class="st-status">${seasonTransitionText(lang,'archiveStatus')}</p><p>${seasonTransitionText(lang,'archiveText')}</p>${seasonGuideRoadmapLibrary()}</div></details>`;
-  const seasonContent=state.phase==='POST_SEASON'?disclosures(seasonTransitionGuideDisclosure(CELEBRATION_GUIDE_ID)+seasonTransitionGuideDisclosure(POLAR_STORM_GUIDE_ID))+seasonArchive:seasonGuidePosition()+seasonGuideRoadmapLibrary();
-  const season=guideTopicSection('season',lang,escape,seasonContent);
+  const seasonArchive=`<details class="guide-roadmap-week st-archive" data-search-group data-disclosure="season-1-guide-archive"><summary>${seasonTransitionText(lang,'archiveTitle')}</summary><div class="st-details-body"><p class="st-status">${seasonTransitionText(lang,'archiveStatus')}</p><p>${seasonTransitionText(lang,'archiveText')}</p>${polar?seasonTransitionGuideDisclosure(CELEBRATION_GUIDE_ID):''}${seasonGuideRoadmapLibrary()}</div></details>`;
+  const seasonContent=polar?seasonGuidePosition()+seasonGuideRoadmapLibrary(true)+seasonArchive:state.phase==='POST_SEASON'?disclosures(seasonTransitionGuideDisclosure(CELEBRATION_GUIDE_ID)+seasonTransitionGuideDisclosure(POLAR_STORM_GUIDE_ID))+seasonArchive:seasonGuidePosition()+seasonGuideRoadmapLibrary();
+  const season=guideTopicSection('season',lang,escape,seasonContent,seasonLabel);
   const economy=guideTopicSection('economy',lang,escape,disclosures(practical('economy')+goldGuideDisclosure()+hotDealsGuideDisclosure()+blackMarketGuideDisclosure()));
   return `${guideContextBar()}<h1>${tx('guides')}</h1>${notice()}${search}${landing}<div class="guide-library">${alliance}${power}${vs}${season}${economy}</div>`;
 }
@@ -489,7 +519,7 @@ function syncChrome() {
   });
   document.querySelectorAll('.main-nav a[data-ui]').forEach(anchor=>{
     const view=anchor.hash.slice(1);
-    anchor.innerHTML=`${icon(NAV_ICONS[view],'nav-icon')}<span>${tx(anchor.dataset.ui)}</span>`;
+    anchor.innerHTML=`${icon(NAV_ICONS[view],'nav-icon')}<span>${tx(anchor.dataset.ui)}${view==='season'&&state.seasonNumber===2?' 2':''}</span>`;
   });
   document.querySelector('#language').value = lang;
   document.querySelector('#override').textContent = t('override');
@@ -673,16 +703,21 @@ function render({focus = false,preserve = false} = {}) {
   decorateGuidePreviews();
   syncTaskState();
   syncChrome();
-  document.title = `${t(currentView==='daily'?'tasks':currentView)} · RZSN Member Hub`;
+  document.title = `${t(currentView==='daily'?'tasks':currentView)}${currentView==='season'&&state.seasonNumber===2?' 2 · Polar Storm':''} · RZSN Member Hub`;
   if (currentView==='guides') applyGuideFilters();
   const directGuide=openDirectGuide(route.guideId,{sectionId:route.sectionId,scroll:true});
   if (currentView==='guides') requestAnimationFrame(setupGuideContextBar);
+  if (location.hash==='#season/archive') {
+    const archive=main.querySelector('[data-disclosure="season-1-archive"]');
+    if (archive) { archive.open=true; archive.scrollIntoView({block:'start'}); return; }
+  }
   if (focus && !directGuide) { main.focus({preventScroll:true}); window.scrollTo(0,0); }
 }
 function refreshClock() {
   const next = guideState();
-  if (next.date!==state.date) {
-    state=next; selectedDay=state.weekdayIndex; render({preserve:true});
+  if (next.date!==state.date || next.phase!==state.phase || next.seasonNumber!==state.seasonNumber) {
+    const preserve=next.phase===state.phase && next.seasonNumber===state.seasonNumber;
+    state=next; selectedDay=state.weekdayIndex; render({preserve});
   } else {
     state=next;
     const timer = document.querySelector('#countdown');

@@ -16,7 +16,8 @@ test('all public assets, including i18n, are served; private paths are not',asyn
       assert.equal(response.status,200,item.name);assert.equal(response.headers.get('content-type'),item.name.endsWith('.svg')?'image/svg+xml':'image/webp');
     }
     const seasonMaster=await readdir(new URL('../assets/member/season-master/',import.meta.url));
-    assert.equal(seasonMaster.length,29,'all Season 1 master images are public guide assets');
+    assert.equal(seasonMaster.filter(file=>file.startsWith('s2-')).length,32,'all Polar Storm master images are public guide assets');
+    assert.equal(seasonMaster.filter(file=>file.startsWith('s1-')).length,29,'all Season 1 master images are public guide assets');
     for (const file of seasonMaster) {
       const response=await fetch(url+'/assets/member/season-master/'+file);
       assert.equal(response.status,200,file);assert.equal(response.headers.get('content-type'),'image/webp');

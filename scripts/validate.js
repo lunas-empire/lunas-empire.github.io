@@ -12,7 +12,8 @@ import { LIVE_NOTICE } from '../assets/config.js';
 await Promise.all(Object.keys(LANGUAGES).map(loadLanguage));
 const root=fileURLToPath(new URL('../',import.meta.url));
 const contentOnly=process.argv.includes('--content-only');
-const translationTables={UI,COPY,SEASON_COPY,GUIDE_COPY,SEASON_LIBRARY_COPY};
+import { POLAR_COPY } from '../assets/polar-copy.js';
+const translationTables={UI,COPY,SEASON_COPY,GUIDE_COPY,SEASON_LIBRARY_COPY,POLAR_COPY};
 const keyOwners=new Map();
 for (const [tableName,table] of Object.entries(translationTables)) {
   for (const key of Object.keys(table)) {
@@ -20,7 +21,7 @@ for (const [tableName,table] of Object.entries(translationTables)) {
     keyOwners.set(key,tableName);
   }
 }
-const dictionary={...UI,...COPY,...SEASON_COPY,...GUIDE_COPY,...SEASON_LIBRARY_COPY};
+const dictionary={...UI,...COPY,...SEASON_COPY,...GUIDE_COPY,...SEASON_LIBRARY_COPY,...POLAR_COPY};
 const baseLanguages=['de','en','uk','ja','fr','it','id'];
 const placeholders=value=>[...value.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort();
 for (const [key,row] of Object.entries(dictionary)) {

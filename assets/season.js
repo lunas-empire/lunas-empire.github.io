@@ -1,3 +1,5 @@
+import { POLAR_EVENTS, polarDailyTasks, polarTasks } from './polar-storm.js';
+
 export const SEASON_COPY = {
   imageFarmsAlt:['Guide-Grafik zu Protein Farms, Mutant Crystals, Immune Proteins und VRI.','Guide graphic showing Protein Farms, Mutant Crystals, Immune Proteins and VRI.','Схема про Protein Farms, Mutant Crystals, Immune Proteins і VRI.','Protein Farms、Mutant Crystals、Immune Proteins、VRIの流れを示すガイド画像。','Schéma sur les Protein Farms, Mutant Crystals, Immune Proteins et le VRI.','Schema su Protein Farms, Mutant Crystals, Immune Proteins e VRI.','Grafik panduan Protein Farms, Mutant Crystals, Immune Proteins, dan VRI.'],
   imageResistanceAlt:['Guide-Grafik zu Virus-Resistenz bei Rallys und PvE.','Guide graphic explaining virus resistance in rallies and PvE.','Схема про вірусну стійкість у Rally та PvE.','RallyとPvEでのウイルス耐性を説明するガイド画像。','Schéma sur la résistance au virus en Rally et en PvE.','Schema sulla resistenza al virus in Rally e PvE.','Grafik panduan resistensi virus untuk Rally dan PvE.'],
@@ -141,6 +143,7 @@ export const DAY_ONE_GROUP = Object.freeze({
   facts:Object.freeze(['farmRate','pass','resistanceCheck','profession']),
 });
 export function seasonDailyTasks(state) {
+  if (state.seasonNumber === 2) return polarDailyTasks(state);
   if (state.seasonDay < 1 || state.seasonDay > 56) return [];
   const ids=['profession','pumpkinLikes'];
   if (state.seasonDay >= 2) ids.push('serumPuzzle');
@@ -148,12 +151,16 @@ export function seasonDailyTasks(state) {
   return ids;
 }
 export function seasonContext(state) {
+  if (state.seasonNumber === 2) return [];
   if (state.seasonDay < 1 || state.seasonDay > 56) return [];
   const ids=['farmVriProgress','resistanceCheck'];
   if (state.seasonDay >= 3) ids.push('weatherCheck');
   return ids;
 }
 export function seasonSynergies(state) {
+  if (state.seasonNumber === 2) {
+    return polarDailyTasks(state).filter(id => ['s2HeroTask', 's2BeastTask', 's2WarTask', 's2CityTask'].includes(id));
+  }
   const out = [];
   // Crimson Legion attacks Tuesday/Friday during its 18-day event window.
   if ([2,5].includes(state.weekdayIndex) && state.seasonDay >= 9 && state.seasonDay <= 26) out.push('legion');
@@ -171,6 +178,7 @@ export function isSeasonDailyTask(id,state) {
   return seasonDailyTasks(state).includes(id) || ['legion','crossWarzoneSaturday','declarationDay','cityCall'].includes(id);
 }
 export function seasonTasks(state) {
+  if (state.seasonNumber === 2) return polarTasks(state);
   const ids = [...(SEASON_CONTENT[state.phase] || [])];
   if (state.seasonDay >= 1 && state.seasonDay <= 56) {
     ids.push(...seasonTodayTasks(state));
@@ -180,5 +188,6 @@ export function seasonTasks(state) {
 }
 export function upcoming(state, limit = 3, excludedDays = []) {
   const excluded = new Set(excludedDays);
-  return EVENTS.filter(e=>e.day > state.seasonDay && !excluded.has(e.day)).slice(0,limit);
+  const events = state.seasonNumber === 2 ? POLAR_EVENTS : EVENTS;
+  return events.filter(e=>e.day > state.seasonDay && !excluded.has(e.day)).slice(0,limit);
 }
