@@ -1509,7 +1509,7 @@ export function trainTimelineGroups({history=[],dice=[],vipPassengers=[],today=b
   const item={kind:'train',date,entry:ride,index};
   if(isIsoTrainDate(date)&&date<=today&&ride.status==='completed')past.push(item);
   else if(isIsoTrainDate(date)&&date>today&&ride.status==='planned'){
-   if(!calendar.has(date))future.push(item);
+   if(!calendar.has(date)||ride.slot===2)future.push(item);
   }else if(!(isIsoTrainDate(date)&&date>today&&ride.status==='completed'&&calendar.has(date)))unresolved.push(item);
  });
  winners.forEach((winner,index)=>{
@@ -1549,12 +1549,12 @@ function trainTimelineButton(item,lang){
  const dateLabel=date=>isIsoTrainDate(date)?new Intl.DateTimeFormat(english?'en-GB':'de-DE',{timeZone:'Europe/Berlin',weekday:'long'}).format(new Date(date+'T12:00:00Z'))+' · '+date:String(date||translateOfficerText('Datum unbekannt',lang));
  const dice=item.kind==='dice',date=item.date,entry=item.entry;
  const vip=item.kind==='vip';
- const kind=vip?vipText('VIP-Fahrgast'):dice?'Dice Game':trainWord('Zugfahrt','Train ride');
+ const kind=vip?vipText('VIP-Fahrgast'):dice?'Dice Game':entry.slot?'Train '+entry.slot:trainWord('Zugfahrt','Train ride');
  const state=vip?vipLabel(entry,date):dice?trainWord('Gewinner','Winner'):(entry.status==='completed'?trainWord('Gefahren','Completed'):entry.status==='cancelled'?trainWord('Abgesagt','Cancelled'):entry.status==='planned'?trainWord('Geplant','Planned'):trainWord('Offen','Unresolved'));
  const name=vip?(entry.vip_name||vipLabel(entry,date)):dice?entry.winner_name:entry.driver||trainWord('Noch kein Fahrer eingetragen','No driver registered yet');
  const action=vip?'data-native-vip-date':dice?'data-native-dice-date':'data-native-train';
  const label=trainWord('Bearbeiten','Edit')+' '+kind+' · '+dateLabel(date)+' · '+state+' · '+name;
- return '<button type="button" class="native-train-timeline-row" '+action+'="'+e(date)+'" aria-label="'+e(label)+'"><span class="native-train-timeline-date">'+e(dateLabel(date))+'</span><span class="native-train-timeline-type">'+e(kind)+' · '+e(state)+'</span><strong data-native-no-translate>'+e(name)+(dice||!vip?' · '+e(vipLabel(entry,date,dice)):'')+'</strong><span class="native-train-timeline-action" aria-hidden="true">'+trainWord('Bearbeiten','Edit')+' ›</span></button>';
+ return '<button type="button" class="native-train-timeline-row" '+(entry.slot?'data-train-slot="'+e(entry.slot)+'" ':'')+action+'="'+e(date)+'" aria-label="'+e(label)+'"><span class="native-train-timeline-date">'+e(dateLabel(date))+'</span><span class="native-train-timeline-type">'+e(kind)+' · '+e(state)+'</span><strong data-native-no-translate>'+e(name)+(dice||!vip&&entry.slot!==2?' · '+e(vipLabel(entry,date,dice)):'')+'</strong><span class="native-train-timeline-action" aria-hidden="true">'+trainWord('Bearbeiten','Edit')+' ›</span></button>';
 }
 function updateTrainHistoryResults(target){
  const fold=target?.querySelector('.native-train-history');
@@ -1583,6 +1583,7 @@ function renderTrain(target){
   '<small data-native-no-translate>'+e(vipText('Dice Game · 1. Platz:'))+' '+e((cache.dice||[]).find(d=>d.ride_date===x.date)?.winner_name||vipText('unbekannt'))+' · '+e(vipLabel(x,x.date,true))+'</small>'+
   '<small>'+e(x.entry?.status||'Offen')+(x.entry?.linked===false?' · Zuordnung nicht verifiziert':'')+(x.unavailable_driver?' · Achtung: Abwesenheit eingetragen':'')+'</small>'+ (x.suggestions?.length?'<small class="native-train-recommendation">Vorschlag: '+e(x.suggestions[0].name)+' · '+e(x.suggestions[0].rank)+'</small>':'')+'</div>'+
   '<div class="native-train-actions">'+vipAction(x.date)+'<button type="button" data-native-train="'+e(x.date)+'">'+(x.entry?'Bearbeiten':'Fahrer wählen')+'</button>'+
+  (d.train_slots===2?'<button type="button" data-native-train="'+e(x.date)+'" data-train-slot="2">Train 2</button>':'')+
   '<button type="button" data-native-dice-date="'+e(x.date)+'">🎲 '+e((cache.dice||[]).find(d=>d.ride_date===x.date)?.winner_name||'Dice Game')+'</button>'+
   (x.entry?.status==='planned'&&x.entry?.member_id&&(d.members||[]).some(m=>m.id===x.entry.member_id)?
    '<button type="button" data-native-copy-train="'+e(x.date)+'">Zugtext kopieren</button>':'')+'</div>'+
@@ -1623,10 +1624,14 @@ function renderTrain(target){
   cache.trainSheet.messageName=undefined;cache.trainSheet.messageReason='';cache.trainSheet.messageNext='';cache.trainSheet.vipDraft={};cache.trainSheet.selectedMemberId=null;cache.trainSheet.messageNotes='';
  }
  cache.trainSheet.today=today;
+ cache.trainSheet.twoTrains=d.train_slots===2;
  if(cache.trainSheet.model?.upcoming[0]?.date!==today)cache.trainSheet.model=null;
  if(!cache.trainSheet.source){
   try{const w=target.ownerDocument.defaultView,k='rzsn-train-source:'+encodeURIComponent(officer?.name||'');
   cache.trainSheet.source=w.localStorage.getItem('rzsn-train-source:device')||w.localStorage.getItem(k)||w.sessionStorage.getItem(k)||'';}catch{}
+ }
+ if(!cache.trainSheet.source&&d.sheet_url){
+  try{cache.trainSheet.source=trainSheetExportUrl(d.sheet_url)}catch{}
  }
  if(pendingTrainSource){
   const next=pendingTrainSource;pendingTrainSource='';
@@ -1655,25 +1660,27 @@ function renderTrain(target){
  rewardFairnessView(target);renderTrainRotation(target);
  updateTrainHistoryResults(target);
 }
-function editTrain(target,date,allowDateChange=false,preferredMemberId=null){
- const d=cache.trains,entry=(d.history||[]).find(x=>x.date===date);
+function editTrain(target,date,allowDateChange=false,preferredMemberId=null,slot=1){
+ const d=cache.trains,entry=(d.history||[]).find(x=>x.date===date&&(x.slot||1)===slot);
+ const two=d.train_slots===2&&date>='2026-12-09';
+ const requiredRank=new Date(date+'T12:00:00Z').getUTCDay()===1?'R5':slot===1?'R4':'R3';
  const repair=entry?.status==='completed'&&entry.linked===false&&!entry.member_id;
- const eligible=(d.members||[]).filter(m=>(!repair||['R2','R3','R4','R5'].includes(m.rank))&&m.status!=='former'&&m.status!=='archived'&&m.lifecycle!=='former'&&m.lifecycle!=='archived'&&
+ const eligible=(d.members||[]).filter(m=>(!two||allowDateChange||m.rank===requiredRank)&&(!repair||['R2','R3','R4','R5'].includes(m.rank))&&m.status!=='former'&&m.status!=='archived'&&m.lifecycle!=='former'&&m.lifecycle!=='archived'&&
   (!memberAbsentOn(m.id,date,d.absences||[])||m.id===entry?.member_id));
- const optionsList=options(eligible,preferredMemberId||entry?.member_id);
+ const optionsList=options(eligible,entry?.member_id||preferredMemberId);
  const editor=target.querySelector('#native-train-form');
  if(!editor)return;editor.dataset.ticket=String(Number(editor.dataset.ticket||0)+1);
- editor.innerHTML='<form id="native-train-save" class="native-form native-fast-form" '+(repair?'data-repair-date="'+e(date)+'"':'')+'><h3>Zugfahrer · '+e(date)+'</h3>'+
+ editor.innerHTML='<form id="native-train-save" data-slot="'+slot+'" class="native-form native-fast-form" '+(repair?'data-repair-date="'+e(date)+'"':'')+'><h3>Zugfahrer · '+e(date)+(two?' · Train '+slot+' · '+requiredRank:'')+'</h3>'+
   (repair?'<p class="native-evidence-note"><span data-native-no-translate>'+e(entry.original_name||entry.driver||'Nicht angegeben')+' · '+e(date)+'</span> · <span>Zuordnung offen</span>. <span>Nur sichere Identitäten zuordnen; Originalnamen bleiben erhalten.</span></p>':'')+
-  vipAction(date)+'<p data-native-no-translate>'+e(vipLabel(trainVipForDate(date),date))+'</p>'+
-  '<p class="native-form-help">Fahrer ab R2. Wer an diesem Tag als abwesend eingetragen ist, wird nicht vorgeschlagen und kann nicht neu geplant werden.</p>'+
-  '<label>Fahrer aus Allianz<select name="member_id" '+(repair?'required':'')+'>'+optionsList+'</select></label>'+
+  (slot===1?vipAction(date)+'<p data-native-no-translate>'+e(vipLabel(trainVipForDate(date),date))+'</p>':'')+
+  (two?'':'<p class="native-form-help">Fahrer ab R2. Wer an diesem Tag als abwesend eingetragen ist, wird nicht vorgeschlagen und kann nicht neu geplant werden.</p>')+
+  '<label>Fahrer aus Allianz<select name="member_id" '+(repair||two?'required':'')+'>'+optionsList+'</select></label>'+
   (repair?'<input type="hidden" name="status" value="completed">':
    '<label>Status<select name="status">'+[['planned','Geplant'],['completed','Gefahren'],['cancelled','Abgesagt']].map(([v,l])=>
-   '<option value="'+v+'" '+(v===(entry?.status||'planned')?'selected':'')+'>'+l+'</option>').join('')+'</select></label>')+
-  '<details class="native-form-more" '+(allowDateChange||repair?'open':'')+'><summary>Datum, freie Namen & Notizen</summary><div class="native-form-more-fields">'+
+   '<option value="'+v+'" '+(v===(entry?.assignment_status||entry?.status||'planned')?'selected':'')+'>'+l+'</option>').join('')+'</select></label>')+
+  '<details class="native-form-more" '+(allowDateChange||repair?'open':'')+'><summary>Datum & Notizen</summary><div class="native-form-more-fields">'+
   '<label>Datum<input name="date" type="date" value="'+e(date)+'" required '+(allowDateChange?'':'readonly')+'></label>'+
-  (repair?'':'<label>Nur wenn keine sichere Zuordnung möglich ist: freier Name<input name="driver_name" maxlength="80" value="'+e(entry?.member_id?'':entry?.driver||'')+'"></label>')+
+  (repair||two?'':'<label>Nur wenn keine sichere Zuordnung möglich ist: freier Name<input name="driver_name" maxlength="80" value="'+e(entry?.member_id?'':entry?.driver||'')+'"></label>')+
   (repair?'<label>Prüfnotiz<input data-native-repair-reason maxlength="300" minlength="8" required></label>'+
    (entry.note?'<p class="native-muted" data-native-no-translate>'+e(entry.note)+'</p>':''):
    '<label>Notiz<input name="note" maxlength="300" value="'+e(entry?.note||'')+'"></label>')+'</div></details>'+
@@ -1968,7 +1975,10 @@ async function saveForm(mount,form){
  if(form.dataset.id)body.id=form.dataset.id;
  const action=kind==='train'?'train-assignments':'operations/'+kind;
  if(kind==='train'){
-  const item=cache.trains.history.find(x=>x.date===body.date);
+  const slot=Number(form.dataset.slot||1);
+  if(cache.trains.train_slots===2&&body.date>='2026-12-09')body.slot=slot;
+  const item=cache.trains.history.find(x=>x.date===body.date&&(x.slot||1)===slot);
+  if(body.slot&&(!body.member_id||!window.confirm('Train '+slot+' · '+body.date+' · '+body.status+' – Zuordnung speichern?')))return;
   if(form.dataset.repairDate){
    const member=(cache.trains.members||[]).find(x=>x.id===body.member_id);
    const reason=form.querySelector('[data-native-repair-reason]')?.value.trim()||'';
@@ -3075,20 +3085,20 @@ export function initNativeAdmin(mount){
    if(!source){status.textContent='Enter the Google Sheets link first.';section.querySelector('.native-duty-source-settings').open=true;section.querySelector('[data-train-sheet-url]').focus();return;}
    trainSheetControl.disabled=true;status.textContent='Loading source and verified identities…';
    try{
-    const [rows,identity,vs,donations,ops,trends]=await Promise.all([fetchTrainSheet(source),request('/api/identity-options?include_former=1'),
+    const rosterSnapshot=cache.trains.train_identities;
+    const [rows,identity,vs,donations,ops,trends]=await Promise.all([fetchTrainSheet(source),rosterSnapshot??request('/api/identity-options?include_former=1'),
      request('/api/vs-intelligence').then(enrichVsWeeks).catch(()=>null),request('/api/donations-intelligence').catch(()=>null),request('/api/operations').catch(()=>null),request('/api/alliance-trends').catch(()=>null)]);
     if(generation!==sessionGeneration||!section.isConnected||panel!=='train')return;
     const members=Array.isArray(identity)?identity:identity.members;
     if(!Array.isArray(members))throw Error('Verified member registry unavailable.');
-    // The deployed API does not expose all aliases in identity-options. Fetch
-    // confirmed aliases from existing per-member endpoints, bounded in batches.
+    // Older Workers need per-member alias lookups. A v43 snapshot already includes all verified aliases.
     const allNames=new Set(rows.filter(r=>r.date>='2026-12-09'||r.date>=new Date(Date.parse(cache.trains.today+'T00:00:00Z')-14*86400000).toISOString().slice(0,10)).flatMap(r=>[r.one,r.two]).filter(Boolean).map(n=>n.normalize('NFKC').trim().toLowerCase()));
     const knownNames=new Set(members.map(m=>String(m.name).normalize('NFKC').trim().toLowerCase()));
     const needAliases=[...allNames].some(n=>!knownNames.has(n));
     const aliasIssues=[];
-    const priorAliases=state.source===source&&Date.now()-(state.aliasFetchedAt||0)<300000?state.aliases||{}:{};
+    const priorAliases=!rosterSnapshot&&state.source===source&&Date.now()-(state.aliasFetchedAt||0)<300000?state.aliases||{}:{};
     for(const m of members)if(Object.hasOwn(priorAliases,m.id))m.aliases=priorAliases[m.id];
-    if(needAliases){
+    if(!rosterSnapshot&&needAliases){
      const roster=members.filter(m=>!Object.hasOwn(priorAliases,m.id));
      for(let i=0;i<roster.length;i+=6){
       if(generation!==sessionGeneration||!section.isConnected||panel!=='train')return;
@@ -3570,7 +3580,12 @@ export function initNativeAdmin(mount){
    if(row?.suggestions?.some(m=>m.id===id))editTrain(target,date,false,id);
    return;
   }
-  if(button.dataset.nativeTrain){editTrain(target,button.dataset.nativeTrain);return}
+  if(button.dataset.nativeTrain){
+   const slot=Number(button.dataset.trainSlot||1),date=button.dataset.nativeTrain;
+   const today=date===cache.trains.today,day=cache.trainSheet?.model?.upcoming[0];
+   const preferred=today&&button.dataset.trainSlot?(slot===2?cache.trainSheet.selectedMemberId:null)||day?.slots[slot-1]?.member?.id||day?.slots[slot-1]?.expected?.id:null;
+   editTrain(target,date,false,preferred,slot);return;
+  }
   if(button.dataset.nativeNew==='train'){editTrain(target,cache.trains?.today||new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date()),true);return}
   if(button.dataset.nativeNew||button.dataset.nativeEdit){editRecord(target,panel,button.dataset.nativeEdit||'');return}
  });

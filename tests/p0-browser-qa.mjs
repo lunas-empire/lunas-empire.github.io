@@ -29,7 +29,7 @@ const fixture=role=>`(() => {
   const json=(value,status=200)=>Promise.resolve(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}}));
   if(window.__trainRecommendationsFixture){
    const roster=[...Array.from({length:5},(_,i)=>({id:'o'+i,name:'Officer '+i,rank:'R4',status:'active'})),{id:'r5',name:'Leader',rank:'R5',status:'active'},...Array.from({length:7},(_,i)=>({id:'m'+i,name:'Synthetic member '+i,rank:'R3',status:'active'}))];
-   if(path==='/api/train-manager')return json({today:window.__trainWarFixture?'2026-12-12':'2026-12-15',calendar:[],counts:{},history:[{date:'2026-12-12',status:'completed',linked:true,member_id:'m0'}],members:roster,absences:[{member_id:'m1',start_date:'2026-12-15',end_date:'2026-12-15'}],vip_passengers:[]});
+   if(path==='/api/train-manager')return json({train_slots:2,sheet_url:'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit?gid=42',today:window.__trainWarFixture?'2026-12-12':'2026-12-15',calendar:[],counts:{},history:[{date:'2026-12-12',status:'completed',linked:true,member_id:'m0'}],members:roster,absences:[{member_id:'m1',start_date:'2026-12-15',end_date:'2026-12-15'}],vip_passengers:[]});
    if(path==='/api/members'||path==='/api/identity-options')return json(roster);
    if(path==='/api/train-rotation')return json(null);
    if(path==='/api/vs-intelligence')return json({weeks:[{week:'2026-W50',state:'final',threshold:3600000,members:[{id:'m3',days:Array.from({length:6},(_,weekday)=>({weekday,verified:true,points:4000000}))}]}]});
@@ -129,7 +129,7 @@ async function browserQA(executable,role){
   await evaluate(`(()=>{const form=document.querySelector('#native-officer-login');form.elements.code.value='synthetic';form.requestSubmit()})()`);
   await until(`Boolean(document.querySelector('[data-officer-tab=more]'))`);
   async function checkTrainRecommendations(){
-  await evaluate(`(()=>{window.__trainRecommendationsFixture=true;localStorage.setItem('rzsn-train-source:device','https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit?gid=42');document.querySelector('[data-officer-tab=train]').click()})()`);
+  await evaluate(`(()=>{window.__trainRecommendationsFixture=true;localStorage.removeItem('rzsn-train-source:device');document.querySelector('[data-officer-tab=train]').click()})()`);
   await until(`document.querySelectorAll('[data-train-recommendation]').length===5`);
   assert.equal(await evaluate(`document.querySelector('[data-train-recommendation] button').dataset.trainUseMember`),'m3');
   assert.equal(await evaluate(`document.querySelector('[data-train-use-member="m0"]')===null&&document.querySelector('[data-train-use-member="m1"]')===null`),true);
@@ -143,6 +143,13 @@ async function browserQA(executable,role){
   assert.equal(await evaluate(`document.querySelector('[data-train-message-name]').value`),'Synthetic member 3');
   assert.match(await evaluate(`document.querySelector('[data-train-message-reason]').value`),/6 VS daily goals.*30,000 verified tech donations/);
   assert.equal(await evaluate(`window.__syntheticWrites.length`),writesBeforeRecommendation);
+  assert.match(await evaluate(`localStorage.getItem('rzsn-train-source:device')`),/gid=42/);
+  await evaluate(`document.querySelector('.native-duty-train [data-train-slot="2"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('#native-train-save [name=member_id]').value`),'m3');
+  await evaluate(`(()=>{window.confirm=()=>false;document.querySelector('#native-train-save').requestSubmit()})()`);
+  assert.equal(await evaluate(`window.__syntheticWrites.length`),writesBeforeRecommendation);
+  await evaluate(`document.querySelector('.native-duty-train [data-train-slot="1"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('#native-train-save [name=member_id]').value`),'o0');
   await evaluate(`(()=>{window.__trainWarFixture=true;document.querySelector('[data-officer-tab=train]').click()})()`);
   await until(`Boolean(document.querySelector('[data-train-war-member]'))`);
   assert.equal(await evaluate(`document.querySelector('[data-train-recommendation] button').dataset.trainUseMember`),'m3');

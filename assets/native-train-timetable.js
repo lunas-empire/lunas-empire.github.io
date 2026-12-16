@@ -138,6 +138,14 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
   return anchors[n%5].member;
  }
  const mapped=rows.map(r=>({...r,slots:[resolve(r.one),resolve(r.two)]}));
+ // Confirmed officer assignments take precedence over the external plan.
+ for(const h of history){
+  if(![1,2].includes(h.slot)||!iso(h.date)||h.date<TRAIN_START||!h.linked||!ids.has(h.member_id))continue;
+  const row=mapped.find(r=>r.date===h.date);
+  if(!row)continue;
+  const old=row.slots[h.slot-1],member=ids.get(h.member_id);
+  row.slots[h.slot-1]=h.status==='cancelled'?resolve(''):{...resolve(member.name),member,identity:'linked',localOnly:false,officerStatus:h.status,sheetName:old.source};
+ }
  const plannedById=new Map();
  for(const r of mapped)for(const slot of r.slots){
   if(!slot.member)continue;
@@ -498,7 +506,7 @@ function trainIdentityReviewHtml(model,state,lang){
    (r.localId?'<details class="native-duty-local-edit"><summary><span data-native-no-translate>'+escape(r.source)+' → '+escape(member?.name||'')+'</span><small>'+t('Ändern','Edit')+'</small></summary>'+editor(r)+'</details>':'<strong data-native-no-translate>'+escape(r.source)+'</strong>'+editor(r))+'</div>';
  };
  return '<div class="native-duty-identity-status"><strong>'+open.length+' '+t('offene Namenszuordnungen','unresolved name links')+'</strong><small>'+local.length+' '+t('lokal bestätigt','confirmed locally')+'</small></div>'+
-  (open.length?'<details class="native-fold native-duty-identity" open><summary>'+t('Offene Namen pr?fen','Review unresolved names')+' | '+open.length+'</summary><div class="native-fold-body"><p class="native-muted">'+t('Nur sicher identische Spieler zuordnen. Suche auch nach fr?heren Namen in der Mitgliederakte.','Confirm only identical players. Check historical names in the member registry if needed.')+'</p>'+open.map(row).join('')+'</div></details>':'')+
+  (open.length?'<details class="native-fold native-duty-identity" open><summary>'+t('Offene Namen prüfen','Review unresolved names')+' | '+open.length+'</summary><div class="native-fold-body"><p class="native-muted">'+t('Nur sicher identische Spieler zuordnen. Suche auch nach früheren Namen in der Mitgliederakte.','Confirm only identical players. Check historical names in the member registry if needed.')+'</p>'+open.map(row).join('')+'</div></details>':'')+
   (local.length?'<details class="native-fold native-duty-identity native-duty-local-links"><summary>'+t('Bestätigte lokale Zuordnungen','Confirmed local links')+' | '+local.length+'</summary><div class="native-fold-body"><p class="native-muted">'+(state.registryWriteEnabled?t('Für die Mitgliederakte zusätzlich bestätigen.','Confirm separately to save in the member registry.'):t('Diese Namen sind bereits zugeordnet. Keine weitere Aktion nötig; gespeichert nur in diesem Browser für deinen Login.','These names are linked already. No further action needed; stored in this browser for your login only.'))+'</p>'+local.map(row).join('')+'</div></details>':'');
 }
 export function trainTimetableHtml(state,lang='en'){
@@ -514,10 +522,12 @@ export function trainTimetableHtml(state,lang='en'){
  const slot=(i)=>{
   const s=day?.slots[i],role=monday?'R5':i===0?'R4':'R3';
   const display=s?.member?.name||s?.source||s?.expected?.name||t('Noch nicht eingelesen','Not loaded yet');
-  const label=s?.localOnly?t('Lokal zugeordnet','Linked locally'):s?.member?t('Mitglied zugeordnet','Member linked'):s?.source?t('Zuordnung offen','Unlinked source name'):s?.expected?t('Rotationsvorschlag','Rotation suggestion'):t('Offen','Open');
+  const label=s?.officerStatus?t('Gespeichert','Saved')+' · '+s.officerStatus:s?.localOnly?t('Lokal zugeordnet','Linked locally'):s?.member?t('Mitglied zugeordnet','Member linked'):s?.source?t('Zuordnung offen','Unlinked source name'):s?.expected?t('Rotationsvorschlag','Rotation suggestion'):t('Offen','Open');
   return '<article class="native-duty-train"><div class="native-duty-train-header"><span>TRAIN '+(i+1)+'</span><span class="native-duty-role">'+role+'</span></div>'+
    '<strong data-native-no-translate>'+escape(display)+'</strong><small>'+label+'</small>'+(s?.member&&s.source!==s.member.name?'<small data-native-no-translate>Sheet: '+escape(s.source)+'</small>':'')+
    (i===1&&selected?'<small data-train-selected-label data-native-no-translate>Draft: '+escape(selected.name)+' (not saved)</small>':'')+(s?.warnings.length?'<p class="native-timetable-warning">'+s.warnings.map(escape).join(' · ')+'</p>':'')+
+   (state.twoTrains&&iso(today)?'<button type="button" data-native-train="'+escape(today)+'" data-train-slot="'+(i+1)+'">'+t('Vergabe bearbeiten','Edit assignment')+'</button>':'')+
+   (s?.sheetName&&s.sheetName!==s.source?'<small data-native-no-translate>Sheet: '+escape(s.sheetName)+'</small>':'')+
    '<label>VIP · '+t('nur Nachricht','message only')+'<select data-train-message-vip="'+(i+1)+'" aria-label="Train '+(i+1)+' VIP"><option value="">'+t('R3 auswählen','Choose R3')+'</option>'+
    (model?.vipOptions||[]).filter(m=>m.id!==draftConductor&&normalize(m.name)!==normalize(draftName)).map(m=>'<option value="'+escape(m.id)+'" data-name="'+escape(m.name)+'" '+(state.vipDraft?.[i+1]===m.id?'selected':'')+' '+(state.vipDraft?.[i===0?2:1]===m.id?'disabled':'')+'>'+escape(vipLabel(m))+'</option>').join('')+
    '</select></label><button type="button" data-train-copy="vip" data-train-vip-slot="'+(i+1)+'" '+(!model?'disabled':'')+'>'+t('VIP-Nachricht kopieren','Copy VIP message')+'</button></article>';

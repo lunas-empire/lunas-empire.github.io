@@ -490,3 +490,14 @@ test('War observations outrank the weekly proxy and are bound to date and eligib
  assert.match(dom.window.document.querySelector('[data-train-recommendation]').textContent,/Officer observation, local/);
  dom.window.close();
 });
+
+test('officer assignments keep slots separate and preserve disagreement with a sheet name',()=>{
+ const history=[{date:'2026-12-09',slot:2,status:'planned',linked:true,member_id:'m2'}];
+ const model=buildTrainTimetable({rows,members,today:'2026-12-09',history});
+ assert.deepEqual(model.upcoming[0].slots.map(s=>s.member.id),['o0','m2']);
+ assert.equal(model.upcoming[0].slots[1].sheetName,'Old A');
+ assert.equal(model.eligible.some(m=>m.id==='m2'),false);
+ assert.equal(rows[0].two,'Old A');
+ assert.equal(trainTimetableHtml({model,twoTrains:true}).includes('data-train-slot="2"'),true);
+ assert.equal(trainTimetableHtml({model}).includes('data-train-slot="2"'),false);
+});
