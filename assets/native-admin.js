@@ -25,7 +25,7 @@ import {createAllianceAnalysisController} from './alliance-analysis.js';
 import {diceHistory} from './dice-winners.js';
 import {formerArchiveFromTrain} from './former-train-archive.js';
 import {renderImpactWarnings} from './native-impact-warnings.js';
-import {buildTrainTimetable,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan,trainSheetExportUrl,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,filterTrainCandidates,candidateReason,trainHandover,trainIdentityChoices,applyWarObservation,validWarObservations} from './native-train-timetable.js';
+import {buildTrainTimetable,trainTheme,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan,trainSheetExportUrl,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,filterTrainCandidates,candidateReason,trainHandover,trainIdentityChoices,applyWarObservation,validWarObservations} from './native-train-timetable.js';
 const apiBase=ALLIANCE_CONFIG.commandCenterEmbedUrl.replace('/?embed=1','');
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 let sessionToken='',officer=null,panel='overview',cache={},pageLimit=20,historyLimit=20,activityLimit=30,registryFilter='all',activityCategory='all',activityGroupBy='type';
@@ -1578,7 +1578,8 @@ function renderTrain(target){
  const absent=(id,date)=>memberAbsentOn(id,date,d.absences||[]);
  const slot=x=>'<article class="native-train-item '+(x.date===d.today?'native-train-today':'')+'">'+
   '<div><span class="native-kicker">'+(x.date===d.today?'HEUTE':e(x.date))+' · '+e(x.type||'Zug')+'</span>'+
-  '<strong>'+e(x.entry?.driver||'Noch kein Fahrer eingetragen')+'</strong>'+
+  '<strong>'+(d.train_slots===2?'Train 1 · ':'')+e(x.entry?.driver||'Noch kein Fahrer eingetragen')+'</strong>'+
+  (d.train_slots===2?'<strong>Train 2 · '+e(x.second?.driver||'—')+'</strong><small>'+e(x.second?.status||'')+'</small>':'')+
   '<small data-native-no-translate>'+e(vipLabel(x,x.date))+'</small>'+
   '<small data-native-no-translate>'+e(vipText('Dice Game · 1. Platz:'))+' '+e((cache.dice||[]).find(d=>d.ride_date===x.date)?.winner_name||vipText('unbekannt'))+' · '+e(vipLabel(x,x.date,true))+'</small>'+
   '<small>'+e(x.entry?.status||'Offen')+(x.entry?.linked===false?' · Zuordnung nicht verifiziert':'')+(x.unavailable_driver?' · Achtung: Abwesenheit eingetragen':'')+'</small>'+ (x.suggestions?.length?'<small class="native-train-recommendation">Vorschlag: '+e(x.suggestions[0].name)+' · '+e(x.suggestions[0].rank)+'</small>':'')+'</div>'+
@@ -1592,8 +1593,9 @@ function renderTrain(target){
    '<ol class="native-train-candidates">'+x.suggestions.map(person=>'<li><div><b>'+e(person.name)+'</b><small>'+e(person.rank)+'</small>'+
     '<span>'+trainSuggestionFacts(person,x.type).map(e).join(' · ')+'</span></div>'+
     '<button type="button" data-native-train-choice="'+e(person.id)+'" data-date="'+e(x.date)+'" aria-label="'+e(person.name)+' als Fahrer für '+e(x.date)+' vormerken">Auswählen</button></li>').join('')+'</ol></details>':'')+'</article>';
- const toShow=upcoming.length?upcoming.map(slot).join(''):'<p class="native-muted">Für diese Woche liegen keine Zugdaten vor.</p>';
- target.querySelector('#native-train-body').innerHTML='<p class="native-muted">'+(lang==='en'?'Legacy single-train database · historical imports remain unchanged. Planned, completed and unconfirmed are different states.':'Bisherige Ein-Zug-Datenbank · historische Importe bleiben unverändert. Geplant, gefahren und noch nicht bestätigt sind unterschiedliche Zustände.')+'</p>'+
+ const toShow=upcoming.length?upcoming.map(day=>slot(d.train_slots===2?
+  {...day,type:trainTheme(day.date),suggestions:[],second:d.history.find(h=>h.date===day.date&&h.slot===2)}:day)).join(''):'<p class="native-muted">Für diese Woche liegen keine Zugdaten vor.</p>';
+ target.querySelector('#native-train-body').innerHTML='<p class="native-muted">'+(d.train_slots===2?(lang==='en'?'Officer assignments by date. A plan does not confirm a completed ride.':'Vergaben nach Datum. Eine Planung bestätigt keine gefahrene Fahrt.'):lang==='en'?'Legacy single-train database · historical imports remain unchanged. Planned, completed and unconfirmed are different states.':'Bisherige Ein-Zug-Datenbank · historische Importe bleiben unverändert. Geplant, gefahren und noch nicht bestätigt sind unterschiedliche Zustände.')+'</p>'+
   '<div class="native-train-highlights">'+cards([['Gefahren (Historie)',d.counts?.completed??'—'],['Geplant',d.counts?.planned??'—'],['Noch zuordnen',unlinkedCount]])+'</div>'+
   '<h3 class="native-section-heading">Heute & nächste Züge</h3><div class="native-list native-train-week">'+toShow+'</div>'+
   '<p data-native-train-status role="status" aria-live="polite"></p><div id="native-train-form"></div>'+
@@ -1647,7 +1649,7 @@ function renderTrain(target){
  plan.innerHTML=trainTimetableHtml(cache.trainSheet,lang);
  const trainBody=target.querySelector('#native-train-body');
  const legacy=target.ownerDocument.createElement('details');legacy.className='native-fold native-train-legacy';
- const legacyHeading=target.ownerDocument.createElement('summary');legacyHeading.textContent=lang==='de'?'Bisherige Ein-Zug-Verwaltung & Historie':'Legacy single-train database & history';
+ const legacyHeading=target.ownerDocument.createElement('summary');legacyHeading.textContent=d.train_slots===2?(lang==='de'?'Vergaben & Zuggeschichte':'Assignments & train history'):lang==='de'?'Bisherige Ein-Zug-Verwaltung & Historie':'Legacy single-train database & history';
  const legacyBody=target.ownerDocument.createElement('div');legacyBody.className='native-fold-body';
  const legacyActions=target.ownerDocument.createElement('div');legacyActions.className='native-row-actions';
  legacyActions.innerHTML='<button type="button" data-native-dice-date="'+e(today)+'">🎲 Dice Game</button><button data-native-new="train">+ Fahrer / Datum</button>';
@@ -2005,7 +2007,15 @@ async function saveForm(mount,form){
    cache.ops=await request('/api/operations');
    await view(mount);
    await showPerson(mount.querySelector('#native-admin-content'),profileId);
-  }else await view(mount);
+  }else{
+   if(kind==='train'&&cache.trainSheet){cache.trainSheet.selectedMemberId=null;cache.trainSheet.model=null;}
+   await view(mount);
+   if(kind==='train'&&body.slot){
+    const row=cache.trains?.history?.find(x=>x.date===body.date&&x.slot===body.slot);
+    const status=mount.querySelector('[data-native-train-status]');
+    if(status)status.textContent='Train '+body.slot+' · '+body.date+' · '+(row?.member_id===body.member_id&&row.revision===body.expected_revision+1&&row.assignment_status===body.status?'Gespeichert und geprüft.':'Speicherstand unklar. Bitte neu laden.');
+   }
+  }
  }catch(err){
   const conflict=err.status===409;
   form.querySelector('#native-form-message').textContent=conflict?
