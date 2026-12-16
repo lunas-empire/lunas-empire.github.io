@@ -167,6 +167,13 @@ const EXTRA = {
     rule:'Tandaan: 5x Refresh hanggang Gold → kunin ang tickets → i-save ang best train → patuloy na pagandahin → i-check ulit sa huling oras.'
   }
 };
+const participation={
+  de:'3 Tickets pro Teilnehmer', en:'3 tickets per participant', uk:'3 квитки на учасника',
+  ja:'参加者1人につきチケット3枚', fr:'3 tickets par participant', it:'3 biglietti per partecipante',
+  id:'3 tiket per peserta', ar:'٣ تذاكر لكل مشارك', ko:'참가자 1인당 티켓 3장',
+  sv:'3 biljetter per deltagare', pt:'3 bilhetes por participante', nl:'3 tickets per deelnemer',
+  th:'ตั๋ว 3 ใบต่อผู้เข้าร่วม', km:'សំបុត្រ ៣ សន្លឹកក្នុងមួយនាក់', fil:'3 tiket bawat kalahok'
+};
 const row=(lang,key)=>localizeTerms(COPY[lang]?.[key] ?? EXTRA[lang]?.[key] ?? COPY.en[key],lang);
 export const TRAIN_GUIDE_SEARCH='train gold refresh tickets donated save load loot rating 50000 50k queue wagon invitation';
 export const trainGuideTitle=lang=>row(lang,'title');
@@ -185,6 +192,7 @@ export function trainGuideHtml(lang,escape){
   return `<div class="train-guide train-guide--with-image">
     <div class="train-guide__content">
       <p class="train-guide__intro">${e(row(lang,'intro'))}</p>
+      <p><strong>${e(participation[lang]??participation.en)}</strong> · 08:00–20:00 (Europe/Berlin)</p>
       <div class="train-guide__where" aria-label="${e(row(lang,'whereTitle'))}">
         <h4>${e(row(lang,'whereTitle'))}</h4>
         <div class="train-guide__tap-grid">
@@ -206,6 +214,7 @@ export function trainGuideHtml(lang,escape){
 
 export const MEMBER_TRAIN_GUIDE = [
  '🚂 TRAIN GUIDE FOR MEMBERS',
+ 'Train starts: 08:00–20:00 Berlin time. 3 tickets per participant.',
  'Once you accept my invitation, the train becomes yours. Open the Train menu and collect donated tickets from the bottom-right corner.',
  'STEP 1: MAKE THE TRAIN GOLD',
  'Use the green Refresh button 5 times as quickly as possible. After the fifth refresh the train becomes Gold. Only then is the train rating visible, you can save your setup, and members know where to queue.',

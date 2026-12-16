@@ -12,11 +12,12 @@ const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const sha=createHash('sha256').update(image).digest('hex');
 const fixture=role=>`(() => {
  const original=window.fetch.bind(window),bytes=Uint8Array.from(atob('${image.toString('base64')}'),c=>c.charCodeAt(0));
+ const resolved=[];
  let cases=[
   {id:'case-zero',kind:'vs_day',category:'vs_uncertain',metric:'Montag',source_name:'Synthetic Zero',source_batch:'vs/2026-W41',source_value:null,context:{date:'2026-10-05'},evidence_sha:'${sha}'},
   {id:'case-next',kind:'profile',category:'missing',metric:'power',source_name:'Synthetic Next',source_batch:'profiles/2026-10-11',source_value:null,evidence_sha:'${sha}'}];
  window.__syntheticWrites=[];
- const duel={day_weights:[1,2,2,2,2,4],total_weight:13,matches:[],leagues:[],snapshots:[],evidence:[],proposals:[]};
+ const duel={capture_sessions:[{kind:'duel',scope_key:'2026-W43',captured_at:'2026-10-22T10:00:00Z',source_count:1,agreement:'agreed',parsed:{opponent:{tag:'QA',name:'Synthetic opponent'},official_result:null}}],day_weights:[1,2,2,2,2,4],total_weight:13,matches:[],leagues:[],snapshots:[],evidence:[],proposals:[]};
  let aliases=[{alias:'Prior & Exact',normalized:'prior & exact',origin:'historical',verified:true}];
  window.fetch=(input,options={})=>{
   const path=new URL(input,location.href).pathname;
@@ -41,11 +42,6 @@ const fixture=role=>`(() => {
   if(path==='/api/operations')return json({tasks:[],events:[],absences:[],members:[]});
   if(path==='/api/vs-intelligence')return json({weeks:[{week:'2026-W43',threshold:3600000,dayTotals:[],rankings:[],records:[],players:[],members:[],rows:[],groups:[],priority:0,unknownDays:0,failedDays:0,perfect:0}]});
   if(path==='/api/duel-league'&&(!options.method||options.method==='GET'))return json(duel);
-  if(path==='/api/duel-league/evidence'&&options.method==='POST'){
-   const id='12345678-1234-4234-8234-'+String(duel.evidence.length+1).padStart(12,'0');
-   window.__syntheticWrites.push({path,headers:options.headers,size:options.body.size});duel.evidence.push({id,evidence_kind:options.headers['X-Duel-Kind'],scope_key:options.headers['X-Duel-Scope'],image_order:Number(options.headers['X-Duel-Order'])});return json({ok:true,evidence_id:id});
-  }
-  if(path==='/api/duel-league/ocr-proposal'&&options.method==='POST'){const body=JSON.parse(options.body);window.__syntheticWrites.push({path,body});return json({ok:true,proposal_id:'12345678-1234-4234-8234-000000000099'});}
   if(path==='/api/train-manager')return json({today:'2026-10-15',calendar:[],counts:{completed:1},history:[
    {date:'2026-07-17',status:'completed',linked:false,member_id:null,driver:'Synthetic Short',original_name:'Synthetic Short',revision:5}],members:[
    {id:'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',name:'Synthetic Confirmed',rank:'R4',status:'active'},
@@ -61,12 +57,20 @@ const fixture=role=>`(() => {
    return json({member_id:'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',name:'Synthetic Confirmed',aliases});
   }
   if(path==='/api/officer-alerts')return json({});
-  if(path==='/api/reviews')return json(cases);
+  if(path==='/api/reviews'){
+   const status=new URL(input,location.href).searchParams.get('status');
+   return json(status==='approved'||status==='dismissed'?resolved.filter(row=>row.status===status):cases);
+  }
   if(path==='/api/identity-options'||path.startsWith('/api/profile-captures'))return json([]);
   if(path.startsWith('/api/reviews/')&&path.endsWith('/evidence'))return Promise.resolve(new Response(bytes,{headers:{'Content-Type':'image/png'}}));
   if(path.startsWith('/api/reviews/')&&path.endsWith('/resolve')){
    const body=JSON.parse(options.body);window.__syntheticWrites.push({path,body});
-   cases=cases.filter(item=>!path.includes(item.id));return json({ok:true,status:'approved'});
+   const item=cases.find(row=>path==='/api/reviews/'+row.id+'/resolve');
+   if(!item)return Promise.resolve(new Response(null,{status:404}));
+   const status=body.action==='approve'?'approved':'dismissed';
+   resolved.push({...item,status,resolution:body});
+   cases=cases.filter(row=>row!==item);
+   return json({ok:true,review_id:item.id,kind:item.kind,status});
   }
   throw Error('Unexpected synthetic API request: '+path);
  };
@@ -187,25 +191,14 @@ async function browserQA(executable,role){
   await evaluate(`document.querySelector('[data-officer-tab=vs]').click()`);
   await until(`Boolean(document.querySelector('[data-officer-tab=duelLeague]'))`);
   await evaluate(`document.querySelector('[data-officer-tab=duelLeague]').click()`);
-  await until(`Boolean(document.querySelector('.native-dl-upload-form'))`);
-  await evaluate(`document.querySelector('.native-dl-upload-form').closest('details').open=true`);
-  await evaluate(`(()=>{const form=document.querySelector('.native-dl-upload-form'),transfer=new DataTransfer();transfer.items.add(new File([Uint8Array.of(137,80,78,71)],'league first.png',{type:'image/png',lastModified:1}));transfer.items.add(new File([Uint8Array.of(255,216,255,217)],'league second.jpg',{type:'image/jpeg',lastModified:2}));Object.defineProperty(form.elements.files,'files',{configurable:true,value:transfer.files});form.elements.files.dispatchEvent(new Event('change',{bubbles:true}));form.elements.scope_key.value='S38';form.elements.captured_at.value='2026-10-20T12:00';form.elements.ocr_text.value='only one OCR block'})()`);
-  assert.equal(await evaluate(`document.querySelectorAll('.native-dl-upload-preview li').length`),2);
-  assert.match(await evaluate(`document.querySelector('.native-dl-upload-preview').textContent`),/league first\.png.*league second\.jpg/s);
-  assert.equal(await evaluate(`document.querySelector('[data-native-dl-remove-file="0"]').getBoundingClientRect().height>=44`),true);
+  await until(`Boolean(document.querySelector('.native-dl-capture'))`);
+  assert.equal(await evaluate(`document.querySelector('.native-dl input[type=file],.native-dl-upload-form')===null`),true);
+  assert.match(await evaluate(`document.querySelector('.native-dl-capture').textContent`),/Synthetic opponent/);
   for(const width of [320,375,390,430]){
    await send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:2,mobile:true});
-   assert.ok(await evaluate(`document.documentElement.scrollWidth`)<=width,`${executable} duel upload preview ${width}: horizontal scroll`);
+   assert.ok(await evaluate(`document.documentElement.scrollWidth`)<=width,`${executable} capture review ${width}: horizontal scroll`);
   }
-  const writesBeforeUpload=await evaluate(`window.__syntheticWrites.length`);
-  await evaluate(`document.querySelector('.native-dl-upload-form').requestSubmit()`);
-  assert.equal(await evaluate(`window.__syntheticWrites.length`),writesBeforeUpload);
-  assert.match(await evaluate(`document.querySelector('.native-dl-upload-form [role=status]').textContent`),/Zahl der OCR-Textblöcke|number of OCR text blocks/);
-  await evaluate(`document.querySelector('[data-native-dl-remove-file="1"]').click()`);
-  assert.equal(await evaluate(`document.querySelectorAll('.native-dl-upload-preview li').length`),1);
-  await evaluate(`document.querySelector('.native-dl-upload-form').requestSubmit()`);
-  await until(`window.__syntheticWrites.some(item=>item.path==='/api/duel-league/ocr-proposal')`);
-  assert.equal(await evaluate(`window.__syntheticWrites.filter(item=>item.path==='/api/duel-league/evidence').length`),1);
+  assert.equal(await evaluate(`window.__syntheticWrites.length`),1);
   await evaluate(`document.querySelector('[data-officer-tab=train]').click()`);
   await until(`Boolean(document.querySelector('.native-train-unlinked-dates button'))`);
   await evaluate(`document.querySelector('.native-train-unlinked-dates button').click()`);

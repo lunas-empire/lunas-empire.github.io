@@ -27,6 +27,7 @@ test('real header, quoted notes and two source slots are parsed',()=>{
 });
 test('Google source URL only, no arbitrary hosts or credentials',()=>{
  const url='https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit?gid=42';
+ assert.equal(trainSheetExportUrl(url.replace('edit?','htmlview#')),trainSheetExportUrl(url));
  assert.equal(trainSheetExportUrl(url),'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/export?format=csv&gid=42');
  for(const bad of ['https://example.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit','https://docs.google.com.evil.example/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit','http://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz012345/edit'])assert.throws(()=>trainSheetExportUrl(bad));
 });
@@ -37,6 +38,18 @@ test('Monday does not advance rotation; R5 may occupy both slots',()=>{
  assert.equal(m.upcoming[1].slots[1].member.id,'r5');
  assert.equal(m.upcoming[2].slots[0].expected.id,'o0');
  assert.equal(m.upcoming[3].slots[0].expected.id,'o1');
+});
+test('renamed and archived drivers keep both historical IDs independently of the current rotation',()=>{
+ const renamed=members.map(m=>m.id==='m1'?{...m,name:'Renamed',status:'former'}:m);
+ const plan=rows.map((r,i)=>i===0?{...r,one:'Earlier officer'}:r);
+ const history=[{date:'2026-11-20',member_id:'o0',linked:true,original_name:'Earlier officer',status:'completed'}];
+ const before=structuredClone({history,plan,renamed});
+ for(let i=0;i<2;i++){
+  const model=buildTrainTimetable({rows:plan,members:renamed,today:'2026-12-13',history});
+  assert.deepEqual(model.past.find(r=>r.date==='2026-12-09').slots.map(s=>s.member.id),['o0','m1']);
+  assert.equal(model.eligible.some(m=>m.id==='m1'),false);
+ }
+ assert.deepEqual({history,plan,renamed},before);
 });
 test('verified aliases, R3 only, absence and recent assignment restrictions',()=>{
  const m=buildTrainTimetable({rows,members,today:'2026-12-13',absences:[{member_id:'m2',start_date:'2026-12-13',end_date:'2026-12-13'}]});
@@ -62,6 +75,8 @@ test('HTML escapes source names and notes; messages contain guide details and re
  const html=trainTimetableHtml({model:m,source:'" onfocus="bad'},'en');
  assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('<img src=x>'));assert.ok(html.includes('does not write to the database'));
  assert.match(copyTrainText('guide'),/50,000\+/);assert.match(copyTrainText('guide'),/2 wagons/);
+ assert.match(copyTrainText('guide'),/08:00.*20:00 Berlin time.*3 tickets per participant/);
+ assert.match(html,/08:00.*20:00 Berlin time.*3 tickets per participant/);
  assert.equal(copyTrainText('praise','A','',''),'');
 });
 
