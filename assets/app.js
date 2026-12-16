@@ -7,7 +7,7 @@ import { SEASON_LIBRARY_COPY, SEASON_LIBRARY_GUIDES, SEASON_LIBRARY_MEDIA } from
 import { TECH_GUIDE_TITLE, techGuideHtml, t10GuideHtml, t10GuideTitle, T10_GUIDE_SEARCH } from './tech-guide.js';
 import { blackMarketGuideHtml, blackMarketGuideTitle, BLACK_MARKET_SEARCH } from './black-market-guide.js';
 import { CELEBRATION_GUIDE_ID, POLAR_STORM_GUIDE_ID, SEASON_TRANSITION_SEARCH, celebrationGuideHtml, season2GuideHtml, seasonTransitionGuideTitle, seasonTransitionPage, seasonTransitionText } from './season-transition.js';
-import { professionGuideHtml, PROFESSION_GUIDE_SEARCH } from './profession-guide.js';
+import { professionGuideHtml, polarProfessionHtml, PROFESSION_GUIDE_SEARCH } from './profession-guide.js';
 import { trainGuideHtml, trainGuideTitle, TRAIN_GUIDE_SEARCH } from './train-guide.js';
 import { GHOST_OPS_ID, GHOST_OPS_SEARCH, ghostOpsGuideHtml, ghostOpsGuideTitle } from './ghost-ops-guide.js';
 import { HOT_DEALS_ID, HOT_DEALS_SEARCH, hotDealsTitle, hotDealsHtml } from './hot-deals-guide.js';
@@ -28,7 +28,7 @@ import { hudText } from './hud-i18n.js';
 import { NAV_ICONS, icon, missionIconType } from './icons.js';
 
 import { POLAR_COPY } from './polar-copy.js';
-import { POLAR_MEDIA, POLAR_GUIDES, POLAR_WEEKS, POLAR_ROADMAP, polarWeekGuides } from './polar-storm.js';
+import { POLAR_MEDIA, POLAR_GUIDES, POLAR_WEEKS, POLAR_ROADMAP, POLAR_START_TASKS, POLAR_FURNACE_LEVELS, POLAR_FACTORY_LEVELS, polarWeekGuides } from './polar-storm.js';
 
 const dictionary = {...UI,...COPY,...SEASON_COPY,...GUIDE_COPY,...SEASON_LIBRARY_COPY,...POLAR_COPY};
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -121,7 +121,11 @@ function polarLinks(id,guide) {
     : id==='s2-supplies' ? ['s2Map','https://cpt-hedge.com/maps/season-2/supplies'] : null;
   const external=resource ? `<a class="text-link" href="${resource[1]}" target="_blank" rel="noopener noreferrer">${tx(resource[0])} ↗</a>` : '';
   const preparation=id==='s2-preparation' ? details(t('details'),season2GuideHtml(lang,escape),false,'polar-preparation') : '';
-  return preparation+external+links;
+  const extra=id==='s2-profession'?polarProfessionHtml(lang,escape,t)
+    :id==='s2-day-one'?polarFirstDayBody()
+    :id==='s2-factories'?factoryProduction()
+    :id==='s2-heat'?furnaceResistance():'';
+  return preparation+extra+external+links;
 }
 function seasonLibraryDisclosure(id) {
   const polar=POLAR_GUIDES[id];
@@ -221,6 +225,7 @@ function shortGuideTitle(id) {
 }
 function taskTitle(task) {
   const special={profession:'compactProfession',serumPuzzle:'compactSerum',geneticRecombination:'compactGenetic'};
+  if (task.id==='s2WarWed' || task.id==='s2WarSat') return t(task.id);
   return special[task.id]?t(special[task.id]):conciseTask(t(task.text||task.id));
 }
 function taskItem(kind,task,s=state) {
@@ -305,14 +310,21 @@ function taskGroup(kind,tasks,title,id,{open=false,filter=taskFilter}={}) {
   const visible=items.some(item=>taskVisible(item,filter));
   return `<details class="task-group" data-task-group data-disclosure="${id}"${open?' open':''}${visible?'':' hidden'}><summary><span>${escape(title)}</span><span class="group-progress" data-group-progress>${done} / ${total}</span></summary>${checklist(kind,tasks,state,{filter,group:id})}</details>`;
 }
+function milestoneTitle(entry) {
+  const title=entry.level?`${localizeTerms('City Clash',lang)} · ${t('level')} ${entry.level}`
+    :entry.hero?`${entry.hero} · ${localizeTerms('Exclusive Weapons',lang)}`:t(entry.label);
+  return entry.time?`${title} · ${entry.time} ST`:title;
+}
+
 function nextCards(limit = 3, excludedDays = []) {
   return upcoming(state,limit,excludedDays).map(e=>{
     const id=TASK_GUIDES[e.id];
-    const title=id?shortGuideTitle(id):conciseTask(t(e.id));
+    const title=state.seasonNumber===2?milestoneTitle({...e,label:e.label||POLAR_GUIDES[id].title})
+      :id?shortGuideTitle(id):conciseTask(t(e.id));
     const instant=seasonEventInstant(e.day,state.seasonStart);
     const day=+instant===+nextReset(state)?t('tomorrow'):`${t('seasonDay')} ${e.day}`;
     const time=new Intl.DateTimeFormat(LOCALES[lang],{day:'numeric',month:'short',timeZone:GUIDE_CONFIG.timezone}).format(instant);
-    return `<details class="next-event" data-disclosure="next-${e.day}-${e.id}"><summary><small>${escape(day)} · ${escape(time)}</small><strong>${escape(title)}${e.hero?` · ${escape(e.hero)}`:['kim','dva','tesla'].includes(e.id)?` · ${{kim:'Kimberly',dva:'DVA',tesla:'Tesla'}[e.id]}`:''}</strong></summary>${paragraph(e.id)}${id?`<a href="${guideHash(id)}">${escape(shortGuideTitle(id))} →</a>`:''}</details>`;
+    return `<details class="next-event" data-disclosure="next-${e.day}-${e.id}"><summary><small>${escape(day)} · ${escape(time)}</small><strong>${escape(title)}${['kim','dva','tesla'].includes(e.id)?` · ${{kim:'Kimberly',dva:'DVA',tesla:'Tesla'}[e.id]}`:''}</strong></summary>${paragraph(e.id)}${id?`<a href="${guideHash(id)}">${escape(shortGuideTitle(id))} →</a>`:''}</details>`;
   }).join('');
 }
 
@@ -325,7 +337,7 @@ function roadmapGuideLinks(entry) {
 function roadmapMilestone(entry,status) {
   const week=Math.ceil(entry.day/7);
   const here=status==='current'? `<span class="roadmap-here">${tx('roadmapHere')}</span>` : '';
-  return `<li class="roadmap-item roadmap-item--${status}" data-roadmap-day="${entry.day}"><span class="roadmap-dot" aria-hidden="true"></span><article><div class="roadmap-meta"><span>${week>8?tx('s2End'):`${tx('week')} ${week}`} · ${tx('seasonDay')} ${entry.day}</span><span class="roadmap-kind roadmap-kind--${escape(entry.kind)}">${tx(roadmapKindKey(entry.kind))}</span></div><div class="roadmap-title-row"><h3>${tx(entry.label)}${entry.hero?' · '+escape(entry.hero):''}</h3>${here}</div>${roadmapGuideLinks(entry)}</article></li>`;
+  return `<li class="roadmap-item roadmap-item--${status}" data-roadmap-day="${entry.day}"><span class="roadmap-dot" aria-hidden="true"></span><article><div class="roadmap-meta"><span>${week>8?tx('s2End'):`${tx('week')} ${week}`} · ${tx('seasonDay')} ${entry.day}</span><span class="roadmap-kind roadmap-kind--${escape(entry.kind)}">${tx(roadmapKindKey(entry.kind))}</span></div><div class="roadmap-title-row"><h3>${escape(milestoneTitle(entry))}</h3>${here}</div>${roadmapGuideLinks(entry)}</article></li>`;
 }
 function roadmapPositionMarker(day) {
   return `<li class="roadmap-position" aria-current="step"><span class="roadmap-dot" aria-hidden="true"></span><div><strong>${tx('roadmapHere')}</strong><span>${tx('seasonDay')} ${day}</span></div></li>`;
@@ -335,8 +347,8 @@ function roadmapGlance(s=state) {
   const active=s.seasonDay>=1 && s.seasonDay<=(s.seasonNumber===2?64:56);
   const current=active ? milestones(s).filter(entry=>entry.day===s.seasonDay) : [];
   const next=milestones(s).find(entry=>entry.day>(s.seasonDay || 0));
-  const nowText=current.length ? current.map(entry=>t(entry.label)).join(' · ') : active ? `${t('seasonDay')} ${s.seasonDay}` : phaseLabel(s);
-  const nextText=next ? `${t('seasonDay')} ${next.day} · ${t(next.label)}` : t(s.seasonNumber===2?'s2End':'post');
+  const nowText=current.length ? current.map(milestoneTitle).join(' · ') : active ? `${t('seasonDay')} ${s.seasonDay}` : phaseLabel(s);
+  const nextText=next ? `${t('seasonDay')} ${next.day} · ${milestoneTitle(next)}` : t(s.seasonNumber===2?'s2End':'post');
   return `<div class="roadmap-glance"><div><small>${tx('today')}</small><strong>${escape(nowText)}</strong></div><div><small>${tx('next')}</small><strong>${escape(nextText)}</strong></div></div>`;
 }
 function seasonRoadmap(s=state) {
@@ -363,7 +375,7 @@ function roadmapMiniPreview(s=state) {
   const startIndex=active
     ? Math.max(0,milestones(s).findIndex(entry=>entry.day>=day))
     : s.phase==='POST_SEASON' ? Math.max(0,milestones(s).length-2) : 0;
-  return milestones(s).slice(startIndex,startIndex+3).map(entry=>`<span class="roadmap-mini-item"><small>${tx('seasonDay')} ${entry.day}</small><strong>${tx(entry.label)}</strong></span>`).join('');
+  return milestones(s).slice(startIndex,startIndex+3).map(entry=>`<span class="roadmap-mini-item"><small>${tx('seasonDay')} ${entry.day}</small><strong>${escape(milestoneTitle(entry))}</strong></span>`).join('');
 }
 function seasonRoadmapDisclosure(s=state) {
   return `<details class="roadmap-disclosure" data-disclosure="season-roadmap${s.seasonNumber===2?'-2':''}"><summary><span class="roadmap-summary-copy"><strong>${tx('timeline')}</strong><small>${s.seasonDay>=1&&s.seasonDay<=56?`${tx('roadmapHere')} · ${tx('seasonDay')} ${s.seasonDay}`:escape(phaseLabel(s))}</small></span><span class="roadmap-mini">${roadmapMiniPreview(s)}</span></summary><div class="roadmap-disclosure__body">${roadmapGlance(s)}${seasonRoadmap(s)}</div></details>`;
@@ -371,15 +383,17 @@ function seasonRoadmapDisclosure(s=state) {
 function today() {
   const guide=DAILY_GUIDES[state.weekday];
   const routine=allTaskItems();
-  const candidates=[...guide.tasks.map(id=>taskItem('vs',{id})),...seasonTodayTasks(state).filter(permitted).map(id=>taskItem('season',{id})),...routine];
+  const seasonItems=seasonTodayTasks(state).filter(permitted).map(id=>taskItem('season',{id}));
+  const vsItems=guide.tasks.map(id=>taskItem('vs',{id}));
+  const candidates=state.seasonNumber===2?[...seasonItems.slice(0,1),...vsItems,...seasonItems.slice(1),...routine]:[...vsItems,...seasonItems,...routine];
   const unique=[...new Map(candidates.filter(item=>permitted(item.id)).map(item=>[taskToken(item.refs[0]),item])).values()];
   const pending=unique.filter(item=>!item.done&&!item.unavailable).slice(0,4);
   const quickTasks=pending.map(item=>checklist(item.kind,[item],state,{filter:'open',group:'today'})).join('');
-  const related=[`vs-${state.weekday}`,...(state.seasonNumber===2?[polarWeekGuides(state.week)[0]]:[]),...(state.weekday==='thursday'?[GHOST_OPS_ID]:[]),...seasonSynergies(state).map(id=>TASK_GUIDES[id]),...(state.seasonNumber===1&&state.week>=1&&state.week<=8?['profession']:[])].filter(Boolean);
+  const related=[`vs-${state.weekday}`,...(state.seasonNumber===2?[TASK_GUIDES[seasonSynergies(state)[0]]||polarWeekGuides(state.week)[0]]:[]),...(state.weekday==='thursday'?[GHOST_OPS_ID]:[]),...seasonSynergies(state).map(id=>TASK_GUIDES[id]),...(state.seasonNumber===1&&state.week>=1&&state.week<=8?['profession']:[])].filter(Boolean);
   const next=milestones(state).find(entry=>entry.day>state.seasonDay);
   return `<header class="page-heading"><div><p class="eyebrow">${escape(longDate(state.date))}</p><h1>${tx('today')}</h1></div>${status()}</header>${notice()}${commandHud(routine)}${enemyBusterBanner(state)}
     <section class="focus-panel"><div class="focus-panel__main"><span class="eyebrow">${tx('focus')}</span><h2>${tx(state.weekday)}</h2><p>${tx(guide.focus)}</p><a class="primary-link" href="#vs">${tx('doNow')} →</a></div><div class="focus-panel__time"><span class="eyebrow">${tx('bestArms')}</span>${arms(state,guide)}${resetCard()}</div><div class="focus-panel__save"><strong>${tx('save')}</strong><span>${guide.save.filter(permitted).map(id=>tx(id)).join(' · ')}</span></div></section>
-    <div class="overview-columns"><section class="open-tasks"><div class="section-heading"><h2>${tx('doNow')}</h2><a href="#daily">${tx('tasks')} →</a></div>${quickTasks||`<p class="empty-state">${tx('allDone')}</p>`}<p class="empty-state" data-today-empty hidden>${tx('allDone')}</p><a class="text-link" href="#daily">${tx('checklist')} →</a></section><aside class="overview-aside"><section><h2>${tx('relevantGuides')}</h2><div class="related-guides">${[...new Set(related)].slice(0,3).map(id=>`<a href="${guideHash(id)}"><span>${escape(shortGuideTitle(id))}</span><span aria-hidden="true">↗</span></a>`).join('')}</div></section><section class="next-preview"><span class="eyebrow">${tx('nextMilestone')}</span><h2>${next?tx(next.label):tx(state.seasonNumber===2?'s2End':'post')}</h2>${next?`<p>${tx('seasonDay')} ${next.day} · ${next.day>56?tx('s2End'):`${tx('week')} ${Math.ceil(next.day/7)}`}</p>`:''}<a href="#season">${tx('season')} →</a></section></aside></div>`;
+    <div class="overview-columns"><section class="open-tasks"><div class="section-heading"><h2>${tx('doNow')}</h2><a href="#daily">${tx('tasks')} →</a></div>${quickTasks||`<p class="empty-state">${tx('allDone')}</p>`}<p class="empty-state" data-today-empty hidden>${tx('allDone')}</p><a class="text-link" href="#daily">${tx('checklist')} →</a></section><aside class="overview-aside"><section><h2>${tx('relevantGuides')}</h2><div class="related-guides">${[...new Set(related)].slice(0,3).map(id=>`<a href="${guideHash(id)}"><span>${escape(shortGuideTitle(id))}</span><span aria-hidden="true">↗</span></a>`).join('')}</div></section><section class="next-preview"><span class="eyebrow">${tx('nextMilestone')}</span><h2>${next?escape(milestoneTitle(next)):tx(state.seasonNumber===2?'s2End':'post')}</h2>${next?`<p>${tx('seasonDay')} ${next.day} · ${next.day>56?tx('s2End'):`${tx('week')} ${Math.ceil(next.day/7)}`}</p>`:''}<a href="#season">${tx('season')} →</a></section></aside></div>`;
 }
 function daySelector() {
   return `<div class="week-selector" role="group" aria-label="${tx('vs')}">${WEEKDAYS.map((day,index)=>{
@@ -404,7 +418,30 @@ function vs() {
   return `<header class="page-heading"><h1>${tx('vs')}</h1></header>${notice()}${daySelector()}<div class="vs-heading"><div><p class="eyebrow">${escape(longDate(s.date))}</p><h2>${tx(s.weekday)}</h2>${minimum(s)}</div><div class="vs-window"><span class="eyebrow">${tx('bestArms')}</span>${arms(s,guide)}</div></div>${enemyBusterBanner(s)}<section class="vs-plan"><h2>${tx('doNow')}</h2>${checklist('vs',tasks,s,{group:'vs'})}</section><div class="save-note"><strong>${tx('save')} · ${tx(WEEKDAYS[(selectedDay+1)%7])}</strong>${list(guide.save.filter(permitted))}</div>${avoid.length?`<aside class="rule-note">${list(avoid)}</aside>`:''}${details(t('vsDetails'),guideGallery([`vs-${s.weekday}`])+paragraph('armsNote'),false,'vs-explanation')}<a class="text-link" href="${guideHash('vs-secret-missions')}">${tx('secretMissionsGuideTitle')} →</a>${selectedDay===6?paragraph('fight'):''}`;
 }
 
+function polarFacts(title,rows) {
+  return `<h4>${tx(title)}</h4><dl class="facts">${rows.map(([key,value])=>
+    `<div><dt>${escape(key)}</dt><dd><bdi>${escape(value)}</bdi></dd></div>`
+  ).join('')}</dl>`;
+}
+function factoryProduction() {
+  const n=new Intl.NumberFormat(LOCALES[lang]);
+  return polarFacts('s2FactoryRate',POLAR_FACTORY_LEVELS.map(([count,level])=>
+    [`${count} × ${t('level')} ${level}`,n.format(count*level*720)]));
+}
+function furnaceResistance() {
+  const n=new Intl.NumberFormat(LOCALES[lang]);
+  return polarFacts('s2HeatLevels',POLAR_FURNACE_LEVELS.map(([level,value])=>
+    [`${t('level')} ${level}`,n.format(value)]));
+}
+function polarFirstDayBody() {
+  const steps=POLAR_START_TASKS.map(key=>`<li>${tx(key)}</li>`).join('');
+  return `<section class="guide-text"><h3>${tx('s2Before')}</h3>${paragraph('s2BeforeText')}
+    <h3>${tx('s2StartFlow')}</h3>${paragraph('s2StartRule')}<ol class="plain">${steps}</ol>
+    <h3>${tx('s2FactoryRoute')}</h3>${paragraph('s2FactorySteps')}${factoryProduction()}
+    ${furnaceResistance()}${paragraph('s2HeatRule')}</section>`;
+}
 function first24Body({withChecklist = false} = {}) {
+  if (state.seasonNumber===2) return polarFirstDayBody()+roadmapGuideLinks({guides:['s2-day-one','s2-factories','s2-heat','s2-cold']});
   const flow = `<ol class="flow">${t('loop').split(' → ').map(step=>`<li>${escape(step)}</li>`).join('')}</ol>`;
   const farm = `<dl class="facts">${[t('immediate'),`Farm 1 → ${t('level')} 5`,`Farm 2 → ${t('level')} 10`,`Farm 3 → ${t('level')} 10`,'Season Weekly Pass · 1,000 Diamonds'].map((unlock,index)=>`<div><dt>Farm ${index+1}</dt><dd>${escape(unlock)}</dd></div>`).join('')}</dl>`;
   const vri = details(`VRI · ${t('details')}`,`<dl class="facts">${[['1–5','100'],['6–15','250'],['16–20','400'],['21–30','500']].map(([level,value])=>`<div><dt>${tx('level')} ${level}</dt><dd>+${value} / ${tx('level')}</dd></div>`).join('')}<div><dt>${tx('max')}</dt><dd>10,000</dd></div></dl>`);
@@ -423,8 +460,9 @@ function polarLabel(week) {
 }
 function polarIntro() {
   const date=new Intl.DateTimeFormat(LOCALES[lang],{dateStyle:'long',timeStyle:'short',timeZone:GUIDE_CONFIG.timezone}).format(new Date(state.seasonStart));
-  const links=[POLAR_STORM_GUIDE_ID,'s2-preparation','s2-day-one'];
-  return `<div class="st-guide">${GUIDE_CONFIG.season2Provisional?`<strong>${tx('s2Plan')} · ${escape(date)}</strong>`:''}${paragraph('s2Notice')}
+  const links=state.week===0?[POLAR_STORM_GUIDE_ID,'s2-preparation','s2-day-one']
+    :[POLAR_STORM_GUIDE_ID,...polarWeekGuides(state.week).slice(0,2)];
+  return `<div class="st-guide">${state.week===0&&GUIDE_CONFIG.season2Provisional?`<strong>${tx('s2Plan')} · ${escape(date)}</strong>`:''}${paragraph('s2Notice')}
     ${roadmapGuideLinks({guides:links})}</div>`;
 }
 function season() {
@@ -438,7 +476,7 @@ function season() {
   const timeline=polar ? POLAR_WEEKS.map(({week})=>
     details(polarLabel(week),roadmapGuideLinks({guides:polarWeekGuides(week)}),week===current,`polar-${week}`)
   ).join('') : Object.entries(SEASON_CONTENT).map(([phase,items],index)=>details(index===0?t('pre'):index===9?t('post'):`${t('week')} ${index}`,list(items)+guideGallery(SEASON_GUIDES[phase]||[]),index===current,phase)).join('');
-  return `<header class="page-heading"><h1>${tx('season')}${polar?' 2 · Polar Storm':''}</h1>${status()}</header>${notice()}${polar?polarIntro():''}${seasonGuidePosition()}${chapterRail()}<nav class="section-links" aria-label="${tx('season')}"><a href="#season" data-season-jump="season-today">${tx('today')}</a><a href="#season" data-season-jump="season-week">${tx('thisWeek')}</a><a href="#season" data-season-jump="season-next">${tx('next')}</a>${polar?`<a href="#season/archive">${escape(seasonTransitionText(lang,'archiveLink'))}</a>`:''}</nav><div class="overview-columns season-columns"><div><section id="season-today"><div class="section-heading"><h2>${tx('today')}</h2><a href="#daily">${tx('tasks')} →</a></div>${todayItems.length?progressMarkup(todayItems,t('season'))+checklist('season',todayIds.map(id=>({id})),state,{group:'season'}):paragraph('allDone')}${!polar&&state.seasonDay===1?first24({open:false}):''}</section><section class="section" id="season-week"><h2>${tx('thisWeek')}</h2>${weekIds.length?checklist('season',weekIds.map(id=>({id})),state,{group:'week'}):paragraph('allDone')}</section></div><aside id="season-next"><h2>${tx('nextMilestone')}</h2>${isPreSeason&&!polar?first24({open:false})+nextCards(3,[DAY_ONE_GROUP.day]):nextCards()||(polar?paragraph('s2End'):'')}</aside></div>${contextIds.length?details(t('important'),list(contextIds),false,'season-context'):''}${polar?section('guides',timeline):details(t('details'),timeline,false,'season-week-details')}${section('timeline',seasonRoadmapDisclosure())}${polar?seasonOneArchive():''}`;
+  return `<header class="page-heading"><h1>${tx('season')}${polar?' 2 · Polar Storm':''}</h1>${status()}</header>${notice()}${polar?polarIntro():''}${polar&&contextIds.length?details(t('important'),list(contextIds),true,'season-context'):''}${seasonGuidePosition()}${chapterRail()}<nav class="section-links" aria-label="${tx('season')}"><a href="#season" data-season-jump="season-today">${tx('today')}</a><a href="#season" data-season-jump="season-week">${tx('thisWeek')}</a><a href="#season" data-season-jump="season-next">${tx('next')}</a>${polar?`<a href="#season/archive">${escape(seasonTransitionText(lang,'archiveLink'))}</a>`:''}</nav><div class="overview-columns season-columns"><div><section id="season-today"><div class="section-heading"><h2>${tx('today')}</h2><a href="#daily">${tx('tasks')} →</a></div>${todayItems.length?progressMarkup(todayItems,t('season'))+checklist('season',todayIds.map(id=>({id})),state,{group:'season'}):paragraph('allDone')}${state.seasonDay===1?first24({open:false}):''}</section><section class="section" id="season-week"><h2>${tx('thisWeek')}</h2>${weekIds.length?checklist('season',weekIds.map(id=>({id})),state,{group:'week'}):paragraph('allDone')}</section></div><aside id="season-next"><h2>${tx('nextMilestone')}</h2>${isPreSeason?first24({open:false})+nextCards(3,polar?[]:[DAY_ONE_GROUP.day]):nextCards()||(polar?paragraph('s2End'):'')}</aside></div>${!polar&&contextIds.length?details(t('important'),list(contextIds),false,'season-context'):''}${polar?section('guides',timeline):details(t('details'),timeline,false,'season-week-details')}${section('timeline',seasonRoadmapDisclosure())}${polar?seasonOneArchive():''}`;
 }
 
 function chapterRail() {
@@ -482,7 +520,7 @@ function seasonGuidePosition() {
   if (state.seasonDay<1 || state.seasonDay>56) return '';
   const milestone=milestones(state).find(item=>item.day===state.seasonDay);
   const progress=Math.max(0,Math.min(100,(state.seasonDay/56)*100));
-  return `<div class="season-guide-position" aria-label="${tx('seasonDay')} ${state.seasonDay}, ${tx('week')} ${state.week}"><div class="season-guide-position__meta"><strong>${tx('seasonDay')} ${state.seasonDay}</strong><span>${tx('week')} ${state.week}</span>${milestone?`<small>${tx(milestone.label)}</small>`:''}</div><div class="season-guide-position__rail" aria-hidden="true"><span style="width:${progress.toFixed(2)}%"></span></div></div>`;
+  return `<div class="season-guide-position" aria-label="${tx('seasonDay')} ${state.seasonDay}, ${tx('week')} ${state.week}"><div class="season-guide-position__meta"><strong>${tx('seasonDay')} ${state.seasonDay}</strong><span>${tx('week')} ${state.week}</span>${milestone?`<small>${escape(milestoneTitle(milestone))}</small>`:''}</div><div class="season-guide-position__rail" aria-hidden="true"><span style="width:${progress.toFixed(2)}%"></span></div></div>`;
 }
 function guideContextBar() {
   return `<div id="guide-context-bar" class="guide-context-bar" hidden><a href="#guides">${tx('backToGuides')}</a><strong data-guide-context-title></strong><button type="button" data-guide-top aria-label="${tx('backToTop')}">↑</button></div>`;

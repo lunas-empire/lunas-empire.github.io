@@ -1,4 +1,4 @@
-import { POLAR_EVENTS, polarDailyTasks, polarTasks } from './polar-storm.js';
+import { POLAR_EVENTS, polarDailyTasks, polarTasks, polarContext, polarSynergies } from './polar-storm.js';
 
 export const SEASON_COPY = {
   imageFarmsAlt:['Guide-Grafik zu Protein Farms, Mutant Crystals, Immune Proteins und VRI.','Guide graphic showing Protein Farms, Mutant Crystals, Immune Proteins and VRI.','Схема про Protein Farms, Mutant Crystals, Immune Proteins і VRI.','Protein Farms、Mutant Crystals、Immune Proteins、VRIの流れを示すガイド画像。','Schéma sur les Protein Farms, Mutant Crystals, Immune Proteins et le VRI.','Schema su Protein Farms, Mutant Crystals, Immune Proteins e VRI.','Grafik panduan Protein Farms, Mutant Crystals, Immune Proteins, dan VRI.'],
@@ -151,16 +151,14 @@ export function seasonDailyTasks(state) {
   return ids;
 }
 export function seasonContext(state) {
-  if (state.seasonNumber === 2) return [];
+  if (state.seasonNumber === 2) return polarContext(state);
   if (state.seasonDay < 1 || state.seasonDay > 56) return [];
   const ids=['farmVriProgress','resistanceCheck'];
   if (state.seasonDay >= 3) ids.push('weatherCheck');
   return ids;
 }
 export function seasonSynergies(state) {
-  if (state.seasonNumber === 2) {
-    return polarDailyTasks(state).filter(id => ['s2HeroTask', 's2BeastTask', 's2WarTask', 's2CityTask'].includes(id));
-  }
+  if (state.seasonNumber === 2) return polarSynergies(state);
   const out = [];
   // Crimson Legion attacks Tuesday/Friday during its 18-day event window.
   if ([2,5].includes(state.weekdayIndex) && state.seasonDay >= 9 && state.seasonDay <= 26) out.push('legion');
@@ -175,6 +173,7 @@ export function seasonTodayTasks(state) {
   return [...new Set([...seasonDailyTasks(state),...seasonSynergies(state)])];
 }
 export function isSeasonDailyTask(id,state) {
+  if (state.seasonNumber===2) return polarDailyTasks(state).includes(id) || ['s2CityTask','s2HeroTask','s2CapitalTask'].includes(id);
   return seasonDailyTasks(state).includes(id) || ['legion','crossWarzoneSaturday','declarationDay','cityCall'].includes(id);
 }
 export function seasonTasks(state) {

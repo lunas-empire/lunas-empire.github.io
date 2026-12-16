@@ -283,66 +283,119 @@ export const POLAR_WEEKS = Object.freeze([
   { week: 9, guides: ["s2-oil", "s2-market"] },
 ]);
 
+// [furnace level, base virus resistance] before buffs.
+export const POLAR_FURNACE_LEVELS = [[1,100],[5,500],[10,1750],[15,3000],[20,5000],[25,7500],[30,10000]];
+export const POLAR_FACTORY_LEVELS = [[1,1],[1,15],[2,15],[3,15],[4,15],[4,16]];
+export const POLAR_START_TASKS = [
+  's2StartRadar', 's2StartFactory', 's2StartHeat', 's2StartKill',
+  's2StartJoin', 's2StartDig', 's2StartNight',
+];
+
+const warTasks = ['s2WarSun','s2WarMon','s2WarTue','s2WarWed','s2WarThu','s2WarFri','s2WarSat'];
+const closingTasks = [
+  's2CloseRank', 's2CloseFaction', 's2CloseClaims', 's2CloseBadge',
+  's2CloseTickets', 's2CloseLast', 's2CloseMail',
+];
+
 export const POLAR_TASK_GUIDES = {
-  s2WeekTask: 'polar-storm', s2PrepTask: 's2-preparation', s2DayTask: 's2-day-one', s2FactoryTask: 's2-factories',
-  s2FuelTask: 's2-alliance', s2ClaimsTask: 's2-dig-sites', s2StormTask: 's2-cold',
-  s2SkillsTask: 's2-profession', s2KitchenTask: 's2-dishes', s2BeastTask: 's2-beasts',
+  s2WeekTask: 'polar-storm', s2PrepTask: 's2-preparation', s2PrepPlace: 's2-preparation', s2PrepRadar: 's2-day-one',
+  s2StartRadar: 's2-day-one', s2StartFactory: 's2-factories', s2StartHeat: 's2-heat',
+  s2StartKill: 's2-virus', s2StartJoin: 's2-alliance', s2StartDig: 's2-dig-sites', s2StartNight: 's2-cold',
+  s2FactoryTask: 's2-factories', s2FuelTask: 's2-alliance', s2ClaimsTask: 's2-dig-sites', s2StormTask: 's2-cold',
+  s2SkillsTask: 's2-profession', s2KitchenTask: 's2-dishes', s2KitchenLast: 's2-dishes', s2BeastTask: 's2-beasts',
   s2CityTask: 's2-city', s2VioletTask: 's2-violet', s2FactionTask: 's2-factions',
-  s2HeroTask: 's2-weapons', s2WarTask: 's2-war', s2NuclearTask: 's2-nuclear',
+  s2HeroTask: 's2-weapons', s2CapitalTask: 's2-nuclear', s2NuclearTask: 's2-nuclear',
   s2ShowTask: 's2-showdown', s2DuelTask: 's2-duel', s2RewardTask: 's2-rewards',
   s2OilTask: 's2-oil', s2MarketTask: 's2-market',
+  ...Object.fromEntries(warTasks.map(id=>[id,'s2-war'])),
+  s2WarWed: 's2-pvp', s2WarSat: 's2-pvp',
+  ...Object.fromEntries(closingTasks.map(id=>[id,'s2-rewards'])),
+  s2CloseBadge: 's2-violet', s2CloseTickets: 's2-weapons',
 };
 
-// Relative milestones, independent of the provisional start on server 2261.
+// These are planned unlocks and reminders, never a forecast of the actual weather.
+const cityDays = [3, 6, 10, 13, 17, 20];
+const battles = [24, 31, 38, 45].flatMap(day=>[
+  {day, id:'s2WarWed', label:'s2WarRoundOne', time:'12:30'},
+  {day:day+3, id:'s2WarSat', label:'s2WarRoundTwo', time:'12:30'},
+]);
 export const POLAR_EVENTS = [
-  { day: 1, id: 's2DayTask' },
-  { day: 3, id: 's2CityTask' },
+  { day: 1, id: 's2StartRadar' },
+  { day: 1, id: 's2StartNight', label: 's2StartNight' },
+  ...cityDays.map((day,i)=>({day, id:'s2CityTask', level:i+1, time:'12:00'})),
   { day: 4, id: 's2HeroTask', hero: 'Murphy' },
   { day: 8, id: 's2KitchenTask' },
   { day: 9, id: 's2BeastTask' },
   { day: 15, id: 's2VioletTask' },
   { day: 15, id: 's2FactionTask' },
   { day: 18, id: 's2HeroTask', hero: 'Carlie' },
-  { day: 22, id: 's2WarTask' },
+  { day: 22, id: 's2WarMon' },
+  ...battles,
+  { day: 28, id: 's2CapitalTask', label:'s2Capital', time:'12:00' },
   { day: 29, id: 's2NuclearTask' },
   { day: 36, id: 's2ShowTask' },
   { day: 39, id: 's2HeroTask', hero: 'Swift' },
   { day: 43, id: 's2DuelTask' },
-  { day: 50, id: 's2RewardTask' },
+  { day: 49, id: 's2KitchenLast', label:'s2KitchenEnd' },
+  { day: 50, id: 's2CloseRank' },
+  { day: 55, id: 's2CloseLast', label:'s2FinalPrep' },
+  { day: 56, id: 's2CloseMail', label:'s2FinalDay' },
   { day: 57, id: 's2OilTask' },
   { day: 64, id: 's2MarketTask' },
-];
+].sort((a,b)=>a.day-b.day);
 
-const allianceEvents = new Set(['s2CityTask', 's2WarTask', 's2NuclearTask', 's2DuelTask', 's2BeastTask']);
-export const POLAR_ROADMAP = POLAR_EVENTS.map(({id, day, hero}) => {
-  const guide = POLAR_TASK_GUIDES[id];
-  return {day, hero, guides: [guide], label: POLAR_GUIDES[guide].title, kind: allianceEvents.has(id) ? 'alliance' : 'personal'};
+const allianceEvents = new Set([...warTasks, 's2CityTask', 's2CapitalTask', 's2NuclearTask', 's2DuelTask', 's2BeastTask']);
+export const POLAR_ROADMAP = POLAR_EVENTS.map(event => {
+  const guide = POLAR_TASK_GUIDES[event.id];
+  const guides = guide==='s2-pvp' ? [guide,'s2-war'] : [guide];
+  return {...event, guides, label:event.label || POLAR_GUIDES[guide].title, kind:allianceEvents.has(event.id) ? 'alliance' : 'personal'};
 });
+
+export function polarContext({week, seasonDay:day}) {
+  if (!week) return ['s2HintStart'];
+  if (week===8) return day===56?['s2CloseMail']:['s2HintEnd'];
+  if (week===9) return ['s2HintOil'];
+  if (week>9) return [];
+  const hints=[];
+  if (day===1) hints.push('s2HintStart');
+  if (cityDays.includes(day+1)) hints.push('s2HintCity');
+  if (day>=14 && day<=18) hints.push('s2HintViolet');
+  if (day>=48) hints.push('s2HintDishes');
+  const battle=battles.find(e=>e.day===day);
+  if (battle) hints.push(battle.id==='s2WarWed'?'s2HintWed':'s2HintSat');
+  if (week===1 || !hints.length) hints.push('s2HintStorm');
+  return hints;
+}
 
 export function polarDailyTasks({week, seasonDay, weekdayIndex}) {
   if (!week) return [];
-  if (week > 8) return week >= 10 && week <= 13 ? ['s2MarketTask'] : [];
-  if (week === 8) return [];
-  const tasks = ['s2FuelTask', 's2ClaimsTask', 's2StormTask'];
-  if (seasonDay === 1) tasks.unshift('s2DayTask');
-  if (week >= 2) tasks.push('s2KitchenTask');
-  if (week >= 2 && week <= 4 && [2, 5].includes(weekdayIndex)) tasks.unshift('s2BeastTask');
-  if (week <= 3 && [3, 6].includes(weekdayIndex)) tasks.unshift('s2CityTask');
-  if (week >= 4 && weekdayIndex !== 0) tasks.unshift('s2WarTask');
-  if (week === 5) tasks.unshift('s2NuclearTask');
-  if ([4, 18, 39].includes(seasonDay)) tasks.unshift('s2HeroTask');
-  return tasks;
+  if (week>8) return week>=10 && week<=13 ? ['s2MarketTask'] : [];
+  if (week===8) return [closingTasks[seasonDay-50]];
+  if (seasonDay===1) return [...POLAR_START_TASKS,'s2FuelTask','s2ClaimsTask'];
+  const tasks=[];
+  if (week>=4) tasks.push(warTasks[weekdayIndex]);
+  if (week>=2 && week<=4 && [2,5].includes(weekdayIndex)) tasks.push('s2BeastTask');
+  if (week===5) tasks.push('s2NuclearTask');
+  if (week>=2) tasks.push(seasonDay===49?'s2KitchenLast':'s2KitchenTask');
+  return [...tasks,'s2FuelTask','s2ClaimsTask','s2StormTask'];
 }
 
 const weeklyGoals = [
-  ['s2PrepTask', 's2SkillsTask'], ['s2FactoryTask', 's2SkillsTask'],
-  ['s2FactoryTask'], ['s2VioletTask', 's2FactionTask'], ['s2SkillsTask'],
-  [], ['s2ShowTask'], ['s2DuelTask', 's2RewardTask'], ['s2RewardTask'], ['s2OilTask'],
+  ['s2PrepTask','s2PrepPlace','s2PrepRadar','s2SkillsTask'], ['s2FactoryTask','s2SkillsTask'],
+  ['s2FactoryTask'], ['s2VioletTask','s2FactionTask'], ['s2SkillsTask'],
+  [], ['s2ShowTask'], ['s2DuelTask','s2RewardTask'], [], ['s2OilTask'],
 ];
 
+export function polarSynergies(state) {
+  const events=POLAR_EVENTS.filter(e=>e.day===state.seasonDay).map(e=>e.id);
+  const recurring=polarDailyTasks(state).filter(id=>warTasks.includes(id) || id==='s2BeastTask');
+  return [...new Set([...events,...recurring])];
+}
+
 export function polarTasks(state) {
-  const goals = weeklyGoals[state.week] || [];
-  return [...polarDailyTasks(state), ...goals, ...(state.week >= 1 && state.week <= 8 ? ['s2WeekTask'] : [])];
+  const weekly=weeklyGoals[state.week] || [];
+  const active=state.week>=1 && state.week<=8;
+  return [...new Set([...polarDailyTasks(state),...polarSynergies(state),...weekly,...(active?['s2WeekTask']:[])])];
 }
 
 export function polarWeekGuides(week) {
@@ -354,6 +407,7 @@ export function polarWeekGuides(week) {
   if (week === 3 || week === 6) ids.push('s2-weapons');
   if (week === 4) ids.push('s2-nuclear');
   if (week >= 5 && week <= 7) ids.push('s2-war', 's2-pvp');
-  if (week === 7) ids.push('s2-showdown');
+  if (week === 7) ids.push('s2-showdown','s2-rewards');
+  if (week === 8) ids.push('s2-violet','s2-weapons');
   return [...new Set(ids)];
 }

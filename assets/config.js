@@ -5,7 +5,7 @@ export const GUIDE_CONFIG = {
   season2Start: '2026-12-28T03:00:00+01:00',
   season2Provisional: true,
 };
-export const BUILD_VERSION_BASE = '2026.12.15-polar-storm';
+export const BUILD_VERSION_BASE = '2026.12.15-polar-weekly';
 const productionHost='rzsn-home.github.io';
 export const BUILD_VERSION = globalThis.location?.hostname===productionHost ? BUILD_VERSION_BASE : `${BUILD_VERSION_BASE}-staging`;
 export const ALLIANCE_CONFIG = {
