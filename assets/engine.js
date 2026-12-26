@@ -68,3 +68,14 @@ export function seasonEventInstant(day, seasonStart = GUIDE_CONFIG.seasonStart) 
   const start=berlinParts(new Date(seasonStart));
   return resetInstant(civilDate(`${start.year}-${start.month}-${start.day}`,day-1));
 }
+
+export function formatCountdown(ms,locale) {
+  if(!(ms>0))return '';
+  const minutes=Math.floor(ms/60000);
+  const unit=(amount,name)=>new Intl.NumberFormat(locale,{
+    style:'unit',unit:name,unitDisplay:name==='day'?'long':'short'
+  }).format(amount);
+  if(!minutes)return '< '+unit(1,'minute');
+  return [[Math.floor(minutes/1440),'day'],[Math.floor(minutes%1440/60),'hour'],[minutes%60,'minute']]
+    .filter(([n])=>n).map(([n,name])=>unit(n,name)).join(' · ');
+}

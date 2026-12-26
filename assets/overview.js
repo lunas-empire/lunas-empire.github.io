@@ -17,9 +17,18 @@ export function taskReferences(kind, id, state) {
   return [...new Set(kinds)].map(item=>({kind:item,key:checklistKey(item,state),id}));
 }
 export function taskDone(storage, refs) {
-  return refs.some(ref=>checkedMap(storage.get(ref.key))[ref.id]);
+  const first=refs[0];
+  if(first?.kind==='season' && checkedMap(storage.get(first.key+'-undone'))[first.id])return false;
+  return refs.some(ref=>checkedMap(storage.get(ref.key))[ref.id]===true);
 }
 export function writeTask(storage, refs, checked) {
+  const first=refs[0];
+  if(first?.kind==='season'){
+    const key=first.key+'-undone';
+    const undone=checkedMap(storage.get(key));
+    if(checked)delete undone[first.id];else undone[first.id]=true;
+    storage.set(key,undone);
+  }
   refs.forEach(ref=>{
     const checks=checkedMap(storage.get(ref.key));
     if (checked) checks[ref.id]=true; else delete checks[ref.id];

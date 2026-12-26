@@ -19,8 +19,9 @@ import { guideNavText } from './guide-library-nav-i18n.js';
 import { guideLanding, guideTopicSection } from './guide-library-ui.js';
 import { updateGuideLibrary } from './guide-library-filter.js';
 import { memberRoute, guideHash, guideUrl } from './guide-links.js';
-import { DAY_MS, WEEKDAYS, berlinParts, resetInstant, guideState, selectedDate, checklistKey, armsWindow, availableTask, enemyBusterPhase, seasonEventInstant } from './engine.js';
-import { createStorage, checkedMap } from './storage.js';
+import { DAY_MS, formatCountdown, WEEKDAYS, berlinParts, resetInstant, guideState, selectedDate, checklistKey, armsWindow, availableTask, enemyBusterPhase, seasonEventInstant } from './engine.js';
+import { quickPriorities, seasonPriorities } from './priority.js';
+import { createStorage, checkedMap, shieldConfirmed, setShield } from './storage.js';
 import { OVERVIEW_COPY } from './overview-i18n.js';
 import { localizeTerms, armsPhase, termLabel } from './terminology.js';
 import { taskReferences, taskDone, writeTask, availabilityKey, taskToken, taskProgress, taskVisible, seasonTaskUnlocked, nextReset, conciseTask, TASK_GUIDES } from './overview.js';
@@ -183,24 +184,26 @@ function practicalGuideDisclosure(id) {
 }
 function notice() {
   if (!LIVE_NOTICE.active) return '';
-  return `<aside class="card warning" aria-label="${tx('call')}"><h2>${tx('call')}</h2><p>${escape(LIVE_NOTICE.message[lang])}</p></aside>`;
+  const urgent=LIVE_NOTICE.priority==='critical';
+  return `<aside class="crew-notice" data-urgent="${urgent}" role="${urgent?'alert':'status'}"><strong>${tx('call')}</strong> ${escape(LIVE_NOTICE.message[lang]||LIVE_NOTICE.message.en)}</aside>`;
 }
-function enemyBusterBanner(s) {
-  const phase=enemyBusterPhase(s);
+const art=cell=>`<span class="port-art" aria-hidden="true" data-art="${cell}"></span>`;
+function enemyBusterBanner() {
+  const phase=enemyBusterPhase(state);
   if (!phase) return '';
-  if (phase==='upcoming') {
-    return `<aside class="enemy-buster" aria-labelledby="enemy-buster-title"><span class="badge">${tx('important')}</span><h2 id="enemy-buster-title">${tx('enemyBusterUpcomingTitle')}</h2><p class="enemy-buster__window">${tx('enemyBusterWindow')}</p><p>${tx('enemyBusterUpcomingText')}</p></aside>`;
-  }
-  const key=`rzsn-enemy-buster-shield-${s.date}`;
-  const confirmed=storage.get(key,false)===true;
-  return `<aside class="enemy-buster enemy-buster--active" data-confirmed="${confirmed}" aria-labelledby="enemy-buster-title"><span class="badge">${tx('important')}</span><h2 id="enemy-buster-title">${tx('enemyBusterActiveTitle')}</h2><p class="enemy-buster__window">${tx('enemyBusterWindow')}</p><label class="shield-confirm"><input type="checkbox" data-shield-check data-key="${escape(key)}"${confirmed?' checked':''}><span>${tx('shieldConfirmLabel')}</span></label><div class="shield-state" aria-live="polite"><p class="shield-state__pending">${tx('shieldPendingText')}</p><p class="shield-state__confirmed">${tx('shieldConfirmedText')}</p></div></aside>`;
+  const active=phase==='active', confirmed=shieldConfirmed(storage,state);
+  return `<aside class="enemy-buster${active?' enemy-buster--active':''}" data-confirmed="${confirmed}" aria-labelledby="enemy-buster-title">
+    ${art(5)}<div class="shield-copy"><h2 id="enemy-buster-title">${tx(active?'enemyBusterActiveTitle':'enemyBusterUpcomingTitle')}</h2>
+    ${active?`<span class="event-end">${tx('eventEnd')} · <bdi>${escape(new Intl.DateTimeFormat(LOCALES[lang],{weekday:'short',timeZone:'UTC'}).format(nextReset(state)))} 00:00 ST</bdi></span><label class="shield-confirm"><input type="checkbox" data-shield-check data-date="${state.date}"${confirmed?' checked':''}>
+    <span>${tx(confirmed?'myShield':'checkShield')}</span></label>`:paragraph('enemyBusterUpcomingText')}</div>
+    ${details(t('details'),paragraph('enemyBusterWindow')+(active?paragraph('shieldPendingText'):'')+paragraph('honest'),false,'shield-info')}
+  </aside>`;
 }
 function countdown() {
-  const minutes = Math.floor(state.countdown / 60000);
-  return t('countdown',{d:Math.floor(minutes/1440),h:Math.floor(minutes%1440/60),m:minutes%60});
+  return formatCountdown(state.countdown,LOCALES[lang]);
 }
 function status() {
-  return `<div class="overview-meta"><span>${tx('serverDay')} ${state.serverDay}</span><span>${state.seasonNumber===2&&currentView!=='season'?'Polar Storm · ':''}${escape(phaseLabel(state))}${state.seasonDay>0&&state.week<=8?` · ${tx('seasonDay')} ${state.seasonDay}`:''}</span>${state.phase==='PRE_SEASON'?`<span>${state.seasonNumber===2&&GUIDE_CONFIG.season2Provisional?tx('s2Plan')+' · ':''}<span id="countdown">${escape(countdown())}</span></span>`:''}</div>`;
+  return `<div class="overview-meta"><span>${tx('serverDay')} ${state.serverDay}</span><span>${state.seasonNumber===2&&currentView!=='season'?'Polar Storm · ':''}${escape(phaseLabel(state))}${state.seasonDay>0&&state.week<=8?` · ${tx('seasonDay')} ${state.seasonDay}`:''}</span>${state.seasonNumber===2&&state.seasonDay>0&&GUIDE_CONFIG.season2Provisional?`<span>${tx('estimatedStart')}</span>`:''}${state.phase==='PRE_SEASON'?`<span>${state.seasonNumber===2&&GUIDE_CONFIG.season2Provisional?tx('s2Plan')+' · ':''}<span id="countdown">${escape(countdown())}</span></span>`:''}</div>`;
 }
 function arms(s, guide) {
   if (!guide.arms) return paragraph('unconfirmed');
@@ -244,6 +247,9 @@ function seasonTaskGroups(s=state) {
 function allTaskItems(s=state) {
   const groups=seasonTaskGroups(s);
   return [...vsOnlyTasks(s).map(task=>taskItem('vs',task,s)),...dailyTasks(s).map(task=>taskItem('daily',task,s)),...groups.todayIds.map(id=>taskItem('season',{id},s)),...groups.weekIds.map(id=>taskItem('season',{id},s))];
+}
+function dayTasks(s=state) {
+  return allTaskItems(s).filter(item=>item.refs[0].kind!=='season');
 }
 function vsOnlyTasks(s=state) {
   const shared=new Set([...TASKS.map(task=>task.id),...seasonTasks(s)]);
@@ -407,32 +413,23 @@ const ministerFirst=(a,b)=>Number(b.id==='minister')-Number(a.id==='minister');
 function quick() {
   const copy=harborCopy(lang);
   const guide=DAILY_GUIDES[state.weekday];
-  const seasonItems=seasonTaskGroups().todayIds.map(id=>taskItem('season',{id}));
-  const vsItems=guide.tasks.map(id=>taskItem('vs',{id}));
-  // Keep the three slots stable as they are checked. Never replace a completed goal with more work.
-  const candidates=[...vsItems.slice(0,1),...seasonItems.slice(0,1),...vsItems.slice(1),...seasonItems.slice(1),...allTaskItems()];
-  const seen=new Set();
-  const picks=candidates.filter(item=>{
-    const token=taskToken(item.refs[0]);
-    if (item.unavailable || !permitted(item.id) || seen.has(token)) return false;
-    seen.add(token);
-    return true;
-  }).slice(0,3);
-  picks.sort(ministerFirst);
+  const items=allTaskItems();
+  const picks=quickPriorities(state,items);
   const save=guide.save.filter(permitted);
+  const tomorrow=new Intl.DateTimeFormat(LOCALES[lang],{weekday:'short',timeZone:'UTC'}).format(nextReset(state));
   return `<div class="port-quick">
-    <header class="port-section voyage-title"><h1>${copy.quick}</h1><p>${tx(state.weekday)}</p></header>
-    ${notice()}${enemyBusterBanner(state)}
-    <section class="voyage-sheet">${picks.map(item=>checklist(item.kind,[item],state,{group:'quick'})).join('')}
-    <div role="status" class="port-success" data-quick-done hidden><img width="44" height="44" alt="" src="/assets/port/sun-48.png">${picks.length?copy.done:tx('allDone')}</div></section>
-    ${save.length?`<aside class="save-note"><strong>${tx('save')} · ${tx(WEEKDAYS[(state.weekdayIndex+1)%7])}</strong>${list(save)}</aside>`:''}
-    <nav class="port-actions"><a href="#daily">${tx('tasks')} ›</a><a href="#today">${copy.overview} ›</a></nav>
+    <header class="port-section voyage-title"><h1>${copy.quick}</h1><p>${escape(longDate(state.date))}</p></header>
+    ${notice()}${enemyBusterBanner()}
+    <section class="voyage-sheet">${!picks.length?`<p class="empty-state">${tx('noTasks')}</p>`:''}${picks.map(item=>checklist(item.kind,[item],state,{group:'quick'})).join('')}
+    <div role="status" class="port-success" data-quick-done hidden><img width="44" height="44" alt="" src="/assets/port/sun-48.png"><span></span></div></section>
+    ${save.length?`<aside class="save-note"><strong>${tx('save')} · ${escape(tomorrow)}</strong>${list(save)}</aside>`:''}
+    <nav class="port-actions"><a href="#daily">${tx('fullList')} ›</a><a href="#today">${tx('dayPlan')} ›</a></nav>
   </div>`;
 }
 
 function today() {
   const guide=DAILY_GUIDES[state.weekday];
-  const routine=allTaskItems();
+  const routine=dayTasks();
   const seasonItems=seasonTodayTasks(state).filter(permitted).map(id=>taskItem('season',{id}));
   const vsItems=guide.tasks.map(id=>taskItem('vs',{id}));
   const candidates=state.seasonNumber===2?[...seasonItems.slice(0,1),...vsItems,...seasonItems.slice(1),...routine]:[...vsItems,...seasonItems,...routine];
@@ -446,7 +443,7 @@ function today() {
     `<a href="${guideHash(id)}"><span>${escape(shortGuideTitle(id))}</span><span aria-hidden="true">↗</span></a>`
   ).join('')}</div>`;
   return `<header class="port-section voyage-title"><p>${escape(longDate(state.date))}</p><h1>${tx('today')}</h1>${status()}</header>
-    ${notice()}${enemyBusterBanner(state)}${commandHud(routine)}
+    ${notice()}${enemyBusterBanner()}${commandHud(routine)}
     <div class="voyage-notes">
       <section><h2>${tx(state.weekday)}</h2>${permitted(guide.focus)?paragraph(guide.focus):''}<a class="text-link" href="#vs">${tx('vs')} ›</a></section>
       <section class="save-note"><h2>${tx('save')}</h2>${list(guide.save.filter(permitted))}</section>
@@ -491,7 +488,7 @@ function vs() {
     <a class="text-link" href="${guideHash('vs-secret-missions')}">${tx('secretMissionsGuideTitle')} →</a>`;
   return `<header class="port-section voyage-title">
       <p>${tx('vs')} · ${escape(longDate(s.date))}</p><h1>${tx(s.weekday)}</h1>
-    </header>${notice()}${daySelector()}${enemyBusterBanner(s)}
+    </header>${notice()}${daySelector()}${enemyBusterBanner()}
     <div class="voyage-notes">
       <section><h2>${tx('doNow')}</h2>${focus}${minimum(s)}</section>
       ${save.length?`<section class="save-note"><h2>${tx('save')} · ${tx(WEEKDAYS[(selectedDay+1)%7])}</h2>${list(save)}</section>`:''}
@@ -716,7 +713,14 @@ function syncTaskState() {
     group.hidden=!group.querySelector('[data-task-row]:not([hidden])');
   });
   const done=main.querySelector('[data-quick-done]');
-  if(done) done.hidden=Boolean(main.querySelector('[data-check]:not(:checked)'));
+  if(done) {
+    const count=main.querySelectorAll('[data-check]').length;
+    done.hidden=!count || Boolean(main.querySelector('[data-check]:not(:checked)'));
+    if(!done.hidden){
+      const stats=taskProgress(dayTasks());
+      done.querySelector('span').textContent=harborCopy(lang).done+' '+t(stats.total>0&&stats.done===stats.total?'dayDone':'briefDone');
+    }
+  }
   const empty=main.querySelector('[data-tasks-empty]');
   if (empty) {
     empty.hidden=Boolean(main.querySelector('[data-task-row]:not([hidden])'));
@@ -1006,12 +1010,15 @@ main.addEventListener('click',async event=>{
 main.addEventListener('change',event=>{
   const input=event.target;
   if (input.matches('[data-shield-check]')) {
-    storage.set(input.dataset.key,input.checked);
+    const now=guideState();
+    if(!setShield(storage,now,input.dataset.date,input.checked)){refreshClock();return;}
     input.closest('.enemy-buster').dataset.confirmed=String(input.checked);
+    input.nextElementSibling.textContent=t(input.checked?'myShield':'checkShield');
     showStorageError();
     return;
   }
   if (!input.matches('[data-check]')) return;
+  if (state.date!==guideState().date) {refreshClock();return;}
   const refs=JSON.parse(input.closest('[data-task-row]').dataset.refs);
   writeTask(storage,refs,input.checked);
   const task=TASKS.find(task=>task.id===input.dataset.check);
@@ -1044,6 +1051,7 @@ main.addEventListener('click',event=>{
   }
   const button=event.target.closest('[data-unavailable-toggle]');
   if (!button) return;
+  if(state.date!==guideState().date){refreshClock();return;}
   const key=`rzsn-unavailable-${button.dataset.date}`;
   const unavailable=checkedMap(storage.get(key));
   if (unavailable[button.dataset.token]) delete unavailable[button.dataset.token];
