@@ -109,3 +109,20 @@ test('all topic assignments form disjoint sets without empty pages',()=>{
     assert.ok(Object.values(groups).every(ids=>ids.length));
   }
 });
+
+
+test('explicit false overrides old aliases and survives changes to another task',()=>{
+  const s=day(3);
+  const store=createStorage(()=>null);
+  const refs=taskReferences('daily','radarClaim',s);
+  store.set(refs[0].key,{radarClaim:false});
+  store.set(refs[1].key,{radarClaim:true});
+  assert.equal(taskDone(store,refs),false);
+  writeTask(store,taskReferences('daily','phone',s),true);
+  assert.equal(taskDone(store,refs),false);
+  writeTask(store,refs,true);
+  assert.equal(taskDone(store,refs),true);
+  writeTask(store,refs,false);
+  store.set(refs[1].key,{radarClaim:true});
+  assert.equal(taskDone(store,refs),false);
+});

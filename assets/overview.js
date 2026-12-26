@@ -19,7 +19,12 @@ export function taskReferences(kind, id, state) {
 export function taskDone(storage, refs) {
   const first=refs[0];
   if(first?.kind==='season' && checkedMap(storage.get(first.key+'-undone'))[first.id])return false;
-  return refs.some(ref=>checkedMap(storage.get(ref.key))[ref.id]===true);
+  for(const ref of refs){
+    const value=storage.get(ref.key);
+    if(!value||typeof value!=='object'||Array.isArray(value))continue;
+    if(typeof value[ref.id]==='boolean')return value[ref.id];
+  }
+  return false;
 }
 export function writeTask(storage, refs, checked) {
   const first=refs[0];
@@ -30,8 +35,10 @@ export function writeTask(storage, refs, checked) {
     storage.set(key,undone);
   }
   refs.forEach(ref=>{
-    const checks=checkedMap(storage.get(ref.key));
-    if (checked) checks[ref.id]=true; else delete checks[ref.id];
+    const saved=storage.get(ref.key);
+    const checks=saved&&typeof saved==='object'&&!Array.isArray(saved)?{...saved}:{};
+    if(checked||ref===first)checks[ref.id]=Boolean(checked);
+    else delete checks[ref.id];
     storage.set(ref.key,checks);
   });
 }

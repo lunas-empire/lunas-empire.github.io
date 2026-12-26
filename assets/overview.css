@@ -698,10 +698,14 @@ main .enemy-buster details summary{display:flex;align-items:center;justify-conte
 main .enemy-buster details summary:after{content:'ⓘ';font-size:1.25rem;color:inherit}
 main .enemy-buster details[open] summary:after{content:'×'}
 main .enemy-buster:has(details){min-height:102px}
-main .enemy-buster[data-confirmed=true]{border-inline-start-color:var(--danger);background:var(--surface);color:var(--ink)}
+main .enemy-buster[data-confirmed=true]{min-height:84px;padding-block:4px;border-inline-start-color:var(--danger);background:var(--surface);color:var(--ink)}
 main .enemy-buster[data-confirmed=true] .shield-confirm{color:var(--success-ink)}
 main .enemy-buster[data-confirmed=true] .event-end{display:inline}
-main .enemy-buster[data-confirmed=true] h2{display:inline;margin-inline-end:.4rem}
+main .enemy-buster[data-confirmed=true] h2{display:inline;margin-inline-end:.4rem;font-size:.875rem;line-height:1.2}
+main .enemy-buster[data-confirmed=true] .shield-copy{font-size:.875rem;line-height:1.25}
+main .enemy-buster[data-confirmed=true] .event-end{line-height:1.25}
+main .enemy-buster[data-confirmed=true] .port-art{width:34px;height:34px}
+main .enemy-buster[data-confirmed=true] details summary{top:39px}
 main .port-art{width:40px;height:40px;flex:none;border-radius:9px}
 main .mission-icon .port-art{width:100%;height:100%;border-radius:inherit}
 .port-alert .port-art{width:32px;height:32px}
@@ -726,7 +730,9 @@ main .task-group>summary:after,main .voyage-folds>details>summary:after{content:
 main .task-group[open]>summary:after,main .voyage-folds>details[open]>summary:after{content:'−'}
 main .task-group[open]>summary{border-bottom:2px solid var(--active)}
 main .task-group[data-complete=true]>summary .group-progress{color:var(--success-ink)}
-main .task-group[data-complete=true]>summary .group-progress:before{content:'✓ '}
+main .task-group[data-complete=true]>summary .port-art{position:relative}
+main .task-group[data-complete=true]>summary .port-art:after{content:'✓';position:absolute;inset:0;display:grid;place-items:center;background:var(--surface);color:var(--success-ink);font-size:1.35rem}
+main .task-group:not([data-complete=true]) .task-row [data-undo],main .task-group .task-row:not([data-last-done]) [data-undo]{display:none}
 main .task-progress{background:none;box-shadow:none;border:0;margin:12px 0;padding:0}
 main :is(.task-progress,.command-hud) progress{appearance:none;display:block;width:100%;height:6px;border:0;background:var(--bar-track);border-radius:6px;overflow:hidden}
 main :is(.task-progress,.command-hud) progress::-webkit-progress-bar{background:var(--bar-track)}

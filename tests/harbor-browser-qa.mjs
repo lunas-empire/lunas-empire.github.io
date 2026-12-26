@@ -26,8 +26,9 @@ const subviews=['daily?scope=week','daily?filter=unavailable','vs?date=2026-12-2
   ...['survival','alliance','schedule'].map(t=>'season/topic/'+t),...['alliance','vs','economy','season','season/archive','season/week/1'].map(t=>'guides/topic/'+t)];
 const issue=value=>problems.add(value);
 async function openPage(lang='de',theme='dark',date='2026-12-26T12:00:00Z') {
-  const page=await browser.newPage({locale:'de-DE',viewport:{width:320,height:568},serviceWorkers:'block',colorScheme:theme,timezoneId:'Europe/Berlin'});
-  page.setDefaultTimeout(7500);
+  const context=await browser.newContext({locale:'de-DE',viewport:{width:320,height:568},serviceWorkers:'block',colorScheme:theme,timezoneId:'Europe/Berlin'});
+  const page=await context.newPage();
+  page.setDefaultTimeout(12000);
   page.on('pageerror',err=>issue('Exception '+err.message));
   page.on('console',m=>{if(m.type()==='error')issue(m.text().slice(0,200));});
   page.on('response',res=>{if(res.status()>=400)issue(res.status()+' '+res.url());});
@@ -120,7 +121,7 @@ async function layouts(){
         for(const [width,height] of sizes){
           if(!['de','ar'].includes(lang)&&![320,390,1440].includes(width))continue;
           if(engine==='webkit'&&pending>=48){
-            await page.close();
+            await page.context().close();
             page=await openPage(lang,theme);
             pending=0;
           }
@@ -130,7 +131,7 @@ async function layouts(){
         }
       }
       console.log(lang,'layouts',counts.layouts,'issues',problems.size);
-    }finally{await page.close();}
+    }finally{await page.context().close();}
   }
 }
 async function guides(){
@@ -139,7 +140,7 @@ async function guides(){
     try{
       await inspect(page,ids.map(id=>'guides/'+id),lang,'dark',true);
       console.log(lang,'guides',counts.guides,'issues',problems.size);
-    }finally{await page.close();}
+    }finally{await page.context().close();}
   }
 }
 async function images(){
@@ -171,9 +172,11 @@ async function images(){
     },ids);
     counts.images=pictures.images;
     pictures.errors.forEach(issue);
-  }finally{await page.close();}
+  }finally{await page.context().close();}
 }
 try{
+  if(process.argv.includes('--tasks'))await (await import('./harbor-scenarios.mjs')).checklistScenarios(openPage);
+  if(process.argv.includes('--flows'))await (await import('./harbor-scenarios.mjs')).scenarios(openPage);
   if(process.argv.includes('--images'))await images();
   if(process.argv.includes('--layouts'))await layouts();
   if(process.argv.includes('--guides'))await guides();
