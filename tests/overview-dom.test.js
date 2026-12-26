@@ -111,10 +111,11 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
     await nav('');
     assert.deepEqual([...win.document.querySelectorAll('.port-link')].map(a=>a.hash),['#quick','#vs','#season','#daily','#guides']);
     for(const id of ['quick','vs','season','daily','guides']){
-      const clickAndWait=el=>new Promise(resolve=>{
-        win.addEventListener('hashchange',resolve,{once:true});
+      const clickAndWait=async el=>{
+        const target=el.hash;
         el.click();
-      });
+        await until(()=>win.location.hash===target);
+      };
       await clickAndWait(q('.port-link[href="#'+id+'"]'));
       assert.equal(q('html').dataset.view,id);
       assert.equal(q('.port-back').hidden,false);
