@@ -43,9 +43,9 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
   };
   try {
     await import('../assets/app.js');
-    assert.equal(q('h1').textContent,'Heute');
+    assert.equal(q('h1').textContent,'Tagesstrategie');
     assert.equal(q('.main-nav'),null);
-    assert.equal(q('.brand [data-home-label]').textContent,'Übersicht');
+    assert.equal(q('.brand [data-home-label]').textContent,'Heimathafen');
     assert.equal(q('[data-arms-state]').dataset.state,'ended');
     assert.equal(Number(q('[data-hud-vs-target]').dataset.hudVsTarget),ALLIANCE_CONFIG.vsDailyMinimum);
     assert.equal(Number(q('[data-server-time]').dataset.serverMinute),state.serverMinute);
@@ -56,9 +56,12 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
     assert.ok(q('.command-hud[aria-label]'),'HUD keeps an accessible localized label');
     assert.ok(q('[data-task-row] .mission-icon'));
     await nav('#daily');
-    assert.equal(q('h1').textContent,'Aufgaben');
+    assert.equal(q('h1').textContent,'Tagesaufgaben');
     assert.ok(q('[data-check="radarClaim"]').checked,'old VS check appears in daily tasks');
+    assert.equal(q('[data-check="mason"]'),null,'weekly progress is separate');
+    await nav('#daily?scope=week');
     assert.ok(q('[data-check="mason"]').checked,'old weekly progress stays checked');
+    await nav('#daily');
     assert.ok(q('[data-check="pumpkinLikes"]').checked,'old Season daily progress stays checked');
     assert.equal(q('[data-check="wishHero"]'),null,'future unlock is not an active task');
     q('[data-task-filter-button="all"]').click();
@@ -126,11 +129,16 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
     assert.equal(q('[data-quick-done]').hidden,false);
     assert.deepEqual(picks().map(el=>el.dataset.check),ids);
     await nav('#daily');
-    for(const id of ids) assert.ok(q('[data-check="'+id+'"]').checked);
+    for(const id of ids) {
+      if(!q('[data-check="'+id+'"]'))await nav('#daily?scope=week');
+      assert.ok(q('[data-check="'+id+'"]').checked);
+      await nav('#daily');
+    }
     await nav('#today');
     globalThis.__GUIDE_TEST_DATE__='2026-10-01T03:00:00Z';tick();
     await nav('#daily');
     assert.equal(q('[data-check="pumpkinLikes"]').checked,false,'daily check resets at 00:00 ST');
+    await nav('#daily?scope=week');
     assert.equal(q('[data-check="mason"]').checked,true,'weekly check survives daily reset');
     assert.ok(q('[data-check="wishHero"]'),'day 11 activates Wish Hero');
     assert.deepEqual(errors,[]);

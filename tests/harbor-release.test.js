@@ -69,3 +69,22 @@ test('localized countdown omits empty units, handles singular and subminute',()=
     assert.equal(formatCountdown(0,locale),'');
   }
 });
+
+import {memberRoute,taskHash,guideUrl} from '../assets/guide-links.js';
+test('addressable member routes retain existing deep links and reject malformed dates',()=>{
+  assert.equal(memberRoute('#guides/topic/season/week/1').week,1);
+  assert.equal(memberRoute('#guides/topic/power').topic,'power');
+  assert.equal(memberRoute('#guides/topic/season/archive').archive,true);
+  assert.equal(memberRoute('#season/week/0').week,0);
+  assert.equal(memberRoute('#season/week/14').week,undefined);
+  assert.equal(memberRoute('#season/topic/survival').topic,'survival');
+  assert.equal(memberRoute('#guides/search?q=%D9%81%D8%B1%D9%86').query,'فرن');
+  assert.equal(memberRoute('#vs?date=2026-02-29').date,undefined);
+  assert.equal(memberRoute('#vs?date=2028-02-29').date,'2028-02-29');
+  assert.equal(memberRoute('#guides/%E0%A4%A').invalid,true);
+  assert.equal(guideUrl('tech','https://example.invalid/?foo=test#guides/search?q=abc','mastery'),'https://example.invalid/#guides/tech/mastery');
+  for(const scope of ['today','week']) for(const filter of ['open','all','unavailable']){
+    const r=memberRoute(taskHash(scope,filter));
+    assert.deepEqual([r.scope,r.filter],[scope,filter]);
+  }
+});

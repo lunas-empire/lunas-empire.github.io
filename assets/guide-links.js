@@ -1,14 +1,40 @@
+const decode=value=>{try{return decodeURIComponent(value||'');}catch{return '';}};
+const week=value=>/^(?:[0-9]|1[0-3])$/.test(value)?Number(value):undefined;
 export function memberRoute(hash = '') {
   const raw=String(hash).replace(/^#/,'');
-  const [viewRaw='',guideRaw='',sectionRaw='']=raw.split('/');
-  const view=viewRaw || 'home';
-  let guideId='';
-  let sectionId='';
-  if (view==='guides' && guideRaw) {
-    try { guideId=decodeURIComponent(guideRaw); } catch { guideId=''; }
-    try { sectionId=sectionRaw?decodeURIComponent(sectionRaw):''; } catch { sectionId=''; }
+  const split=raw.indexOf('?');
+  const [viewRaw,part,sub,kind,num]=(split<0?raw:raw.slice(0,split)).split('/');
+  const query=new URLSearchParams(split<0?'':raw.slice(split+1));
+  const view=viewRaw||'home';
+  const route={view,guideId:'',sectionId:''};
+  if(view==='guides' && part==='topic'){
+    route.topic=['power','economy','alliance','season','vs'].includes(sub)?sub:'';
+    if(sub==='season' && kind==='week')route.week=week(num);
+    if(sub==='season' && kind==='archive')route.archive=true;
+  }else if(view==='guides' && part==='search')route.query=query.get('q')||'';
+  else if(view==='guides' && part){
+    route.guideId=decode(part);route.sectionId=decode(sub);if(!route.guideId)route.invalid=true;
+  }else if(view==='season'){
+    if(part==='week')route.week=week(sub);
+    if(part==='topic' && ['survival','alliance','schedule'].includes(sub))route.topic=sub;
+    if(part==='archive')route.archive=true;
+  }else if(view==='daily'){
+    route.scope=query.get('scope')==='week'?'week':'today';
+    const filter=query.get('filter');
+    route.filter=['all','unavailable'].includes(filter)?filter:'open';
+  }else if(view==='vs'){
+    const date=query.get('date');
+    if(/^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) &&
+       new Date(date).toISOString().slice(0,10)===date && date>='0001-01-08' && date<='9999-12-24')route.date=date;
   }
-  return {view,guideId,sectionId};
+  return route;
+}
+
+export function taskHash(scope,filter='open') {
+  const query=new URLSearchParams();
+  if(scope==='week')query.set('scope',scope);
+  if(filter!=='open')query.set('filter',filter);
+  return '#daily'+(query.size?'?'+query:'');
 }
 
 export function guideHash(id,sectionId='') {
@@ -18,6 +44,7 @@ export function guideHash(id,sectionId='') {
 
 export function guideUrl(id, href = globalThis.location?.href || 'https://example.invalid/', sectionId='') {
   const url=new URL(href);
+  url.search='';
   url.hash=guideHash(id,sectionId);
   return url.href;
 }
