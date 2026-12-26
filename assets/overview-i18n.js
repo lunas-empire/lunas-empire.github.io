@@ -1,6 +1,9 @@
 // Each row follows the same explicit language order; no English fallback.
 const languages=['de','en','uk','ja','fr','it','id','ar','ko','sv','pt','nl','th','km','fil'];
 const rows={
+  endSeason:"Saison abgeschlossen|Season complete|Сезон завершено|シーズン終了|Saison terminée|Stagione conclusa|Musim selesai|انتهى الموسم|시즌 종료|Säsongen avslutad|Temporada concluída|Seizoen afgelopen|ฤดูกาลสิ้นสุดแล้ว|រដូវកាលបានបញ្ចប់|Tapos na ang season",
+  noEvent:"Kein weiterer Termin bestätigt.|No further date confirmed.|Наступну дату ще не підтверджено.|次の日程は未確定です。|Pas d’autre date confirmée.|Nessun’altra data confermata.|Belum ada tanggal lain yang pasti.|لا يوجد موعد آخر مؤكد.|다음 일정 미정.|Inget nytt datum bekräftat.|Sem outra data confirmada.|Geen volgende datum bevestigd.|ยังไม่ยืนยันกำหนดการถัดไป|មិនទាន់បញ្ជាក់កាលបរិច្ឆេទបន្ទាប់។|Wala pang kumpirmadong susunod na petsa.",
+  localTime:"Ortszeit|Local time|Місцевий час|現地時間|Heure locale|Ora locale|Waktu lokal|التوقيت المحلي|현지 시간|Lokal tid|Hora local|Lokale tijd|เวลาท้องถิ่น|ម៉ោងក្នុងតំបន់|Lokal na oras",
   survival:"Expedition & Überleben|Expedition & survival|Експедиція та виживання|遠征とサバイバル|Expédition et survie|Spedizione e sopravvivenza|Ekspedisi & bertahan hidup|الاستكشاف والبقاء|탐험과 생존|Expedition och överlevnad|Expedição e sobrevivência|Expeditie en overleven|สำรวจและเอาตัวรอด|បេសកកម្ម និងការរស់រាន|Ekspedisyon at kaligtasan",
   polarAlliance:"Allianz & Kämpfe|Alliance & battles|Альянс і битви|同盟と戦闘|Alliance et combats|Alleanza e battaglie|Aliansi & pertempuran|التحالف والمعارك|연맹과 전투|Allians och strider|Aliança e batalhas|Alliantie en gevechten|พันธมิตรและการต่อสู้|សម្ព័ន្ធ និងការប្រយុទ្ធ|Alyansa at mga laban",
   schedule:"Zeitplan & Belohnungen|Schedule & rewards|Розклад і нагороди|日程と報酬|Calendrier et récompenses|Calendario e premi|Jadwal & hadiah|الجدول والمكافآت|일정과 보상|Schema och belöningar|Calendário e recompensas|Planning en beloningen|กำหนดการและรางวัล|កាលវិភាគ និងរង្វាន់|Iskedyul at gantimpala",

@@ -88,3 +88,24 @@ test('addressable member routes retain existing deep links and reject malformed 
     assert.deepEqual([r.scope,r.filter],[scope,filter]);
   }
 });
+
+import {nextPolarEvent, POLAR_EVENTS, POLAR_GUIDES} from '../assets/polar-storm.js';
+import {POLAR_TOPICS,ITEMS,TOPIC_GROUPS} from '../assets/guide-library-nav.js';
+test('every configured time leaves the next slot at its own ST minute',()=>{
+  for(const event of POLAR_EVENTS.filter(e=>e.time)){
+    const [h,m]=event.time.split(':').map(Number);
+    const minute=h*60+m;
+    const before={...day(event.day),serverMinute:minute-1};
+    assert.equal(nextPolarEvent(before)?.id,event.id);
+    assert.ok(nextPolarEvent({...before,serverMinute:minute}).day>event.day);
+    assert.notEqual(nextPolarEvent(before,id=>id!==event.id)?.id,event.id);
+  }
+  assert.equal(nextPolarEvent(day(65)),undefined);
+});
+test('all topic assignments form disjoint sets without empty pages',()=>{
+  assert.deepEqual(Object.values(POLAR_TOPICS).flat().sort(),Object.keys(POLAR_GUIDES).sort());
+  for(const [key,groups] of Object.entries(TOPIC_GROUPS)){
+    assert.deepEqual(Object.values(groups).flat().map(i=>ITEMS[key][i]).sort(),[...ITEMS[key]].sort());
+    assert.ok(Object.values(groups).every(ids=>ids.length));
+  }
+});

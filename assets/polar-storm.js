@@ -411,3 +411,13 @@ export function polarWeekGuides(week) {
   if (week === 8) ids.push('s2-violet','s2-weapons');
   return [...new Set(ids)];
 }
+
+export function nextPolarEvent({seasonDay,serverMinute},permitted=()=>true) {
+  return POLAR_ROADMAP.find(event=>{
+    if(!permitted(event.id))return false;
+    if(event.day!==seasonDay)return event.day>seasonDay;
+    if(!event.time)return false;
+    const [hour,minute]=event.time.split(':').map(Number);
+    return hour*60+minute>serverMinute;
+  });
+}
