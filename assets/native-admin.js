@@ -185,6 +185,7 @@ async function view(mount,{registrySnapshot=null}={}){
   ((parentPanel(panel)==='more'||hubOrigin===panel)&&panel!=='more'?'<div class="native-hub-return"><button type="button" data-officer-tab="more">← Weitere Verwaltung</button><span>'+e(archiveTitle(panel,language)||(panel==='duelLeague'?duelCopy(language).title:'')||[...archiveItems,...secondaryPanels].find(([key])=>key===panel)?.[1]||'Verwaltung')+'</span></div>':'')+
   '<div class="native-admin-content" id="native-admin-content"><p>Daten werden geladen …</p></div></section>';
  const workspace=mount.querySelector('.cc-workspace');
+ workspace.dataset.area=parentPanel(panel);
  const compact=()=>{
   workspace.classList.toggle('cc-compact',!!cache.compact);
   for(const tab of workspace.querySelectorAll('.native-primary-tab'))tab.title=tab.textContent.trim();

@@ -12,7 +12,7 @@ export function guideLanding({lang,escape,t,guideHash,shortTitle,weekday,week,se
   (currentSeason?'<a href="'+guideHash(currentSeason)+'"><span>'+label('week')+' · '+escape(weekLabel||t('week')+' '+week)+'</span><strong>'+escape(shortTitle(currentSeason))+'</strong></a>':'')+'</div></section>';
  const topics='<section class="guide-home-topics" data-guide-home><h2>'+label('browse')+'</h2><div class="guide-category-grid">'+categories+'</div></section>';
  const controls='<div class="guide-browse-controls" data-guide-browse-controls hidden><button type="button" data-guide-browse-back>← '+label('back')+'</button><span id="guide-results-count" class="guide-results-count"></span></div>';
- return featured+topics+controls;
+ return topics+featured+controls;
 }
 export function guideTopicSection(topic,lang,escape,html,label){
  return '<section class="section guide-topic-section" data-guide-topic="'+topic+'" hidden><h2>'+icon(GUIDE_ICONS[topic],'guide-heading-icon')+'<span>'+escape(label||guideNavText(lang,topic))+'</span></h2>'+html+'</section>';
