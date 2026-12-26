@@ -2,7 +2,7 @@
 export const PRACTICAL_GUIDE_IMAGES=Object.freeze({
   "hero-squad-formations": {
     "src": "/assets/member/practical-guides/hero-squad-formations.webp",
-    "sourceName": "Last War Tutorial (lastwar-tutorial.com)",
+    "sourceName": "Last War Tutorial",
     "sourceUrl": "https://lastwar-tutorial.com/en/troops-heroes-formation/",
     "alt": "Formation grid with five heroes and front/back positions",
     "width": 478,

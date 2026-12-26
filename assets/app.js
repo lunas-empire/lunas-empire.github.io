@@ -14,10 +14,10 @@ import { HOT_DEALS_ID, HOT_DEALS_SEARCH, hotDealsTitle, hotDealsHtml } from './h
 import { GOLD_GUIDE_ID, GOLD_GUIDE_SEARCH, goldGuideTitle, goldGuideHtml } from './gold-farming-guide.js';
 import { TELEPORT_GUIDE_ID, TELEPORT_GUIDE_SEARCH, teleportGuideTitle, teleportGuideHtml } from './teleport-guide.js';
 import { PRACTICAL_GUIDES, practicalGuideHtml, practicalGuideTitle } from './practical-guides.js';
-import { GUIDE_TOPIC_ORDER, guideTopicOf, guideTopicCount, guideSearchExtra } from './guide-library-nav.js';
+import { ITEMS, TOPIC_GROUPS, POLAR_TOPICS, guideTopicOf, guideArt, guideSearchExtra } from './guide-library-nav.js';
 import { guideNavText } from './guide-library-nav-i18n.js';
 import { guideLanding, guideTopicSection } from './guide-library-ui.js';
-import { updateGuideLibrary } from './guide-library-filter.js';
+import { updateGuideLibrary, searchIndex, rankGuides } from './guide-library-filter.js';
 import { memberRoute, guideHash, guideUrl, taskHash } from './guide-links.js';
 import { DAY_MS, formatCountdown, WEEKDAYS, berlinParts, resetInstant, guideState, selectedDate, checklistKey, armsWindow, availableTask, enemyBusterPhase, seasonEventInstant } from './engine.js';
 import { quickPriorities, seasonPriorities } from './priority.js';
@@ -85,7 +85,7 @@ function guideFigure(id) {
   return `<figure class="guide-figure"><a href="${media.src}" target="_blank" rel="noopener" aria-label="${escape(alt)} ${tx('imageHint')}"><img src="${guidePreviewSrc(media.src)}" data-guide-image data-src="${guidePreviewSrc(media.src)}" width="${media.width}" height="${media.height}" loading="lazy" fetchpriority="low" decoding="async" alt="${escape(alt)}"></a><div class="guide-image-fallback" role="status" hidden><strong>${tx('imageUnavailable')}</strong><a href="${media.src}" target="_blank" rel="noopener">${tx('imageOpenOriginal')}</a></div><figcaption><strong>${escape(alt)}</strong><span>${tx('imageHint')}</span><small>${tx('imageLanguage')}</small></figcaption></figure>`;
 }
 function guideTextBlocks(title,blocks,{showTitle=true}={}) {
-  const headingTag=showTitle?'h4':'h3';
+  const headingTag=showTitle?'h4':'h2';
   const terms={guideProteinUpgrade:'proteinFarms',guideVirusMax:'vri',guideVirusCost:'proteins',guideDayOneCrystals:'crystals'};
   return `<section class="guide-text">${showTitle?`<h3>${escape(title)}</h3>`:''}<div class="guide-text__blocks">${blocks.map(block=>`<section class="guide-text__block${block.tone==='warning'?' guide-text__block--warning':''}">${blocks.length>1?`<${headingTag}>${terms[block.text]?escape(termLabel(terms[block.text],lang)):tx(block.heading)}</${headingTag}>`:''}<div class="guide-text__block-body"><p>${tx(block.text)}</p></div></section>`).join('')}</div></section>`;
 }
@@ -213,7 +213,7 @@ function arms(s, guide) {
   return `<div class="arms-clock"><strong class="time">${hours(guide.arms.start)}–${hours(guide.arms.end)} ST</strong>${current?`<span class="time-status" data-arms-state data-state="${armsWindow(state,guide)}">${tx(armsWindow(state,guide))}</span>`:''}</div><small>${escape(armsPhase(guide.arms.type,lang))}</small>`;
 }
 function shortGuideTitle(id) {
-  if (state.seasonNumber===2 && POLAR_GUIDES[id]) return t(POLAR_GUIDES[id].title);
+  if (Object.hasOwn(POLAR_GUIDES,id)) return t(POLAR_GUIDES[id].title);
   if (id.startsWith('vs-') && WEEKDAYS.includes(id.slice(3))) return t(id.slice(3));
   if (id==='vs-secret-missions') return t('secretMissionsGuideTitle');
   if (id==='tech') return localizeTerms(TECH_GUIDE_TITLE,lang);
@@ -550,6 +550,11 @@ function seasonOneArchive() {
   const timeline=Object.entries(SEASON_CONTENT).map(([phase,items],index)=>details(index===0?t('pre'):index===9?t('post'):`${t('week')} ${index}`,list(items)+guideGallery(SEASON_GUIDES[phase]||[]),false,phase)).join('');
   return `<details class="st-details st-archive" data-disclosure="season-1-archive"><summary>${seasonTransitionText(lang,'archiveOpen')}</summary><div class="st-details-body"><h2>${seasonTransitionText(lang,'archiveTitle')}</h2><p class="st-status">${seasonTransitionText(lang,'archiveStatus')}</p>${paragraph('after')}<p>${seasonTransitionText(lang,'archiveText')}</p><a class="text-link" href="${guideHash(CELEBRATION_GUIDE_ID)}">${escape(shortGuideTitle(CELEBRATION_GUIDE_ID))}</a>${timeline}${section('timeline',seasonRoadmapDisclosure({phase:'POST_SEASON',week:9,seasonDay:57}))}</div></details>`;
 }
+function weekGuides(week){
+  if(week>=10&&week<=13)return ['s2-market'];
+  if(week>13)return ['s2-rewards'];
+  return polarWeekGuides(week);
+}
 function polarLabel(week) {
   return week===0?t('pre'):week>=9?t('s2End'):`${t('week')} ${week}`;
 }
@@ -623,13 +628,6 @@ function seasonWeekIsCurrent(week) {
   const range=String(week).match(/(\d+)\D+(\d+)/);
   return Boolean(range && state.week>=Number(range[1]) && state.week<=Number(range[2]));
 }
-function seasonGuideRoadmapLibrary(polar=false) {
-  const groups=polar?POLAR_WEEKS:[...SEASON_GUIDE_ROADMAP].sort((a,b)=>Number(seasonWeekIsCurrent(b.week))-Number(seasonWeekIsCurrent(a.week)));
-  return `<div class="guide-roadmap">${groups.map(group=>{
-    const current=polar?group.week===Math.min(state.week,9):seasonWeekIsCurrent(group.week);
-    return `<details class="guide-roadmap-week${current?' guide-roadmap-week--current':''}" data-disclosure="weeks-${polar?2:1}-${group.week}" data-search-group data-season-current="${current}"${current?' open':''}><summary>${polar?escape(polarLabel(group.week)):`${tx('week')} ${escape(group.week)}`}</summary><div class="guide-disclosures">${group.guides.map(seasonLibraryDisclosure).join('')}</div></details>`;
-  }).join('')}</div>`;
-}
 function seasonGuidePosition() {
   if (state.seasonDay<1 || state.seasonDay>56) return '';
   const milestone=milestones(state).find(item=>item.day===state.seasonDay);
@@ -639,25 +637,131 @@ function seasonGuidePosition() {
 function guideContextBar() {
   return `<div id="guide-context-bar" class="guide-context-bar" hidden><a href="#guides">${tx('backToGuides')}</a><strong data-guide-context-title></strong><button type="button" data-guide-top aria-label="${tx('backToTop')}">↑</button></div>`;
 }
+const specialGuides=new Map([
+  ['tech',techGuideDisclosure],['t10',t10GuideDisclosure],['train',trainGuideDisclosure],
+  ['black-market',blackMarketGuideDisclosure],[GOLD_GUIDE_ID,goldGuideDisclosure],
+  [GHOST_OPS_ID,ghostOpsGuideDisclosure],[HOT_DEALS_ID,hotDealsGuideDisclosure],
+  [TELEPORT_GUIDE_ID,teleportGuideDisclosure],[CELEBRATION_GUIDE_ID,seasonTransitionGuideDisclosure]
+]);
+const vsIds=[...WEEKDAYS.map(day=>'vs-'+day),'vs-secret-missions'];
+const archiveIds=[CELEBRATION_GUIDE_ID,...SEASON_GUIDE_ROADMAP.flatMap(group=>group.guides)];
+const catalog=[...ITEMS.alliance,...ITEMS.power,...vsIds,...Object.keys(POLAR_GUIDES),...ITEMS.economy,...archiveIds];
+function guideContent(id) {
+  if(specialGuides.has(id))return specialGuides.get(id)(id);
+  if(ITEMS.alliance.includes(id)||ITEMS.power.includes(id)||ITEMS.economy.includes(id))return practicalGuideDisclosure(id);
+  if(vsIds.includes(id))return guideDisclosure(id);
+  return seasonLibraryDisclosure(id);
+}
+// Build plain text only on the first search. Inert templates for the custom
+// layouts never fetch images or mount controls in the visible document.
+let cachedSearch;
+function guideIndex() {
+  const identity=lang+'-'+state.date;
+  if(cachedSearch?.identity===identity)return cachedSearch.index;
+  const entries=catalog.map(id=>{
+    const polar=POLAR_GUIDES[id], blocks=polar?.blocks||SEASON_LIBRARY_GUIDES[id]?.blocks||GUIDE_TEXT[id];
+    const terms=[guideSearchExtra(id),polar?'Season 2 Polar Storm '+polar.search:'',archiveIds.includes(id)?'Season 1 S1 archive':''];
+    let body='',headings='',sections=[];
+    if(blocks&&!['profession','s2-day-one','s2-preparation','s2-profession','s2-heat','s2-factories'].includes(id)){
+      headings=blocks.map(b=>t(b.heading)).join(' ');
+      body=blocks.map(b=>t(b.text)).join(' ');
+    }else{
+      const template=document.createElement('template');
+      template.innerHTML=guideContent(id);
+      const root=template.content.firstElementChild;
+      terms.push(root.dataset.searchExtra||'');
+      const textOf=el=>el.textContent.replace(/\s+/gu,' ').trim();
+      headings=[...root.querySelectorAll('h2,h3,h4,summary')].map(textOf).join(' ');
+      sections=[...root.querySelectorAll('[data-section-id]')].map(el=>({id:el.dataset.sectionId,text:textOf(el)}));
+      body=[...root.querySelectorAll('p,li,th,td,dt,dd,figcaption,summary,h2,h3,h4,strong,small')].map(textOf).join(' ');
+    }
+    return {id,title:shortGuideTitle(id),terms:terms.join(' '),headings,body,sections,archive:archiveIds.includes(id)};
+  });
+  const index=searchIndex(entries,LOCALES[lang]);
+  cachedSearch={identity,index};
+  return index;
+}
+function topicTitle(topic) {
+  return topic==='season'?t('season')+' 2':guideNavText(lang,topic);
+}
+function guideRow(id,match) {
+  const topic=archiveIds.includes(id)?harborCopy(lang).archive:topicTitle(guideTopicOf(id));
+  const subtitle=match?`<small>${escape(topic)}</small>`:'';
+  const excerpt=match?.excerpt?`<span class="result-excerpt">${escape(match.excerpt)}</span>`:'';
+  return `<a class="topic-row" data-guide-link="${escape(id)}" href="${guideHash(id,match?.section)}">
+    ${art(guideArt(id))}<span>${subtitle}<strong>${escape(shortGuideTitle(id))}</strong>${excerpt}</span><b aria-hidden="true">›</b></a>`;
+}
+const guideRows=ids=>ids.map(id=>guideRow(id)).join('');
+function groupRows(label,ids){
+  return ids.length?`<section class="topic-group"><h3>${escape(label)}</h3>${guideRows(ids)}</section>`:'';
+}
+function localBack(hash,label){
+  return `<a class="local-back" href="${escape(hash)}" data-local-back><span aria-hidden="true">‹</span> ${escape(label)}</a>`;
+}
+function archiveLink(){
+  return `<a class="text-link" data-disclosure="season-1-guide-archive" href="#guides/topic/season/archive">${escape(seasonTransitionText(lang,'archiveTitle'))} ›</a>`;
+}
+function weekLinks(base,chosen){
+  return `<nav class="week-links" aria-label="${tx('week')}">${POLAR_WEEKS.map(({week})=>
+    `<a data-route href="${base}/week/${week}"${week===chosen?' aria-current="page"':''}>${week>0&&week<9?new Intl.NumberFormat(LOCALES[lang]).format(week):escape(polarLabel(week))}</a>`).join('')}</nav>`;
+}
+function seasonWiki(){
+  if(route.archive){
+    return localBack('#guides/topic/season',topicTitle('season'))+
+      groupRows(harborCopy(lang).archive,[CELEBRATION_GUIDE_ID])+
+      SEASON_GUIDE_ROADMAP.map(g=>groupRows(t('week')+' '+g.week,g.guides)).join('');
+  }
+  const header=weekLinks('#guides/topic/season',route.week);
+  if(route.week!==undefined)return localBack('#guides/topic/season',topicTitle('season'))+header+
+    groupRows(polarLabel(route.week),weekGuides(route.week));
+  return header+Object.entries(POLAR_TOPICS).map(([key,ids])=>groupRows(t(key),ids)).join('')+archiveLink();
+}
+function topicRows(topic) {
+  if(topic==='season')return seasonWiki();
+  if(topic==='vs'){
+    const currentVsGuide='vs-'+state.weekday;
+    return guideRows([currentVsGuide,...vsIds.filter(id=>id!==currentVsGuide)]);
+  }
+  if(topic==='economy')return guideRows(ITEMS.economy);
+  const groups=Object.entries(TOPIC_GROUPS[topic]).map(([key,indexes])=>
+    groupRows(t(key),indexes.map(i=>ITEMS[topic][i]))).join('');
+  return groups+(topic==='power'?details(t('quickReference'),referenceLibrary(),false,'quick-reference'):'');
+}
+function guideReturn(id) {
+  const from=entry().from||'';
+  const parent=memberRoute(from);
+  const topic=guideTopicOf(id);
+  if(parent.query)return localBack(from,guideNavText(lang,'results'));
+  if(parent.view==='guides'&&parent.topic){
+    const label=parent.archive?harborCopy(lang).archive:parent.week!==undefined?polarLabel(parent.week):topicTitle(parent.topic);
+    return localBack(from,label);
+  }
+  if(['season','daily','vs','today','quick'].includes(parent.view))return localBack(from,
+    parent.view==='quick'?harborCopy(lang).quick:t(({today:'dayPlan',daily:'dayList',vs:'duelName'})[parent.view]||'season'));
+  return archiveIds.includes(id)?localBack('#guides/topic/season/archive',harborCopy(lang).archive):
+    localBack('#guides/topic/'+topic,topicTitle(topic));
+}
+function detailView(id){
+  const back=guideReturn(id);
+  const category=archiveIds.includes(id)?seasonTransitionText(lang,'archiveTitle'):topicTitle(guideTopicOf(id));
+  const categoryHash=archiveIds.includes(id)?'#guides/topic/season/archive':'#guides/topic/'+guideTopicOf(id);
+  const heading=`<header class="article-heading">${back}<h1>${escape(shortGuideTitle(id))}</h1>
+     ${back.includes('href="'+categoryHash+'"')?'':`<a class="article-category" href="${categoryHash}">${escape(category)}</a>`}</header>`;
+  return `${guideContextBar()}${notice()}<div class="guide-reader" data-guide-topic="${guideTopicOf(id)}">
+    ${heading}${guideContent(id)}
+    <nav class="article-exit">${back}${id===POLAR_STORM_GUIDE_ID?archiveLink():''}
+    <button type="button" data-guide-top>↑ ${tx('backToTop')}</button></nav></div>`;
+}
 function guides() {
-  const currentVsGuide='vs-'+state.weekday;
-  const vsGuides=[currentVsGuide,...WEEKDAYS.map(day=>'vs-'+day).filter(id=>id!==currentVsGuide),'vs-secret-missions'];
-  const search=`<label class="search">${tx('search')}<input type="search" id="search" autocomplete="off" value="${escape(guideSearchQuery)}"></label><p id="no-results" role="status" hidden>${tx('noResults')}</p>`;
-  const polar=state.seasonNumber===2;
-  const seasonLabel=polar?`${t('season')} 2 · Polar Storm`:undefined;
-  const archiveGroup={week:-1,guides:[CELEBRATION_GUIDE_ID,...SEASON_GUIDE_ROADMAP.flatMap(group=>group.guides)]};
-  const seasonGroups=polar?[...POLAR_WEEKS,archiveGroup]:SEASON_GUIDE_ROADMAP;
-  const landing=guideLanding({lang,escape,t,guideHash,shortTitle:shortGuideTitle,weekday:state.weekday,week:polar?Math.min(state.week,9):state.week,seasonGroups,seasonLabel,weekLabel:polar?polarLabel(state.week):undefined,weekdays:WEEKDAYS});
-  const practical=topic=>Object.entries(PRACTICAL_GUIDES).filter(([id])=>guideTopicOf(id)===topic).map(([id])=>practicalGuideDisclosure(id)).join('');
-  const disclosures=html=>`<div class="guide-disclosures">${html}</div>`;
-  const alliance=guideTopicSection('alliance',lang,escape,disclosures(practical('alliance')+ghostOpsGuideDisclosure()+teleportGuideDisclosure()+trainGuideDisclosure()));
-  const power=guideTopicSection('power',lang,escape,disclosures(practical('power')+techGuideDisclosure()+t10GuideDisclosure())+`<details class="guide-reference-extra" data-search-group><summary>${tx('quickReference')}</summary>${referenceLibrary()}</details>`);
-  const vs=guideTopicSection('vs',lang,escape,disclosures(vsGuides.map(guideDisclosure).join('')));
-  const seasonArchive=`<details class="guide-roadmap-week st-archive" data-search-group data-disclosure="season-1-guide-archive"><summary>${seasonTransitionText(lang,'archiveTitle')}</summary><div class="st-details-body"><p class="st-status">${seasonTransitionText(lang,'archiveStatus')}</p><p>${seasonTransitionText(lang,'archiveText')}</p>${polar?seasonTransitionGuideDisclosure(CELEBRATION_GUIDE_ID):''}${seasonGuideRoadmapLibrary()}</div></details>`;
-  const seasonContent=polar?seasonGuidePosition()+seasonGuideRoadmapLibrary(true)+seasonArchive:state.phase==='POST_SEASON'?disclosures(seasonTransitionGuideDisclosure(CELEBRATION_GUIDE_ID)+seasonTransitionGuideDisclosure(POLAR_STORM_GUIDE_ID))+seasonArchive:seasonGuidePosition()+seasonGuideRoadmapLibrary();
-  const season=guideTopicSection('season',lang,escape,seasonContent,seasonLabel);
-  const economy=guideTopicSection('economy',lang,escape,disclosures(practical('economy')+goldGuideDisclosure()+hotDealsGuideDisclosure()+blackMarketGuideDisclosure()));
-  return `${guideContextBar()}<h1 class="port-section">${tx('guides')}</h1>${notice()}${search}${landing}<div class="guide-library">${alliance}${power}${vs}${season}${economy}</div>`;
+  if(route.guideId && catalog.includes(route.guideId))return detailView(route.guideId);
+  const missing=route.invalid||!!route.guideId;
+  if(missing)guideTopicSelected='';
+  const search=`<div class="library-search"><label class="sr-only" for="search">${tx('search')}</label>
+    <input type="search" id="search" autocomplete="off" placeholder="${tx('search')}" value="${escape(guideSearchQuery)}">
+    <button type="button" data-clear-search aria-label="${tx('clearSearch')}" hidden>×</button></div><p id="no-results" role="status" hidden>${tx('noResults')}</p>`;
+  const featured=state.seasonNumber===2?weekGuides(state.week)[0]:state.week>8?CELEBRATION_GUIDE_ID:SEASON_GUIDE_ROADMAP.find(group=>seasonWeekIsCurrent(group.week))?.guides[0];
+  const landing=guideLanding({lang,escape,guideHash,shortTitle:shortGuideTitle,weekday:state.weekday,seasonLabel:topicTitle('season'),featured});
+  return `<h1 class="port-section">Wiki &amp; ${tx('guides')}</h1>${notice()}${missing?paragraph('missingGuide'):''}${search}${landing}<div class="guide-library"></div>`;
 }
 function adminView(){
   return '<div id="native-officer-root" aria-live="polite"></div>';
@@ -677,7 +781,10 @@ function syncChrome() {
   document.querySelector('#language').value = lang;
   document.querySelector('#override').textContent = t('override');
   document.querySelector('#honest').textContent = t('honest');
-  document.querySelector('.site-footer small').textContent = `RZSN · Rising Sun · Luna · ${BUILD_VERSION}`;
+  document.querySelector('#build-version').textContent=BUILD_VERSION;
+  firstVisitDismiss.setAttribute('aria-label',t('closeControl'));
+  dismissPicture.setAttribute('aria-label',t('closeControl'));
+  zoom.setAttribute('aria-label',t('zoomImage'));
   syncThemeControls();
   const adminUrl = ALLIANCE_CONFIG.adminUrl;
   if (adminUrl && (adminUrl==='#admin' || /^https:\/\//i.test(adminUrl) || /^\/(?:admin|command-center)\/$/.test(adminUrl))) {
@@ -752,6 +859,21 @@ function openDirectGuide(guideId,{sectionId='',scroll=true}={}) {
   if (!target) return false;
   target.hidden=false;
   target.open=true;
+  target.querySelector(':scope > summary').hidden=true;
+  const lead=target.querySelector('.guide-text__block-body p, .practical-lead, .tech-guide-shell p, article p');
+  if(lead)lead.classList.add('reader-lead');
+  const related=target.querySelector('.roadmap-guide-links');
+  const visuals=target.querySelector('.guide-card__visuals');
+  if(visuals && related)visuals.after(related);
+  const links=target.querySelector('.guide-share-row');
+  if(links)target.append(links);
+  main.querySelectorAll('table').forEach(table=>{
+    const scroller=table.parentElement;
+    scroller.tabIndex=0;
+    scroller.setAttribute('role','region');
+    scroller.setAttribute('aria-label',shortGuideTitle(guideId));
+    scroller.classList.add('reader-table');
+  });
   for(let parent=target.parentElement;parent;parent=parent.parentElement){
     if(parent.matches('.guide-roadmap-week'))parent.open=true;
     if(parent.matches('[data-guide-topic]'))parent.hidden=false;
@@ -759,9 +881,19 @@ function openDirectGuide(guideId,{sectionId='',scroll=true}={}) {
   let scrollTarget=target;
   if (sectionId) {
     const nested=[...target.querySelectorAll('[data-section-id]')].find(el=>el.dataset.sectionId===sectionId);
-    if (nested) { nested.hidden=false; nested.open=true; scrollTarget=nested; }
+    if(nested) {
+      for(let node=nested;node&&node!==target;node=node.parentElement){
+        if(node.matches('details')){node.hidden=false;node.open=true;}
+      }
+      scrollTarget=nested;
+    }
   }
-  if (scroll) requestAnimationFrame(()=>scrollTarget.scrollIntoView({behavior:'auto',block:'start',inline:'nearest'}));
+  if(scroll){
+    const start=scrollTarget===target?main.querySelector('h1'):scrollTarget.querySelector('summary')||scrollTarget;
+    if(start){start.tabIndex=-1;start.focus({preventScroll:true});}
+    if(scrollTarget===target)window.scrollTo(0,0);
+    else requestAnimationFrame(()=>scrollTarget.scrollIntoView({block:'start',inline:'nearest'}));
+  }
   return true;
 }
 function decorateGuidePreviews() {
@@ -779,7 +911,7 @@ function decorateGuidePreviews() {
     );
     const previewNode=source?.querySelector('p:not(.guide-text__label),li');
     const previewText=previewNode?.textContent.replace(/\s+/g,' ').trim();
-    if (previewText) {
+    if (previewText && !details.matches('.guide-reader > .guide-disclosure')) {
       const preview=document.createElement('span');
       preview.className='disclosure-preview';
       preview.setAttribute('aria-hidden','true');
@@ -805,32 +937,26 @@ function setupGuideContextBar() {
   const openGuide=main.querySelector('.guide-disclosure[open][data-guide-id]');
   if (!openGuide) { bar.hidden=true; return; }
   const summary=openGuide.querySelector(':scope > summary');
+  const back=main.querySelector('.article-heading .local-back');
+  if(back)bar.querySelector('a').replaceWith(back.cloneNode(true));
   const title=summary?.querySelector('.disclosure-title')?.textContent?.trim() || summary?.textContent?.trim() || '';
   const titleEl=bar.querySelector('[data-guide-context-title]');
   if (titleEl) titleEl.textContent=title;
   guideContextObserver=new IntersectionObserver(entries=>{
     bar.hidden=!openGuide.open || entries[0]?.boundingClientRect.bottom>0;
   },{threshold:0,rootMargin:'-8px 0px 0px 0px'});
-  if (summary) guideContextObserver.observe(summary);
-}
-function highlightGuideLabel(element,query) {
-  if (!element) return;
-  const base=element.dataset.searchLabel || element.textContent || '';
-  if (!element.dataset.searchLabel) element.dataset.searchLabel=base;
-  element.replaceChildren();
-  if (!query) { element.textContent=base; return; }
-  const lower=base.toLocaleLowerCase(LOCALES[lang]);
-  const needle=query.toLocaleLowerCase(LOCALES[lang]);
-  const index=lower.indexOf(needle);
-  if (index<0) { element.textContent=base; return; }
-  element.append(document.createTextNode(base.slice(0,index)));
-  const mark=document.createElement('mark');
-  mark.textContent=base.slice(index,index+needle.length);
-  element.append(mark,document.createTextNode(base.slice(index+needle.length)));
+  if (summary) guideContextObserver.observe(main.querySelector('h1')||summary);
 }
 function applyGuideFilters() {
-  if(currentView!=='guides')return;
-  updateGuideLibrary(main,{topic:guideTopicSelected,query:guideSearchQuery,locale:LOCALES[lang],resultText:guideNavText(lang,'count')});
+  if(currentView!=='guides'||!main.querySelector('.guide-library'))return;
+  const query=guideSearchQuery.trim();
+  const results=query?rankGuides(guideIndex(),query,LOCALES[lang]):[];
+  const topic=guideTopicSelected;
+  const title=route.archive?seasonTransitionText(lang,'archiveTitle'):topic?topicTitle(topic):'';
+  const rows=query?results.slice(0,resultLimit).map(match=>guideRow(match.id,match)).join('')+
+    (results.length>resultLimit?`<button type="button" class="more-guides" data-more-results>${tx('moreResults')}</button>`:''):
+    topic?guideTopicSection(topic,lang,escape,topicRows(topic),title):'';
+  updateGuideLibrary(main,{topic,query,lang,results,rows,labels:{results:guideNavText(lang,'results')}});
 }
 // Save only navigation state, never member data. Hash URLs keep direct links
 // portable while the history entry remembers the exact local reading position.
@@ -879,7 +1005,8 @@ function visit(hash,options={}){
   render({focus:!options.preserve,preserve:options.preserve});
 }
 function locationChanged(){
-  if(renderedHash===location.hash)return;
+  if(renderedHash===location.hash){handleDialogHistory();return;}
+  dismissDialog();
   menu.open=false;
   render({focus:true,restore:true});
 }
@@ -946,7 +1073,11 @@ function render({focus=false,preserve=false,restore=false}={}) {
     });
   }
 
-  if (open) main.querySelectorAll('[data-disclosure]').forEach(el=>{el.open=open.has(el.dataset.disclosure);});
+  if(currentView==='guides')applyGuideFilters();
+  main.querySelectorAll('main details:not([data-disclosure])').forEach((el,i)=>{
+    el.dataset.disclosure=el.dataset.sectionId||('inline-'+i);
+  });
+  if (open) main.querySelectorAll('details[data-disclosure]').forEach(el=>{el.open=open.has(el.dataset.disclosure);});
   decorateGuidePreviews();
   syncTaskState();
   if(currentView==='daily' && !open) {
@@ -955,10 +1086,12 @@ function render({focus=false,preserve=false,restore=false}={}) {
   }
   syncChrome();
   document.title = `${(['home','quick'].includes(currentView)?harborCopy(lang)[currentView]:t(currentView==='daily'?'tasks':currentView))}${currentView==='season'&&state.seasonNumber===2?' 2 · Polar Storm':''} · RZSN Member Hub`;
-  if (currentView==='guides') applyGuideFilters();
   if(currentView==='vs')main.querySelector('[data-day][aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   const directGuide=openDirectGuide(route.guideId,{sectionId:route.sectionId,scroll:saved?.y===undefined});
-  if (currentView==='guides') requestAnimationFrame(setupGuideContextBar);
+  if(currentView==='guides' && directGuide) {
+    document.title=shortGuideTitle(route.guideId)+' · RZSN';
+    requestAnimationFrame(setupGuideContextBar);
+  }
   else guideContextObserver?.disconnect();
   if (location.hash==='#season/archive') {
     const archive=main.querySelector('[data-disclosure="season-1-archive"]');
@@ -1034,15 +1167,89 @@ themeOptions.addEventListener('click',event=>{
   setupThemeChosen=true;
   setTheme(button.value);
 });
+const picture=document.querySelector('#image-dialog');
+const large=picture.querySelector('img');
+const zoom=picture.querySelector('[data-zoom]');
+const retry=picture.querySelector('[data-picture-retry]');
+const dismissPicture=picture.querySelector('[data-dismiss-picture]');
+let opener=null;
+function changeZoom(on) {
+  zoom.setAttribute('aria-pressed',String(on));
+  zoom.textContent=on?'−':'+';
+  large.classList.toggle('zoomed',on);
+}
+function displayDialog(trigger,imageLink){
+  opener=trigger;
+  if(!imageLink){languageDialog.showModal();return;}
+  const img=imageLink.querySelector('img');
+  const label=img.alt||main.querySelector('h1')?.textContent||'RZSN';
+  picture.querySelector('#picture-title').textContent=label;
+  large.alt=label;
+  large.hidden=false;
+  retry.hidden=true;
+  zoom.disabled=false;
+  changeZoom(false);
+  large.src=imageLink.href;
+  picture.showModal();
+  large.parentElement.scrollTop=large.parentElement.scrollLeft=0;
+}
+function startDialog(trigger,imageLink=null){
+  remember();
+  const modal=imageLink?{image:imageLink.hash||imageLink.getAttribute('href')}:{settings:true};
+  history.pushState({...history.state,harbor:{...entry(),modal}},'');
+  displayDialog(trigger,imageLink);
+}
+function closeDialog(){
+  if(entry().modal)history.back();
+  else dismissDialog();
+}
+function dismissDialog(){
+  if(picture.open){picture.close();large.removeAttribute('src');}
+  if(languageDialog.open)languageDialog.close();
+  opener?.focus({preventScroll:true});
+  opener=null;
+}
+function handleDialogHistory(){
+  if(picture.open||languageDialog.open)dismissDialog();
+  const modal=entry().modal;
+  if(modal?.settings)displayDialog(settingsOpen);
+  if(modal?.image){
+    const link=[...main.querySelectorAll('figure a')].find(a=>a.getAttribute('href')===modal.image);
+    if(link)displayDialog(link,link);
+  }
+}
+picture.addEventListener('cancel',e=>{e.preventDefault();closeDialog();});
+dismissPicture.addEventListener('click',closeDialog);
+zoom.addEventListener('click',()=>changeZoom(!large.classList.contains('zoomed')));
+large.addEventListener('click',()=>zoom.click());
+large.addEventListener('error',()=>{
+  if(!picture.open)return;
+  large.hidden=true;zoom.disabled=true;retry.hidden=false;
+  picture.querySelector('#picture-title').textContent=t('imageUnavailable');
+});
+retry.addEventListener('click',()=>{
+  picture.querySelector('#picture-title').textContent=large.alt;
+  large.hidden=false;zoom.disabled=false;retry.hidden=true;large.src=large.src;
+});
+main.addEventListener('click',event=>{
+  const link=event.target.closest('figure a');
+  if(!link||!link.querySelector('img')||!link.getAttribute('href')?.startsWith('/assets/member/')||
+    event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  startDialog(link,link);
+});
 setupContinue.addEventListener('click',()=>{
   if (!setupLanguageChosen || !setupThemeChosen) return;
   storage.set('rzsn-language',lang);
-  languageDialog.close();
+  closeDialog();
 });
-settingsOpen.addEventListener('click',()=>{menu.open=false;languageDialog.showModal();});
-firstVisitSettings.addEventListener('click',()=>{firstVisitNote.hidden=true;languageDialog.showModal();});
+settingsOpen.addEventListener('click',()=>{menu.open=false;startDialog(menu.querySelector('summary'));});
+document.querySelector('#about-storage').addEventListener('click',event=>{
+  document.querySelector('.settings-about').open=true;startDialog(event.currentTarget);
+});
+firstVisitSettings.addEventListener('click',()=>{firstVisitNote.hidden=true;startDialog(document.querySelector('#language'));});
 firstVisitDismiss.addEventListener('click',()=>{firstVisitNote.hidden=true;storage.set('rzsn-first-visit-note',true);});
-languageDialog.addEventListener('cancel',event=>{event.preventDefault();languageDialog.close();});
+languageDialog.addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
 themeToggle.addEventListener('click',()=>{
   setupThemeChosen=true;
   setTheme(activeTheme==='dark'?'light':'dark');
@@ -1081,8 +1288,9 @@ async function copyGuideLink(url) {
   input.style.opacity='0';
   document.body.append(input);
   input.select();
-  document.execCommand('copy');
-  input.remove();
+  try {
+    if(!document.execCommand?.('copy'))throw new Error('Clipboard unavailable');
+  } finally {input.remove();}
 }
 main.addEventListener('click',async event=>{
   const button=event.target.closest('[data-share-guide]');
@@ -1109,7 +1317,13 @@ main.addEventListener('click',async event=>{
         const previous=button.textContent;
         button.textContent=t('linkCopied');
         setTimeout(()=>{if(button.isConnected) button.textContent=previous;},1600);
-      } catch {}
+      } catch {
+        const input=document.createElement('input');
+        input.readOnly=true;input.value=url;input.type='url';
+        input.setAttribute('aria-label',t('shareGuide'));
+        button.parentElement.querySelector('input[type="url"]')?.remove();
+        button.after(input);input.select();
+      }
     }
   }
 });
@@ -1204,6 +1418,15 @@ main.addEventListener('click',event=>{
     render({focus:true});
     return;
   }
+  if(event.target.closest('[data-clear-search]')){
+    const input=main.querySelector('#search');input.value='';
+    input.dispatchEvent(new window.Event('input',{bubbles:true}));input.focus();return;
+  }
+  if(event.target.closest('[data-more-results]')){
+    const previous=resultLimit;
+    resultLimit+=8;applyGuideFilters();
+    main.querySelectorAll('[data-guide-link]')[previous]?.focus({preventScroll:true});return;
+  }
   const category=event.target.closest('[data-guide-topic-select]');
   if(category){
     guideTopicSelected=category.dataset.guideTopicSelect;
@@ -1228,7 +1451,7 @@ main.addEventListener('click',event=>{
   const top=event.target.closest('[data-guide-top]');
   if (top) {
     const openGuide=main.querySelector('.guide-disclosure[open][data-guide-id]');
-    (openGuide || main).scrollIntoView({behavior:'smooth',block:'start'});
+    (main.querySelector('h1') || openGuide || main).scrollIntoView({behavior:'smooth',block:'start'});
     return;
   }
   if (event.target.closest('.guide-disclosure>summary')) requestAnimationFrame(()=>setTimeout(setupGuideContextBar,0));
@@ -1263,4 +1486,5 @@ if ('serviceWorker' in navigator && location.protocol==='https:') {
 }
 
 render({restore:true});
-if (languagePreference.detected && !storage.get('rzsn-first-visit-note',false)) firstVisitNote.hidden=false;
+if(entry().modal)handleDialogHistory();
+if (languagePreference.detected && currentView==='home' && !storage.get('rzsn-first-visit-note',false)) firstVisitNote.hidden=false;

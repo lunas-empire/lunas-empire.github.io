@@ -1,46 +1,65 @@
-import {guideSearchExtra, GUIDE_TOPIC_ORDER} from './guide-library-nav.js';
-const fold=(value,locale)=>String(value||'').toLocaleLowerCase(locale).normalize('NFKD').replace(/\p{M}/gu,'');
-export function updateGuideLibrary(main,{topic='',query='',locale='en-US',resultText='results'}={}){
- const needle=fold(query.trim(),locale), searching=needle.length>0;
- const browsing=searching||GUIDE_TOPIC_ORDER.includes(topic);
- main.querySelector('.guide-library')?.classList.toggle('guide-library--search',searching);
- main.querySelector('[data-guide-featured]')?.toggleAttribute('hidden',browsing);
- main.querySelector('[data-guide-home]')?.toggleAttribute('hidden',browsing);
- main.querySelector('[data-guide-browse-controls]')?.toggleAttribute('hidden',!browsing);
- let matches=0,visibleGuides=0;
- for(const section of main.querySelectorAll('[data-guide-topic]')){
-   const relevant=searching||section.dataset.guideTopic===topic;
-   section.hidden=!relevant;
-   if(!relevant)continue;
-   let sectionMatches=0,sectionTitleMatches=0;
-   for(const item of section.querySelectorAll('[data-filter-item]')){
-     const extra=(item.dataset.searchExtra||'')+' '+guideSearchExtra(item.dataset.guideId);
-     const title=item.querySelector(':scope > summary > .disclosure-title')?.textContent||item.querySelector(':scope > summary')?.textContent||item.querySelector('dt')?.textContent||'';
-     const titleMatch=fold(title+' '+extra,locale).includes(needle);
-     const fullMatch=!searching||titleMatch||fold(item.textContent,locale).includes(needle);
-     item.hidden=!fullMatch;
-     if(item.matches('.guide-disclosure')){
-       item.style.order=searching&&!titleMatch?'1':'0';
-       item.classList.toggle('guide-disclosure--search-match',searching&&titleMatch);
-       if(searching)item.open=false;
-       if(!item.hidden)visibleGuides++;
-       if(searching&&titleMatch&&!item.hidden)sectionTitleMatches++;
-     }
-     if(!item.hidden){matches++;sectionMatches++;}
-   }
-   for(const group of section.querySelectorAll('[data-search-group]')){
-     const hasVisible=Boolean(group.querySelector('[data-filter-item]:not([hidden])'));
-     group.hidden=!hasVisible;
-     if(searching&&hasVisible&&group.matches('details'))group.open=true;
-   }
-   if(searching){section.hidden=sectionMatches===0;section.style.order=sectionTitleMatches?'0':'1';}
-   else section.style.order='';
- }
- const noResults=main.querySelector('#no-results');
- if(noResults)noResults.hidden=!searching||matches>0;
- const count=main.querySelector('#guide-results-count');
- if(count){
-   count.textContent=searching?visibleGuides+' '+resultText:topic?(main.querySelectorAll('[data-guide-topic="'+topic+'"] .guide-disclosure:not([hidden])').length+' '+resultText):'';
- }
- return {searching,matches,visibleGuides};
+// Preserve vowel signs in Khmer/Thai. Accent folding is limited to Latin letters.
+function fold(value,locale) {
+  return String(value||'').normalize('NFKD').toLocaleLowerCase(locale)
+    .replace(/(\p{Script=Latin})\p{M}+/gu,'$1').normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
+}
+const primary={
+  's2-heat':['ofen','hochofen','furnace','fourneau','forno','печь','піч','炉','용광로','فرن','tungku'],
+  's2-alliance':['kohle','coal','charbon','carbone','carvão','steenkool','вугілля','石炭','석탄','فحم','batu bara'],
+  'vs-monday':['radar','радар','レーダー','레이더','رادار'],
+  'drone-chips-components':['drohne','drone','drohnen','дрон','ドローン','드론','طائرة مسيرة'],
+  'ur-gear-blueprints':['blueprint','blueprints','bauplan','baupläne','schema','plano'],
+  'ghost-ops':['ghost ops','ghostops'],'train':['zug','train','allianzzug','потяг','列車','열차','قطار'],
+  'store-buy-priorities':['vip','honor shop','ehrenladen'],
+  tech:['forschung','research','technologie','recherche','ricerca','дослідження','研究','연구','البحث'],
+  'polar-storm':['season 2','season2','saison 2','s2','polar storm'],
+  'black-market':['black market','schwarzmarkt','marché noir','mercado negro','mercato nero'],
+  t10:['t10','tier 10','unit x','unitx']
+};
+export function searchIndex(entries,locale) {
+  return entries.map(item=>{
+    const clean=value=>fold(value,locale);
+    const title=clean(item.title),id=clean(item.id);
+    const terms=clean(item.terms),headings=clean(item.headings),body=clean(item.body);
+    const sections=(item.sections||[]).map(section=>({...section,folded:clean(section.text)}));
+    return {item,title,id,terms,headings,body,sections,aliases:(primary[item.id]||[]).map(clean)};
+  });
+}
+export function rankGuides(index,query,locale){
+  const needle=fold(query,locale);
+  if(!needle)return [];
+  const tokens=needle.split(' ');
+  const archive=/\b(?:season 1|saison 1|s1|archive?|historical)\b/u.test(needle);
+  const hits=[];
+  for(const {item,id,title,terms,headings,body,sections,aliases} of index){
+    const words=` ${title} `;
+    const all=[title,id,terms,headings,body,...aliases].join(' ');
+    const score=title===needle||id===needle||aliases.includes(needle)?0:
+      title.startsWith(needle)?1:words.includes(' '+needle+' ')?2:
+      title.includes(needle)||terms.includes(needle)||id.includes(needle)?3:
+      headings.includes(needle)?4:body.includes(needle)?5:
+      tokens.every(token=>all.includes(token))?6:Infinity;
+    if(!Number.isFinite(score))continue;
+    const section=sections.find(s=>s.folded.includes(needle));
+    const text=section?.text||item.body||'';
+    const offset=Math.max(0,fold(text,locale).indexOf(needle)-32);
+    const excerpt=(offset?'…':'')+text.slice(offset,offset+120).trim()+(text.length>offset+120?'…':'');
+    hits.push({...item,excerpt,section:section?.id,score:score+(item.archive&&!archive?10:0)});
+  }
+  return hits.sort((a,b)=>a.score-b.score);
+}
+export function updateGuideLibrary(main,{topic,query,lang,results,limit,rows,labels}) {
+  const searching=Boolean(query.trim());
+  const browsing=searching||Boolean(topic);
+  main.querySelector('[data-guide-featured]')?.toggleAttribute('hidden',browsing);
+  main.querySelector('[data-guide-home]')?.toggleAttribute('hidden',browsing);
+  main.querySelector('[data-guide-browse-controls]')?.toggleAttribute('hidden',!browsing);
+  main.querySelector('[data-clear-search]')?.toggleAttribute('hidden',!query);
+  const noResults=main.querySelector('#no-results');
+  if(noResults)noResults.hidden=!searching||!!results.length;
+  const count=main.querySelector('#guide-results-count');
+  if(count)count.textContent=searching?labels.results+' · '+new Intl.NumberFormat(lang).format(results.length):'';
+  const content=main.querySelector('.guide-library');
+  if(content)content.innerHTML=rows;
 }

@@ -217,7 +217,7 @@ export function teleportGuideHtml(lang,escape){
  const warnings=(value)=>'<ul class="teleport-warnings">'+value.split('||').map(s=>'<li>'+e(s)+'</li>').join('')+'</ul>';
  const photo=(name,description,source)=> {
   const src='/assets/member/teleport/'+name;
-  return '<figure class="teleport-photo"><a href="'+src+'" target="_blank" rel="noopener noreferrer"><img src="'+src+'" loading="lazy" decoding="async" alt="'+e(description)+'"></a><figcaption><a href="'+source+'" target="_blank" rel="noopener noreferrer">'+e(description)+'</a></figcaption></figure>';
+  return '<figure class="teleport-photo"><a href="'+src+'" target="_blank" rel="noopener noreferrer"><img src="'+src+'" '+(src.endsWith('.png')?'width="1080" height="1920"':'width="600" height="450"')+' loading="lazy" decoding="async" alt="'+e(description)+'"></a><figcaption><a href="'+source+'" target="_blank" rel="noopener noreferrer">'+e(description)+'</a></figcaption></figure>';
  };
  const vs=c[3].split('||'),season=c[5].split('||');
  const vsGallery='<div class="teleport-photos teleport-photos--vs">'+

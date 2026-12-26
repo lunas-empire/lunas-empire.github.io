@@ -1,6 +1,6 @@
 // Guide library navigation. Keep category identity independent of translated guide names.
 export const GUIDE_TOPIC_ORDER=Object.freeze(['alliance','power','vs','season','economy']);
-const ITEMS=Object.freeze({
+export const ITEMS=Object.freeze({
   alliance:Object.freeze(['generals-trial','zombie-siege','marshals-guard','rally-combat-fundamentals','desert-storm','alliance-tech-donations','ghost-ops','free-teleport','train']),
   power:Object.freeze(['hero-squad-formations','drone-chips-components','ur-gear-blueprints','waterfall-troop-training','minister-capitol-buffs','tech','t10']),
   economy:Object.freeze(['store-buy-priorities','gold-farming','hot-deals-events','black-market'])
@@ -16,6 +16,31 @@ export function guideTopicCount(topic,seasonGroups,weekdays){
   if(topic==='vs')return weekdays.length+1;
   if(topic==='season')return seasonGroups.reduce((sum,group)=>sum+group.guides.length,0);
   return 0;
+}
+export const TOPIC_GROUPS=Object.freeze({
+  alliance:{allianceEvents:[0,1,2,4],teamwork:[3,5],travel:[8,6,7]},
+  power:{heroesGear:[0,2],troopPower:[1,3],development:[5,6,4]}
+});
+export const POLAR_TOPICS=Object.freeze({
+  prep:['polar-storm','s2-preparation','s2-day-one'],
+  survival:['s2-factories','s2-heat','s2-temperature','s2-cold','s2-virus','s2-purge','s2-dig-sites','s2-supplies','s2-dishes'],
+  polarAlliance:['s2-alliance','s2-city','s2-weapons','s2-beasts','s2-factions','s2-war','s2-pvp','s2-nuclear','s2-showdown','s2-duel'],
+  schedule:['s2-profession','s2-violet','s2-rewards','s2-oil','s2-market']
+});
+export function guideArt(id){
+  if(id.startsWith('vs-'))return {sunday:0,monday:16,tuesday:4,wednesday:3,thursday:10,friday:18,saturday:5}[id.slice(3)]??11;
+  const cells={
+    train:17,'ghost-ops':11,'free-teleport':14,'generals-trial':18,'zombie-siege':21,'marshals-guard':10,
+    'rally-combat-fundamentals':6,'desert-storm':22,'alliance-tech-donations':19,
+    'hero-squad-formations':10,'drone-chips-components':16,'ur-gear-blueprints':11,
+    'waterfall-troop-training':18,'minister-capitol-buffs':2,tech:3,t10:19,
+    'store-buy-priorities':13,'gold-farming':1,'hot-deals-events':12,'black-market':20,
+    's2-heat':8,'s2-alliance':8,'s2-dig-sites':8,'s2-city':22,'s2-beasts':21,'s2-dishes':9,
+    's2-violet':10,'s2-rewards':13,'s2-market':13,'s2-pvp':6,'s2-war':6,'s2-duel':6,'s2-virus':3,
+    's2-factories':4,'s2-preparation':0,'s2-supplies':1,'s2-profession':19,'s2-weapons':10,
+    virus:3,weather:7,serum:3,cityClash:22,rewards:13,profession:19,legion:6,farmsVri:1,warDeclaration:6
+  };
+  return cells[id]??(id.startsWith('s2-')||id==='polar-storm'?7:11);
 }
 const SEARCH_SYNONYMS={
  't10':'unit x tier 10 truppenforschung spezialkräfte special forces',

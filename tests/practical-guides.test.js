@@ -95,13 +95,16 @@ test('jsdom route smoke opens every practical guide disclosure',async()=>{
     win.localStorage.setItem('rzsn-language',JSON.stringify('en'));
     await import(`../assets/app.js?practical-route-smoke=${Date.now()}`);
     for(const id of PRACTICAL_GUIDE_IDS) {
+      if(win.location.hash!==guideHash(id))await new Promise(resolve=>{
+        win.addEventListener('hashchange',resolve,{once:true});win.location.hash=guideHash(id);
+      });
       const target=win.document.querySelector(`[data-guide-id="${id}"]`);
       assert.ok(target,`${id}: rendered`);
       assert.equal(target.dataset.guideCategory,PRACTICAL_GUIDES[id].category,`${id}: filter`);
+      assert.ok(target.open,id+' opened');
+      assert.ok(target.querySelector('[data-share-guide="'+id+'"]'),id+' share');
+      assert.equal(win.document.querySelectorAll('[data-guide-id]').length,1);
     }
-    const first=win.document.querySelector('[data-guide-id="hero-squad-formations"]');
-    assert.ok(first.open,'direct route opens the requested guide');
-    assert.ok(first.querySelector('[data-share-guide="hero-squad-formations"]'),'share action');
   } finally {
     dom.window.close();
     for(const [key,descriptor] of saved) {

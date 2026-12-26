@@ -113,5 +113,5 @@ export function practicalGuideHtml(id,lang,escape,{guideHref,relatedTitle}={}){
     ? `<p class="practical-related"><a href="${e(guideHref(guide.related))}">${e(relatedTitle(guide.related))} →</a></p>`:'';
   const sources=`<footer class="practical-sources">${guide.sources.map(([title,url])=>`<a href="${e(url)}" target="_blank" rel="noopener noreferrer">${e(title)}</a>`).join(' · ')}</footer>`;
   if(id==='desert-storm') return `<div class="practical-guide">${allianceStrategy}${related}${sources}</div>`;
-  return `<div class="practical-guide">${picture}<p class="practical-lead">${e(copy.overview)}</p>${comparison(id,lang,labels,e)}<p class="practical-advice">${e(copy.decision)}</p><p class="practical-note">${e(copy.caution)}</p>${allianceStrategy}${related}${sources}</div>`;
+  return `<div class="practical-guide"><p class="practical-lead">${e(copy.overview)}</p>${picture}${comparison(id,lang,labels,e)}<p class="practical-advice">${e(copy.decision)}</p><p class="practical-note">${e(copy.caution)}</p>${allianceStrategy}${related}${sources}</div>`;
 }

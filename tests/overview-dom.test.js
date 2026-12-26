@@ -87,10 +87,11 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
     await nav('#guides');
     assert.equal(win.document.querySelectorAll('[data-guide-topic-select]').length,5,'five topic categories replace old filters');
     assert.equal(q('[data-guide-home]').hidden,false,'category selection visible initially');
-    assert.equal(q('[data-guide-topic="power"]').hidden,true,'topic guides initially collapsed');
+    assert.equal(q('[data-guide-topic="power"]'),null,'topic guides are lazy');
+    assert.ok(win.document.querySelectorAll('main *').length<500);
     q('#search').value='Mason';q('#search').dispatchEvent(new win.Event('input',{bubbles:true}));
-    assert.equal(q('[data-guide-id="mason"]').hidden,false);
-    assert.equal(q('[data-guide-id="mason"]').open,false);
+    assert.equal(q('[data-guide-link="mason"]').hash,'#guides/mason');
+    assert.equal(q('[data-guide-id]'),null);
     await nav('#guides/tech/mastery');
     assert.ok(q('[data-guide-id="tech"]').open);
     assert.ok(q('[data-section-id="mastery"]').open);
