@@ -780,7 +780,7 @@ export function goldGuideHtml(lang,escape){
  const c=goldGuideCopy(lang),e=escape;
  const actions=GOLD_QUICK[lang]||GOLD_QUICK.en;
  const [listHeading,noteHeading,explanation]=GOLD_SHORT_LABELS[lang]||GOLD_SHORT_LABELS.en;
- const img='<figure class="gold-photo"><a href="/assets/member/gold-guide/gold-mine.png" target="_blank" rel="noopener noreferrer"><img src="/assets/member/gold-guide/gold-mine.png" width="512" height="512" decoding="async" loading="lazy" alt="'+e(c[25])+'"></a><figcaption>'+e(c[25])+' · <a href="https://lastwarsurvival.com/buildings" target="_blank" rel="noopener noreferrer">Last War Survival</a></figcaption></figure>';
+ const img='<figure class="gold-photo"><a href="/assets/member/gold-guide/gold-mine.png" target="_blank" rel="noopener noreferrer"><img src="/assets/member/gold-guide/gold-mine.png" width="581" height="430" decoding="async" loading="lazy" alt="'+e(c[25])+'"></a><figcaption>'+e(c[25])+' · <a href="https://lastwarsurvival.com/buildings" target="_blank" rel="noopener noreferrer">Last War Survival</a></figcaption></figure>';
  const sources=SOURCE_LINKS.map(([name,url])=>'<a href="'+e(url)+'" target="_blank" rel="noopener noreferrer">'+e(name)+'</a>').join(' · ');
  return '<div class="gold-guide gold-guide--quick"><div class="gold-intro"><p class="practical-lead">'+e(c[1])+'</p>'+img+'</div>'+
  '<section class="gold-section gold-section--quick"><h3>'+e(listHeading)+'</h3><ul class="gold-guide-list gold-quick-list">'+actions.map(tip=>'<li>'+format(tip,e)+'</li>').join('')+'</ul></section>'+

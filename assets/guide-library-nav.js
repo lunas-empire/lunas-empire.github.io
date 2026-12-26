@@ -64,3 +64,26 @@ const SEARCH_SYNONYMS={
  'profession':'beruf engineer kriegsherr war leader'
 };
 export function guideSearchExtra(id){return SEARCH_SYNONYMS[id]||'';}
+
+
+// Shortcuts complement the editorial links already present in individual guides.
+export const MORE_READING=Object.freeze({
+  'generals-trial':'rally-combat-fundamentals','zombie-siege':'marshals-guard',
+  'marshals-guard':'rally-combat-fundamentals','desert-storm':'free-teleport',
+  'ghost-ops':'vs-secret-missions','free-teleport':'vs-saturday',train:'store-buy-priorities',
+  'hero-squad-formations':'ur-gear-blueprints','drone-chips-components':'vs-monday',
+  tech:'t10',t10:'tech','black-market':'store-buy-priorities','hot-deals-events':'black-market',
+  'gold-farming':'store-buy-priorities','vs-sunday':'vs-monday','vs-monday':'drone-chips-components',
+  'vs-tuesday':'minister-capitol-buffs','vs-wednesday':'tech','vs-thursday':'ghost-ops',
+  'vs-friday':'waterfall-troop-training','vs-saturday':'free-teleport','vs-secret-missions':'ghost-ops',
+  basics:'virus',virus:'farmsVri',weather:'basics',farmsVri:'virus',purge:'serum',serum:'virus',
+  cityClash:'warDeclaration',weapons:'wishHero',wishHero:'mason',mason:'wishHero',legion:'troopBoost',
+  troopBoost:'legion',outposts:'cityClash',warDeclaration:'outposts',octagon:'warDeclaration',
+  builder:'profession',profession:'builder',rewards:'season-celebration','season-celebration':'rewards'
+});
+export const GUIDE_REFERENCES=Object.freeze({
+  'vs-secret-missions':['safeServer'],'minister-capitol-buffs':['minister'],
+  'vs-friday':['philosophy'],'vs-thursday':['hero'],'drone-chips-components':['drone'],
+  'vs-tuesday':['buildings'],'s2-profession':['profession'],'vs-monday':['radarSave'],
+  'vs-wednesday':['star'],'ur-gear-blueprints':['ssr'],'vs-sunday':['chests']
+});

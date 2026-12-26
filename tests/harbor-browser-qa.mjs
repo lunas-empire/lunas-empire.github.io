@@ -59,12 +59,27 @@ async function inspect(page,paths,lang,theme,articles=false){
       if(!main.querySelector('h1')||main.querySelector('[data-retry]'))bad(path,'render');
       const visibleText=main.innerText;
       if(/\bundefined\b|\[object Object\]|\bNaN\b|\{\w+\}|�|https?:\/\/|[a-z0-9-]+\.(?:com|org|wiki)\b/i.test(visibleText))bad(path,'text '+visibleText.match(/.{0,18}(?:\bundefined\b|\[object Object\]|\bNaN\b|\{\w+\}|�|https?:\/\/|[a-z0-9-]+\.(?:com|org|wiki)\b).{0,26}/i)?.[0]);
+      const language=document.querySelector('#language');
+      const code=getComputedStyle(language.parentElement,':after').content;
+      if(code.includes(lang.toUpperCase())&&getComputedStyle(language).color!=='rgba(0, 0, 0, 0)')bad(path,'overlapping language labels');
       if(articles){
         const id=path.slice(7);
         const article=main.querySelector('[data-guide-id]');
         if(article?.dataset.guideId!==id||!article.open||!article.querySelector('[data-share-guide]')||!article.querySelector('p,li')||
            main.querySelectorAll('[data-guide-id]').length!==1||!main.querySelector('.local-back'))bad(path,'article');
         if(article?.querySelector('img:not([alt]),img:not([width]),img:not([height])'))bad(path,'image metadata');
+        if(!article?.querySelector('.reading-next a[href^="#guides/"]'))bad(path,'related');
+        if(article?.querySelector('figure img:not(a img)'))bad(path,'picture without zoom');
+        if(article?.querySelector('li:nth-child(7)'))bad(path,'long list');
+        let previous=1;
+        for(const h of article?.querySelectorAll('h2,h3,h4,h5,h6')||[]){
+          const level=Number(h.tagName[1]);
+          if(level>previous+1)bad(path,'heading '+previous+' to '+level);
+          previous=level;
+        }
+        for(const table of article?.querySelectorAll('table')||[]){
+          if(!table.closest('[tabindex="0"][role="region"][aria-label]')||!table.querySelector('th[scope="col"]'))bad(path,'table accessibility');
+        }
         if(id==='store-buy-priorities'&&!/blueprint/i.test(article.textContent))bad(path,'missing Blueprints');
       }
       if(path==='home'){
@@ -127,7 +142,39 @@ async function guides(){
     }finally{await page.close();}
   }
 }
+async function images(){
+  const page=await openPage();
+  try{
+    const pictures=await page.evaluate(async ids=>{
+      const originals=new Map();
+      for(const id of ids){
+        await new Promise(resolve=>{window.addEventListener('hashchange',resolve,{once:true});location.hash='guides/'+id;});
+        for(const img of document.querySelectorAll('main figure img')){
+          const width=+img.getAttribute('width'),height=+img.getAttribute('height');
+          for(const url of [img.src,img.closest('a')?.href]){
+            if(!url||!url.startsWith(location.origin+'/assets/member/'))throw Error('Missing local graphic for '+id);
+            originals.set(url,{ratio:width/height,id});
+          }
+        }
+      }
+      const media=[...originals.entries()];
+      const errors=[];
+      for(let i=0;i<media.length;i+=6){
+        await Promise.all(media.slice(i,i+6).map(async([url,{ratio,id}])=>{
+          const img=new Image();
+          img.src=url;
+          try{await img.decode();}catch{errors.push(id+' cannot decode '+url);return;}
+          if(!img.naturalWidth||Math.abs(img.naturalWidth/img.naturalHeight/ratio-1)>.02)errors.push(id+' bad aspect ratio '+url);
+        }));
+      }
+      return {images:media.length,errors};
+    },ids);
+    counts.images=pictures.images;
+    pictures.errors.forEach(issue);
+  }finally{await page.close();}
+}
 try{
+  if(process.argv.includes('--images'))await images();
   if(process.argv.includes('--layouts'))await layouts();
   if(process.argv.includes('--guides'))await guides();
 }finally{

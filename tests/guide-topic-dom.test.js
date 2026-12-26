@@ -45,7 +45,9 @@ test('topic-first library opens categories, searches everywhere, preserves direc
      assert.equal(win.location.hash,'#guides/topic/'+topic);
      assert.ok(visible[0].querySelector('[data-guide-link]'),topic+' has a guide link');
      assert.equal(visible[0].querySelector('[data-guide-id]'),null,'no full guide body before a click');
+     const changed=new Promise(resolve=>win.addEventListener('popstate',resolve,{once:true}));
      q('[data-guide-browse-back]').click();
+     await changed;
      assert.equal(q('[data-guide-home]').hidden,false);
      assert.equal(visible[0].isConnected,false);
      assert.equal(win.location.hash,'#guides');

@@ -403,6 +403,8 @@ details>.guide-gallery>.guide-card{padding:0;border:0;border-radius:0;background
 }
 
 /* Home port and compact daily priorities */
+/* Only the sun is ready before the user's language and view resolve. */
+html:not([data-view]) :is(.site-header,.site-footer){visibility:hidden}
 .port-loading{display:block;margin:20vh auto}
 html[data-view=home] main{padding-block:0;min-height:0}
 html[data-view=home] .site-header{padding-block:.4rem}
@@ -646,7 +648,7 @@ html[data-officer-mode=false] :is(button,input,select):disabled{background:var(-
 html[data-officer-mode=false] body .site-header{padding:calc(4px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));box-shadow:none;margin-block-end:0;gap:6px;max-width:1040px}
 html[data-view=home] body .site-header{margin-bottom:10px}
 html[data-officer-mode=false] .brand:after{display:none}
-html[data-officer-mode=false] .site-header :is(select,.theme-toggle,#menu summary){box-shadow:none;background:transparent;color:var(--port-white);border:1px solid #53667c;border-radius:8px;min-width:44px}
+html[data-officer-mode=false] .site-header :is(select,.theme-toggle,details>summary){box-shadow:none;background:transparent;color:var(--port-white);border:1px solid #7e91a6;border-radius:8px;min-width:44px}
 html[data-officer-mode=false] .site-header #menu summary{padding-inline:10px}
 html[data-officer-mode=false] .menu-panel{box-shadow:var(--shadow);border:1px solid var(--line);margin-top:5px}
 html[data-officer-mode=false] .settings-about{box-shadow:none;background:none;border:0}
@@ -659,7 +661,6 @@ html[data-officer-mode=false]:is(:lang(km),:lang(th)) :is(p,button,summary,h1,h2
   html[data-officer-mode=false] .site-header{flex-wrap:nowrap}
   html[data-officer-mode=false] .site-header #menu summary{font-size:0;justify-content:center;padding:0}
   html[data-officer-mode=false] .site-header #menu summary:after{font-size:1.3rem;margin:0}
-  html[data-officer-mode=false] .site-header .language select{width:58px;padding-inline:6px}
   html[data-officer-mode=false] .header-controls{gap:4px;flex-shrink:0}
   html[data-officer-mode=false] .brand-name small{display:none}
   html[data-officer-mode=false] .brand-name{font-size:1.05rem}
@@ -853,7 +854,11 @@ main .guide-context-bar a{font-size:.9rem;white-space:normal}
 }
 
 html[data-officer-mode=false] .site-header .language{position:relative;display:grid;place-items:center}
-html[data-officer-mode=false] .site-header .language select{appearance:none;color:transparent;width:58px;padding:0}
+html[data-officer-mode=false] .site-header .language #language{appearance:none;color:transparent;width:58px;padding:0;font-size:1rem}
+@media(forced-colors:active){
+  html[data-officer-mode=false] .site-header .language:after{forced-color-adjust:none;background:Canvas;color:CanvasText}
+  html[data-officer-mode=false] .site-header .language #language{forced-color-adjust:none;border:1px solid CanvasText}
+}
 html[data-officer-mode=false] .site-header .language:after{content:attr(data-code) " ⌄";pointer-events:none;position:absolute;color:var(--port-white);font-weight:600;font-size:.8rem}
 html[data-officer-mode=false] .site-header .language option{color:var(--ink);background:var(--surface)}
 html[data-officer-mode=false] .site-footer{border-color:var(--line)}
@@ -878,3 +883,44 @@ main .week-selector button[aria-current=date]:nth-child(n){box-shadow:inset 0 -4
 .release-bar,.offline-notice{margin:8px auto;padding:6px 12px;width:min(42rem,calc(100% - 24px));background:var(--color-panel);color:var(--color-ink);font-size:.875rem;line-height:1.45;border-inline-start:3px solid var(--port-gold)}
 .release-bar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .release-bar button{min-height:44px;background:var(--port-gold);color:var(--port-shadow);border-radius:8px}
+
+
+/* One article per route. Sections use the shared reading column. */
+main .guide-reader :is(h2,h3,h4){margin-block:20px 8px;line-height:1.32;color:var(--ink);font-family:var(--font-body)}
+main .guide-reader :is(h3,h4){font-size:1.125rem}
+main .guide-reader .guide-text__block>h2:first-child{margin-block-start:4px;font-size:1.125rem}
+main .guide-reader .guide-text__block:first-child .reader-lead{font-weight:550}
+main .guide-reader .guide-text__blocks{display:flex;flex-direction:column;gap:14px}
+main .guide-reader .guide-text__blocks>.guide-figure{margin-block:0;align-self:stretch}
+main .guide-reader .guide-text__block p+p{margin-block-start:10px}
+main .guide-reader :is(.tech-guide__phase,.tech-guide__topic,.profession-path__section,.profession-path__tips-disclosure,.reader-tip){
+  border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;margin:0;background:transparent;box-shadow:none
+}
+main .guide-reader :is(.tech-guide__phase,.tech-guide__topic,.profession-path__section,.profession-path__tips-disclosure,.reader-tip)>summary{
+  display:grid;grid-template-columns:minmax(0,1fr) 24px;min-height:52px;font:650 1rem/1.35 var(--font-body);
+  gap:4px 8px;align-items:center;color:var(--ink);margin:0;padding:12px 0;background:none;box-shadow:none
+}
+main .guide-reader .disclosure-title{min-width:0;grid-column:1;align-self:center;overflow-wrap:anywhere}
+main .guide-reader summary:after{grid-column:2;grid-row:1;position:static;color:var(--link);font-size:1.25rem}
+main .guide-reader details>summary .disclosure-preview{display:-webkit-box;grid-column:1;min-width:0;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;max-height:none;line-height:1.45;overflow:hidden;
+  font-size:.875rem;white-space:normal;margin:0;opacity:1;color:var(--muted);mask:none;filter:none;max-width:none;padding:0}
+main .guide-reader details[open]>summary .disclosure-preview{display:none}
+main .guide-reader :is(.tech-guide__phase-body,.profession-path__body){padding-inline:0;margin-bottom:12px}
+main .guide-reader :is(.tech-guide__phase-body,.reader-tip,.profession-path__body) p{font-size:1rem}
+main .guide-reader .guide-card__info{grid-template-columns:minmax(0,1fr)}
+main .guide-reader .guide-card__info>*{min-width:0}
+main .guide-reader .table-hint{display:block;color:var(--muted);font-size:.875rem;line-height:1.45;margin:6px 0}
+main .reader-table{overscroll-behavior-x:contain}
+main .guide-reader .reader-table th{color:var(--ink);background:var(--bg);font-weight:650}
+main .guide-reader .reader-table :is(td,th){font-size:.9375rem;line-height:1.45;white-space:normal;overflow-wrap:normal;word-break:normal;padding:10px}
+main .guide-reader .reader-table table{min-width:22rem}
+main .reading-next{display:grid;gap:0;margin-top:12px}
+main .reading-next h2{font-size:1.125rem;margin-block:8px 4px}
+main .reading-next a{display:flex;align-items:center;min-height:46px;color:var(--link);line-height:1.45;padding:10px 0;border-bottom:1px solid var(--line);gap:8px}
+main .guide-image-fallback:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;color:var(--ink);padding:16px;background:var(--bg);border-radius:8px}
+main .guide-image-fallback a{min-height:44px;display:inline-flex;align-items:center}
+html[data-view=guides] main [data-section-id]{scroll-margin-top:calc(var(--header-height,56px) + 72px)}
+html[data-view=guides] main .guide-context-bar{top:var(--header-height,56px);left:0;right:0;border-width:0 0 1px;border-radius:0;backdrop-filter:none;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+@media(min-width:60rem){html[data-view=guides] main [data-section-id]{scroll-margin-top:calc(var(--header-height,56px) + 16px)}}
+@media(max-height:400px){html[data-view=guides] main .guide-context-bar{top:0}}

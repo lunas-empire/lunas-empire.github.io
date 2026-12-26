@@ -1,7 +1,7 @@
 import { localizeTerms } from './terminology.js';
 export const SPECIAL_GUIDE_COPY={
 de:{
- techIntro:'Forschung ist eine der stärksten dauerhaften Power-Quellen. Halte beide Tech Center möglichst ständig aktiv und kombiniere große Forschungen mit VS- und Minister-Fenstern.',
+ techIntro:'Forschung ist eine der stärksten dauerhaften Power-Quellen. Lass in beiden Forschungszentren möglichst durchgehend Projekte laufen. Stimme große Projekte mit VS und den passenden Minister-Buffs ab.',
  generalTitle:'Grundprinzipien',generalText:'Ein zweites Tech Center ist eine der besten dauerhaften Investitionen. Am Tech Day Valor Badges zuerst in Alliance Duel, danach Special Forces und nur bei Goldmangel als Filler in Intercity Truck einsetzen. Außerhalb des Tech Day lange Forschung laufen lassen: Hero → Squad 1 → Units.',
  speedTitle:'Forschung beschleunigen',speedText:'Vor dem Start die besten Research Survivors einsetzen und danach ins zweite Tech Center verschieben. Secretary of Science reduziert die Forschungszeit um 50 %. Cooperative Research kann weitere 20 % entfernen. Research Now ideal mit zwei langen laufenden Forschungen nutzen: bis zu 1.200 Minuten / 20 Stunden je aktiver Forschung.',
  foundationTitle:'Fundament',foundationText:'Alliance Duel früh stark ausbauen, weil mehr VS-Punkte das tägliche Ziel und alle Reward Boxes deutlich günstiger machen. In Development vor allem den effizienten Mittelpfad wählen. In Economy zusätzliche Minen/Farmen freischalten und OUTPUT-Forschungen priorisieren.',

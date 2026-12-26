@@ -16,3 +16,121 @@ export function guideLanding({lang,escape,guideHash,shortTitle,weekday,seasonLab
 export function guideTopicSection(topic,lang,escape,html,label){
   return `<section class="guide-topic-section" data-guide-topic="${topic}"><h2>${escape(label||guideNavText(lang,topic))}</h2>${html}</section>`;
 }
+
+
+// Preserve text and ordering, including localized punctuation, inline links and source values.
+function paragraphs(root,locale){
+  if(typeof Intl.Segmenter!=='function')return;
+  const segments=new Intl.Segmenter(locale,{granularity:'sentence'});
+  for(const p of root.querySelectorAll('p')){
+    if(p.childElementCount||p.id||p.hasAttribute('role')||p.classList.contains('disclosure-preview'))continue;
+    const lead=p.classList.contains('reader-lead');
+    if(!lead&&p.textContent.length<250)continue;
+    const chunks=[];
+    let part='',sentences=0;
+    for(const {segment} of segments.segment(p.textContent)){
+      if(part&&(sentences>=2||part.length+segment.length>260)){
+        chunks.push(part);part='';sentences=0;
+      }
+      part+=segment;
+      sentences++;
+    }
+    if(!chunks.length)continue;
+    chunks.push(part);
+    p.textContent=chunks.shift();
+    const rest=chunks.map(text=>{
+      const next=p.ownerDocument.createElement('p');
+      next.textContent=text;
+      return next;
+    });
+    p.after(...rest);
+  }
+}
+
+// Group only documented, ordered lists. New content is never truncated by a preset.
+function splitList(root,selector,groups){
+  const list=root.querySelector(selector);
+  if(!list)return;
+  const items=Array.from(list.children);
+  if(groups.reduce((sum,[size])=>sum+size,0)!==items.length)return;
+  let start=0;
+  for(const [size,label] of groups){
+    const heading=root.ownerDocument.createElement('h3');
+    heading.textContent=label;
+    heading.className='reading-group';
+    const section=list.cloneNode(false);
+    if(list.tagName==='OL')section.start=start+1;
+    section.append(...items.slice(start,start+size));
+    list.before(heading,section);
+    start+=size;
+  }
+  list.remove();
+}
+
+function readingHeadings(root){
+  const headings=Array.from(root.querySelectorAll('h2,h3,h4,h5'));
+  const base=Math.min(...headings.map(h=>Number(h.tagName[1])));
+  let level=1;
+  for(const h of headings){
+    // Several components also appear below a page-level section outside the reader.
+    const normalized=h.classList.contains('reading-group')?3:Math.min(level+1,2+Number(h.tagName[1])-base,4);
+    level=normalized;
+    if(h.tagName==='H'+level)continue;
+    const replacement=root.ownerDocument.createElement('h'+level);
+    for(const attr of h.attributes)replacement.setAttribute(attr.name,attr.value);
+    replacement.append(...h.childNodes);
+    h.replaceWith(replacement);
+  }
+}
+
+export function prepareArticle(target,{id,locale,title,t}){
+  const lead=target.querySelector('.guide-text__block-body p, .practical-lead, .tech-guide-shell p, article p');
+  if(lead)lead.classList.add('reader-lead');
+  const first=target.querySelector('.guide-text__block');
+  const intro=first?.querySelector('h2');
+  if(intro?.textContent===t('details'))intro.remove();
+  // Retain meaningful warnings before the image. Keep additional originals with their explanations.
+  const visuals=target.querySelector('.guide-card__visuals');
+  if(visuals&&first){
+    const blocks=Array.from(first.parentElement.querySelectorAll(':scope > .guide-text__block'));
+    const action=blocks.find(b=>b.querySelector('h2')?.textContent===t('doNow'))||first;
+    const figure=visuals.querySelector('figure');
+    if(figure){
+      action.after(figure);
+      if(!visuals.querySelector('figure'))visuals.remove();
+    }
+  }else if(id==='t10'&&visuals){
+    target.querySelector('.t10-route')?.after(visuals);
+  }
+  const doc=target.ownerDocument;
+  const links=target.querySelector('.guide-share-row');
+  if(links)target.append(links);
+  const number=n=>new Intl.NumberFormat(locale).format(n);
+  splitList(target,'.gold-quick-list',[[5,t('gatherFight')],[6,t('incomeTips')],[3,t('saveSupplies')],[4,t('offerCycle')]]);
+  splitList(target,'.hot-deals-tips',[[5,t('offerCycle')],[4,t('passNotes')]]);
+  splitList(target,'.st-timeline ol',[[4,t('week')+' '+number(1)+'–'+number(4)],[4,t('week')+' '+number(5)+'–'+number(8)]]);
+  paragraphs(target,locale);
+  readingHeadings(target);
+  target.querySelectorAll('details').forEach((el,i)=>{
+    if(!el.dataset.disclosure)el.dataset.disclosure='reader-'+id+'-'+(el.dataset.sectionId||i);
+  });
+  const tables=target.querySelectorAll('table');
+  tables.forEach((table,i)=>{
+    const scroller=table.parentElement;
+    const headers=Array.from(table.querySelectorAll('thead th'));
+    headers.forEach(th=>{th.scope='col';});
+    const label=table.caption?.textContent||scroller.previousElementSibling?.closest('h2,h3,h4')?.textContent||
+      headers.map(th=>th.textContent).join(' · ')||title;
+    scroller.tabIndex=0;
+    scroller.setAttribute('role','region');
+    scroller.setAttribute('aria-label',label);
+    scroller.classList.add('reader-table');
+    const hint=doc.createElement('small');
+    hint.textContent=t('tableSlide');
+    hint.className='table-hint';
+    hint.id='table-hint-'+i;
+    hint.hidden=true;
+    scroller.before(hint);
+    scroller.setAttribute('aria-describedby',hint.id);
+  });
+}
