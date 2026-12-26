@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {LANGUAGES} from '../assets/i18n.js';
 import {HUD_COPY} from '../assets/hud-i18n.js';
-import {NAV_ICONS,GUIDE_ICONS,icon,missionIconType} from '../assets/icons.js';
+import {GUIDE_ICONS,icon,missionIconType} from '../assets/icons.js';
 import {guideHash} from '../assets/guide-links.js';
 import {guideState,checklistKey} from '../assets/engine.js';
 
@@ -16,10 +16,9 @@ test('new HUD and chapter captions are complete in all 15 languages',()=>{
   }
 });
 
-test('five navigation and five guide categories use fixed inline SVG icons',()=>{
-  assert.deepEqual(Object.keys(NAV_ICONS),['today','daily','vs','season','guides']);
+test('five guide categories use fixed inline SVG icons',()=>{
   assert.deepEqual(Object.keys(GUIDE_ICONS),['alliance','power','vs','season','economy']);
-  for(const name of [...Object.values(NAV_ICONS),...Object.values(GUIDE_ICONS)]){
+  for(const name of Object.values(GUIDE_ICONS)){
     const svg=icon(name);
     assert.match(svg,/^<svg/);assert.match(svg,/aria-hidden="true"/);assert.doesNotMatch(svg,/<script|https?:/i);
   }
@@ -48,11 +47,11 @@ test('dark and light tactical tokens expose gold, cyan and crimson roles',async(
 });
 
 
-test('Last War skin uses framed event panels and orange active tabs without changing markup',async()=>{
+test('Last War skin uses framed event panels and framed guide controls',async()=>{
   const hub=await readFile(new URL('../assets/hub.css',import.meta.url),'utf8');
   const overview=await readFile(new URL('../assets/overview.css',import.meta.url),'utf8');
   for(const token of ['--color-game-bar','--color-game-rim','--color-game-orange'])assert.ok(hub.includes(token),token);
-  for(const selector of ['.main-nav a[aria-current=','.guide-category-choice','.guide-disclosure>summary','.primary-link','.practical-table th'])assert.ok(hub.includes(selector),selector);
+  for(const selector of ['.guide-category-choice','.guide-disclosure>summary','.primary-link','.practical-table th'])assert.ok(hub.includes(selector),selector);
   for(const selector of ['.command-hud__cells','.task-group>summary','.task-row[data-done=','.chapter-rail__week--current'])assert.ok(overview.includes(selector),selector);
   assert.match(hub,/@media\(prefers-reduced-motion:reduce\)/);
 });

@@ -26,7 +26,7 @@ import { localizeTerms, armsPhase, termLabel } from './terminology.js';
 import { taskReferences, taskDone, writeTask, availabilityKey, taskToken, taskProgress, taskVisible, seasonTaskUnlocked, nextReset, conciseTask, TASK_GUIDES } from './overview.js';
 import { hudText } from './hud-i18n.js';
 import { harborCopy, shortTask, missionArt } from './harbor.js';
-import { NAV_ICONS, icon, missionIconType } from './icons.js';
+import { icon, missionIconType } from './icons.js';
 
 import { POLAR_COPY } from './polar-copy.js';
 import { POLAR_MEDIA, POLAR_GUIDES, POLAR_WEEKS, POLAR_ROADMAP, POLAR_START_TASKS, POLAR_FURNACE_LEVELS, POLAR_FACTORY_LEVELS, polarWeekGuides } from './polar-storm.js';
@@ -387,7 +387,7 @@ function home() {
   const links=[
     ['quick',copy.quick,shieldPhase?'':t(state.weekday)],
     ['vs',lang==='de'?'VS Duell':t('vs')],
-    ['season',t('season')+' 2','Polar Storm'],
+    ['season',state.seasonNumber===2?t('season')+' 2':t('season'),state.seasonNumber===2?'Polar Storm':''],
     ['daily',lang==='de'?'Tagesaufgaben':t('tasks')],
     ['guides','Wiki · '+t('guides')]
   ];
@@ -421,12 +421,12 @@ function quick() {
   picks.sort(ministerFirst);
   const save=guide.save.filter(permitted);
   return `<div class="port-quick">
-    <header class="port-band"><h1>${copy.quick}</h1><p>${tx(state.weekday)}</p></header>
+    <header class="port-section voyage-title"><h1>${copy.quick}</h1><p>${tx(state.weekday)}</p></header>
     ${notice()}${enemyBusterBanner(state)}
-    ${picks.map(item=>checklist(item.kind,[item],state,{group:'quick'})).join('')}
-    <div role="status" class="port-success" data-quick-done hidden><img width="44" height="44" alt="" src="/assets/port/sun-48.png">${picks.length?copy.done:tx('allDone')}</div>
+    <section class="voyage-sheet">${picks.map(item=>checklist(item.kind,[item],state,{group:'quick'})).join('')}
+    <div role="status" class="port-success" data-quick-done hidden><img width="44" height="44" alt="" src="/assets/port/sun-48.png">${picks.length?copy.done:tx('allDone')}</div></section>
     ${save.length?`<aside class="save-note"><strong>${tx('save')} · ${tx(WEEKDAYS[(state.weekdayIndex+1)%7])}</strong>${list(save)}</aside>`:''}
-    <nav class="port-actions"><a href="#daily">${tx('tasks')} ›</a><a href="#today">${copy.overview} ›</a><a href="#home">${copy.home} ›</a></nav>
+    <nav class="port-actions"><a href="#daily">${tx('tasks')} ›</a><a href="#today">${copy.overview} ›</a></nav>
   </div>`;
 }
 
@@ -441,15 +441,33 @@ function today() {
   const quickTasks=pending.map(item=>checklist(item.kind,[item],state,{filter:'open',group:'today'})).join('');
   const related=[`vs-${state.weekday}`,...(state.seasonNumber===2?[TASK_GUIDES[seasonSynergies(state)[0]]||polarWeekGuides(state.week)[0]]:[]),...(state.weekday==='thursday'?[GHOST_OPS_ID]:[]),...seasonSynergies(state).map(id=>TASK_GUIDES[id]),...(state.seasonNumber===1&&state.week>=1&&state.week<=8?['profession']:[])].filter(Boolean);
   const next=milestones(state).find(entry=>entry.day>state.seasonDay);
-  return `<header class="page-heading"><div><p class="eyebrow">${escape(longDate(state.date))}</p><h1>${tx('today')}</h1></div>${status()}</header>${notice()}${commandHud(routine)}${enemyBusterBanner(state)}
-    <section class="focus-panel"><div class="focus-panel__main"><span class="eyebrow">${tx('focus')}</span><h2>${tx(state.weekday)}</h2><p>${tx(guide.focus)}</p><a class="primary-link" href="#vs">${tx('doNow')} →</a></div><div class="focus-panel__time"><span class="eyebrow">${tx('bestArms')}</span>${arms(state,guide)}${resetCard()}</div><div class="focus-panel__save"><strong>${tx('save')}</strong><span>${guide.save.filter(permitted).map(id=>tx(id)).join(' · ')}</span></div></section>
-    <div class="overview-columns"><section class="open-tasks"><div class="section-heading"><h2>${tx('doNow')}</h2><a href="#daily">${tx('tasks')} →</a></div>${quickTasks||`<p class="empty-state">${tx('allDone')}</p>`}<p class="empty-state" data-today-empty hidden>${tx('allDone')}</p><a class="text-link" href="#daily">${tx('checklist')} →</a></section><aside class="overview-aside"><section><h2>${tx('relevantGuides')}</h2><div class="related-guides">${[...new Set(related)].slice(0,3).map(id=>`<a href="${guideHash(id)}"><span>${escape(shortGuideTitle(id))}</span><span aria-hidden="true">↗</span></a>`).join('')}</div></section><section class="next-preview"><span class="eyebrow">${tx('nextMilestone')}</span><h2>${next?escape(milestoneTitle(next)):tx(state.seasonNumber===2?'s2End':'post')}</h2>${next?`<p>${tx('seasonDay')} ${next.day} · ${next.day>56?tx('s2End'):`${tx('week')} ${Math.ceil(next.day/7)}`}</p>`:''}<a href="#season">${tx('season')} →</a></section></aside></div>`;
+  const time=`<div class="vs-window">${arms(state,guide)}${resetCard()}</div>`;
+  const reading=`<div class="related-guides">${[...new Set(related)].slice(0,3).map(id=>
+    `<a href="${guideHash(id)}"><span>${escape(shortGuideTitle(id))}</span><span aria-hidden="true">↗</span></a>`
+  ).join('')}</div>`;
+  return `<header class="port-section voyage-title"><p>${escape(longDate(state.date))}</p><h1>${tx('today')}</h1>${status()}</header>
+    ${notice()}${enemyBusterBanner(state)}${commandHud(routine)}
+    <div class="voyage-notes">
+      <section><h2>${tx(state.weekday)}</h2>${permitted(guide.focus)?paragraph(guide.focus):''}<a class="text-link" href="#vs">${tx('vs')} ›</a></section>
+      <section class="save-note"><h2>${tx('save')}</h2>${list(guide.save.filter(permitted))}</section>
+    </div>
+    <section class="voyage-sheet open-tasks"><div class="section-heading"><h2>${tx('doNow')}</h2><a href="#daily">${tx('tasks')} →</a></div>
+      ${quickTasks||`<p class="empty-state">${tx('allDone')}</p>`}
+    </section>
+    <div class="voyage-folds">
+      ${details(t('bestArms'),time,false,'today-time')}
+      ${details(t('relevantGuides'),reading,false,'today-guides')}
+      ${details(t('nextMilestone'),`<p>${next?escape(milestoneTitle(next)):tx(state.seasonNumber===2?'s2End':'post')}</p>
+        ${next?`<p>${tx('seasonDay')} ${next.day} · ${next.day>56?tx('s2End'):`${tx('week')} ${Math.ceil(next.day/7)}`}</p>`:''}
+        <a class="text-link" href="#season">${tx('season')} →</a>`,false,'today-next')}
+    </div>`;
 }
 function daySelector() {
   return `<div class="week-selector" role="group" aria-label="${tx('vs')}">${WEEKDAYS.map((day,index)=>{
     const date = new Date(`${selectedDate(state,index)}T12:00:00Z`);
-    const label = new Intl.DateTimeFormat(LOCALES[lang],{weekday:'short',timeZone:'UTC'}).format(date);
-    const dateLabel = new Intl.DateTimeFormat(LOCALES[lang],{day:'2-digit',month:'2-digit',timeZone:'UTC'}).format(date);
+    const shortDay=new Intl.DateTimeFormat(LOCALES[lang],{weekday:'short',timeZone:'UTC'}).format(date).replace(/\.$/,'');
+    const label=shortDay.length<=3 ? shortDay : new Intl.DateTimeFormat(LOCALES[lang],{weekday:'narrow',timeZone:'UTC'}).format(date);
+    const dateLabel = new Intl.DateTimeFormat(LOCALES[lang],{day:'2-digit',timeZone:'UTC'}).format(date);
     return `<button type="button" data-day="${index}" data-current="${index===state.weekdayIndex}" aria-pressed="${index===selectedDay}"${index===state.weekdayIndex?' aria-current="date"':''} aria-label="${escape(longDate(selectedDate(state,index)))} · ${tx(day)}"><span>${escape(label)}</span><small>${escape(dateLabel)}</small></button>`;
   }).join('')}</div>`;
 }
@@ -458,7 +476,7 @@ function daily() {
   const groups=seasonTaskGroups();
   const duel=vsOnlyTasks().sort(ministerFirst);
   const items=allTaskItems();
-  return `<header class="page-heading port-section"><div><p class="eyebrow">${escape(longDate(state.date))}</p><h1>${tx('tasks')}</h1></div>${resetCard()}</header>${notice()}${progressMarkup(items,t('tasks'))}<div class="task-filters" role="group" aria-label="${tx('tasks')}">${[['open','openTasks'],['all','allTasks'],['unavailable','unavailableTasks']].map(([id,key])=>`<button type="button" data-task-filter-button="${id}" aria-pressed="${id===taskFilter}">${tx(key)}</button>`).join('')}</div><p class="empty-state" data-tasks-empty hidden></p><div class="task-groups">${taskGroup('vs',duel,`${t('vs')} · ${t(state.weekday)}`,'vs-tasks',{open:true})}${taskGroup('season',groups.todayIds.map(id=>({id})),t('season'),'season-routine',{open:false})}${['freebies','alliance','action','map','timing'].map((category,index)=>taskGroup('daily',tasks.filter(task=>task.category===category),t(category),category,{open:index===0 && !duel.length})).join('')}${taskGroup('season',groups.weekIds.map(id=>({id})),`${t('season')} · ${t('thisWeek')}`,'season-week-tasks')}</div><p class="intro">${tx('tasksIntro')}</p><p class="muted task-note">${tx('resetNote')}</p><aside class="rule-note">${tx('safeServer')}</aside>`;
+  return `<header class="port-section voyage-title"><div><p class="eyebrow">${escape(longDate(state.date))}</p><h1>${tx('tasks')}</h1></div>${resetCard()}</header>${notice()}${progressMarkup(items,t('tasks'))}<div class="task-filters" role="group" aria-label="${tx('tasks')}">${[['open','openTasks'],['all','allTasks'],['unavailable','unavailableTasks']].map(([id,key])=>`<button type="button" data-task-filter-button="${id}" aria-pressed="${id===taskFilter}">${tx(key)}</button>`).join('')}</div><p class="empty-state" data-tasks-empty hidden></p><div class="task-groups">${taskGroup('vs',duel,`${t('vs')} · ${t(state.weekday)}`,'vs-tasks')}${taskGroup('season',groups.todayIds.map(id=>({id})),t('season'),'season-routine',{open:false})}${['freebies','alliance','action','map','timing'].map(category=>taskGroup('daily',tasks.filter(task=>task.category===category),t(category),category)).join('')}${taskGroup('season',groups.weekIds.map(id=>({id})),`${t('season')} · ${t('thisWeek')}`,'season-week-tasks')}</div>${details(t('details'),paragraph('tasksIntro')+paragraph('resetNote'),false,'daily-info')}<aside class="rule-note">${tx('safeServer')}</aside>`;
 }
 function vs() {
   const date=selectedDate(state,selectedDay);
@@ -466,7 +484,24 @@ function vs() {
   const guide=DAILY_GUIDES[s.weekday];
   const tasks=[...new Set([...guide.tasks,...seasonSynergies(s)])].filter(permitted).map(id=>({id}));
   const avoid=guide.avoid.filter(id=>!guide.save.includes(id)&&permitted(id));
-  return `<header class="page-heading port-section"><h1>${tx('vs')}</h1></header>${notice()}${daySelector()}<div class="vs-heading"><div><p class="eyebrow">${escape(longDate(s.date))}</p><h2>${tx(s.weekday)}</h2>${minimum(s)}</div></div>${enemyBusterBanner(s)}<section class="vs-plan"><h2>${tx('doNow')}</h2>${permitted(guide.focus)?paragraph(guide.focus):''}${details(t('checklist'),checklist('vs',tasks,s,{group:'vs'}),false,'vs-list')}</section><div class="save-note"><strong>${tx('save')} · ${tx(WEEKDAYS[(selectedDay+1)%7])}</strong>${list(guide.save.filter(permitted))}</div>${avoid.length?`<aside class="rule-note">${list(avoid)}</aside>`:''}${details(t('vsDetails'),`<div class="vs-window"><span class="eyebrow">${tx('bestArms')}</span>${arms(s,guide)}</div>`+guideGallery([`vs-${s.weekday}`])+paragraph('armsNote'),false,'vs-explanation')}<a class="text-link" href="${guideHash('vs-secret-missions')}">${tx('secretMissionsGuideTitle')} →</a>${selectedDay===6?paragraph('fight'):''}`;
+  const focus=permitted(guide.focus)?paragraph(guide.focus):'';
+  const save=guide.save.filter(permitted);
+  const reference=`<div class="vs-window"><span class="eyebrow">${tx('bestArms')}</span>${arms(s,guide)}</div>
+    ${guideGallery(['vs-'+s.weekday])}${paragraph('armsNote')}
+    <a class="text-link" href="${guideHash('vs-secret-missions')}">${tx('secretMissionsGuideTitle')} →</a>`;
+  return `<header class="port-section voyage-title">
+      <p>${tx('vs')} · ${escape(longDate(s.date))}</p><h1>${tx(s.weekday)}</h1>
+    </header>${notice()}${daySelector()}${enemyBusterBanner(s)}
+    <div class="voyage-notes">
+      <section><h2>${tx('doNow')}</h2>${focus}${minimum(s)}</section>
+      ${save.length?`<section class="save-note"><h2>${tx('save')} · ${tx(WEEKDAYS[(selectedDay+1)%7])}</h2>${list(save)}</section>`:''}
+    </div>
+    ${avoid.length?`<aside class="rule-note">${list(avoid)}</aside>`:''}
+    ${selectedDay===6?paragraph('fight'):''}
+    <div class="voyage-folds">
+      ${details(t('checklist'),checklist('vs',tasks,s,{group:'vs'}),false,'vs-list')}
+      ${details(t('vsDetails'),reference,false,'vs-explanation')}
+    </div>`;
 }
 
 function polarFacts(title,rows) {
@@ -527,7 +562,26 @@ function season() {
   const timeline=polar ? POLAR_WEEKS.map(({week})=>
     details(polarLabel(week),roadmapGuideLinks({guides:polarWeekGuides(week)}),week===current,`polar-${week}`)
   ).join('') : Object.entries(SEASON_CONTENT).map(([phase,items],index)=>details(index===0?t('pre'):index===9?t('post'):`${t('week')} ${index}`,list(items)+guideGallery(SEASON_GUIDES[phase]||[]),index===current,phase)).join('');
-  return `<header class="page-heading port-section"><h1>${tx('season')}${polar?' 2 · Polar Storm':''}</h1>${status()}</header>${notice()}<nav class="section-links" aria-label="${tx('season')}"><a href="#season" data-season-jump="season-today">${tx('today')}</a><a href="#season" data-season-jump="season-week">${tx('thisWeek')}</a><a href="#season" data-season-jump="season-next">${tx('next')}</a>${polar?`<a href="#season/archive">${escape(seasonTransitionText(lang,'archiveLink'))}</a>`:''}</nav><div class="overview-columns season-columns"><div><section id="season-today"><div class="section-heading"><h2>${tx('today')}</h2><a href="#daily">${tx('tasks')} →</a></div>${todayItems.length?progressMarkup(todayItems,t('season'))+checklist('season',todayIds.map(id=>({id})),state,{group:'season'}):paragraph('allDone')}${state.seasonDay===1?first24({open:false}):''}</section><section class="section" id="season-week">${details(t('thisWeek'),weekIds.length?checklist('season',weekIds.map(id=>({id})),state,{group:'week'}):paragraph('allDone'),false,'week-tasks')}</section></div><aside id="season-next"><h2>${tx('nextMilestone')}</h2>${isPreSeason?first24({open:false})+nextCards(3,polar?[]:[DAY_ONE_GROUP.day]):nextCards()||(polar?paragraph('s2End'):'')}</aside></div>${polar?details(t('details'),polarIntro()+seasonGuidePosition()+chapterRail(),false,'season-intro'):seasonGuidePosition()+chapterRail()}${polar&&contextIds.length?details(t('important'),list(contextIds),false,'season-context'):''}${!polar&&contextIds.length?details(t('important'),list(contextIds),false,'season-context'):''}${polar?details(t('guides'),timeline,false,'season-library'):details(t('details'),timeline,false,'season-week-details')}${section('timeline',seasonRoadmapDisclosure())}${polar?seasonOneArchive():''}`;
+  const weekly=weekIds.length?checklist('season',weekIds.map(id=>({id})),state,{group:'week'}):paragraph('allDone');
+  const next=isPreSeason?first24({open:false})+nextCards(3,polar?[]:[DAY_ONE_GROUP.day]):nextCards()||(polar?paragraph('s2End'):'');
+  const intro=seasonGuidePosition()+chapterRail();
+  return `<header class="port-section voyage-title">
+      <h1>${tx('season')}${polar?' 2 · Polar Storm':''}</h1>${status()}
+    </header>${notice()}
+    <section class="voyage-sheet" id="season-today">
+      <h2>${tx('today')}</h2>
+      ${todayItems.length?progressMarkup(todayItems,t('season'))+checklist('season',todayIds.map(id=>({id})),state,{group:'season'}):paragraph('allDone')}
+      ${state.seasonDay===1?first24({open:false}):''}
+    </section>
+    <div class="voyage-folds">
+      ${contextIds.length?details(t('important'),list(contextIds),false,'season-context'):''}
+      ${details(t('thisWeek'),weekly,false,'week-tasks')}
+      ${details(t('nextMilestone'),next,false,'season-next')}
+      ${polar?details(t('details'),polarIntro()+intro,false,'season-intro'):intro}
+      ${details(t('guides'),timeline,false,polar?'season-library':'season-week-details')}
+      ${seasonRoadmapDisclosure()}
+      ${polar?seasonOneArchive():''}
+    </div>`;
 }
 
 function chapterRail() {
@@ -603,29 +657,24 @@ const views = {home,quick,today,daily,vs,season,guides,admin:adminView};
 function syncChrome() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-  document.querySelectorAll('[data-ui]').forEach(el=>{
-    if (!el.closest('.main-nav')) el.textContent = t(el.dataset.ui);
-  });
-  document.querySelectorAll('.main-nav a[data-ui]').forEach(anchor=>{
-    const view=anchor.hash.slice(1);
-    anchor.innerHTML=`${icon(NAV_ICONS[view],'nav-icon')}<span>${tx(anchor.dataset.ui)}${view==='season'&&state.seasonNumber===2?' 2':''}</span>`;
-  });
-  document.querySelector('.brand').setAttribute('aria-label','RZSN · '+harborCopy(lang).home);
+  document.querySelectorAll('[data-ui]').forEach(el=>{el.textContent=t(el.dataset.ui);});
+  const brand=document.querySelector('.brand');
+  const homeLabel=lang==='de'?'Übersicht':harborCopy(lang).home;
+  const onHome=currentView==='home';
+  brand.querySelector('.brand-name').hidden=!onHome;
+  brand.querySelector('.port-back').hidden=onHome;
+  brand.querySelector('[data-home-label]').textContent=homeLabel;
+  brand.setAttribute('aria-label',onHome?'RZSN · '+harborCopy(lang).home:homeLabel+' · RZSN');
   document.querySelector('#language').value = lang;
   document.querySelector('#override').textContent = t('override');
   document.querySelector('#honest').textContent = t('honest');
   document.querySelector('.site-footer small').textContent = `RZSN · Rising Sun · Luna · ${BUILD_VERSION}`;
-  document.querySelector('.main-nav').setAttribute('aria-label',t('menu'));
   syncThemeControls();
   const adminUrl = ALLIANCE_CONFIG.adminUrl;
   if (adminUrl && (adminUrl==='#admin' || /^https:\/\//i.test(adminUrl) || /^\/(?:admin|command-center)\/$/.test(adminUrl))) {
     document.querySelector('#admin-link').href = adminUrl;
     document.querySelector('#admin-link').rel = 'noreferrer';
   }
-  document.querySelectorAll('.main-nav a').forEach(a=>{
-    if (a.hash === `#${currentView}`) a.setAttribute('aria-current','page');
-    else a.removeAttribute('aria-current');
-  });
   document.querySelector('#admin-link').toggleAttribute('aria-current',currentView==='admin');
   if(currentView==='admin')document.querySelector('#admin-link').setAttribute('aria-current','page');
   showStorageError();
@@ -737,7 +786,7 @@ function setupGuideContextBar() {
   const titleEl=bar.querySelector('[data-guide-context-title]');
   if (titleEl) titleEl.textContent=title;
   guideContextObserver=new IntersectionObserver(entries=>{
-    bar.hidden=entries[0]?.isIntersecting!==false;
+    bar.hidden=!openGuide.open || entries[0]?.boundingClientRect.bottom>0;
   },{threshold:0,rootMargin:'-8px 0px 0px 0px'});
   if (summary) guideContextObserver.observe(summary);
 }
@@ -766,6 +815,7 @@ function render({focus = false,preserve = false} = {}) {
   const trainHash=nativeTrain?location.hash:'';
   const route=memberRoute(nativeTrain?'#admin':nativeReview?'#admin':location.hash);
   if (route.view === 'main') { main.focus(); return; }
+  if(route.view==='vs' && currentView!=='vs') selectedDay=state.weekdayIndex;
   currentView = Object.hasOwn(views,route.view) ? route.view : 'home';
   document.documentElement.dataset.view=currentView;
   document.documentElement.dataset.officerMode=String(currentView==='admin');
@@ -800,6 +850,7 @@ function render({focus = false,preserve = false} = {}) {
   if (currentView==='guides') applyGuideFilters();
   const directGuide=openDirectGuide(route.guideId,{sectionId:route.sectionId,scroll:true});
   if (currentView==='guides') requestAnimationFrame(setupGuideContextBar);
+  else guideContextObserver?.disconnect();
   if (location.hash==='#season/archive') {
     const archive=main.querySelector('[data-disclosure="season-1-archive"]');
     if (archive) { archive.open=true; archive.scrollIntoView({block:'start'}); return; }
@@ -1010,12 +1061,9 @@ main.addEventListener('input',event=>{
   setupGuideContextBar();
 });
 main.addEventListener('click',event=>{
-  const seasonJump=event.target.closest('[data-season-jump]');
-  if (seasonJump) {
+  if (event.target.closest('#guide-context-bar a') && location.hash==='#guides') {
     event.preventDefault();
-    const section=document.getElementById(seasonJump.dataset.seasonJump);
-    if (section?.id==='season-week') section.querySelector('details').open=true;
-    section?.scrollIntoView({behavior:'smooth',block:'start'});
+    render({focus:true});
     return;
   }
   const category=event.target.closest('[data-guide-topic-select]');
@@ -1048,9 +1096,10 @@ main.addEventListener('click',event=>{
 window.addEventListener('hashchange',()=>{menu.open=false;render({focus:true});});
 window.addEventListener('storage',()=>render({preserve:true}));
 window.addEventListener('focus',refreshClock);
-new ResizeObserver(entries=>{
-  document.documentElement.style.setProperty('--nav-height',`${Math.ceil(entries[0].target.getBoundingClientRect().height)+16}px`);
-}).observe(document.querySelector('.main-nav'));
+new ResizeObserver(([entry])=>{
+  const height=Math.ceil(entry.target.getBoundingClientRect().height);
+  document.documentElement.style.setProperty('--header-height',height+'px');
+}).observe(document.querySelector('.site-header'));
 document.addEventListener('visibilitychange',()=>{if (!document.hidden) refreshClock();});
 setInterval(refreshClock,15000);
 

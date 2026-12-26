@@ -44,9 +44,9 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
   try {
     await import('../assets/app.js');
     assert.equal(q('h1').textContent,'Heute');
+    assert.equal(q('.main-nav'),null);
+    assert.equal(q('.brand [data-home-label]').textContent,'Übersicht');
     assert.equal(q('[data-arms-state]').dataset.state,'ended');
-    assert.equal(win.document.querySelectorAll('.main-nav a').length,5);
-    assert.equal(win.document.querySelectorAll('.main-nav .nav-icon').length,5);
     assert.equal(Number(q('[data-hud-vs-target]').dataset.hudVsTarget),ALLIANCE_CONFIG.vsDailyMinimum);
     assert.equal(Number(q('[data-server-time]').dataset.serverMinute),state.serverMinute);
     assert.equal(q('[data-server-time]').textContent,'17:30 ST');
@@ -96,6 +96,9 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
       await until(()=>win.document.documentElement.lang===lang);
       for (const view of ['home','quick','today','daily','vs','season','guides']) {
         await nav(`#${view}`);
+        assert.equal(q('.main-nav'),null);
+        assert.equal(q('.brand[href="#home"] .port-back').hidden,view==='home');
+        assert.ok(q('[data-home-label]').textContent.trim());
         assert.ok(q('h1').textContent.trim(),`${lang} ${view}: heading`);
         assert.ok(!q('main').textContent.includes('undefined'),`${lang} ${view}: missing text in ${q('main').textContent}`);
         assert.equal(q('html').dir,lang==='ar'?'rtl':'ltr');
@@ -103,6 +106,18 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
     }
     await nav('');
     assert.deepEqual([...win.document.querySelectorAll('.port-link')].map(a=>a.hash),['#quick','#vs','#season','#daily','#guides']);
+    for(const id of ['quick','vs','season','daily','guides']){
+      const clickAndWait=el=>new Promise(resolve=>{
+        win.addEventListener('hashchange',resolve,{once:true});
+        el.click();
+      });
+      await clickAndWait(q('.port-link[href="#'+id+'"]'));
+      assert.equal(q('html').dataset.view,id);
+      assert.equal(q('.port-back').hidden,false);
+      await clickAndWait(q('.brand'));
+      assert.equal(q('html').dataset.view,'home');
+      assert.equal(win.document.querySelectorAll('.port-link').length,5);
+    }
     await nav('#quick');
     const picks=()=>[...win.document.querySelectorAll('[data-check]')];
     const ids=picks().map(el=>el.dataset.check);

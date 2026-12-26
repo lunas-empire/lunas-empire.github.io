@@ -60,7 +60,7 @@ test('Post-season DOM exposes Celebration, preparation and archive without losin
   for(const lang of Object.keys(LANGUAGES)){
    q('#language').value=lang;change(q('#language'));await until(()=>win.document.documentElement.lang===lang);
    assert.equal(q('h1').textContent,SEASON_TRANSITION_COPY[lang].heroTitle,lang);
-   assert.equal(q('.main-nav [data-ui="season"] span').textContent,SEASON_TRANSITION_COPY[lang].nav,lang);
+   assert.ok(q('.brand[href="#home"] [data-home-label]').textContent.trim(),lang);
    assert.ok(q('.st-priority--tower img').alt.length>10,lang);
    win.location.hash='#guides/polar-storm';await until(()=>q('[data-guide-id="polar-storm"]')?.open);
    assert.equal(win.document.documentElement.lang,lang,`${lang}: language survives navigation`);

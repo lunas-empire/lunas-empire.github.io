@@ -19,7 +19,6 @@ const PATHS=Object.freeze({
   dark:'<path d="M20 15.5A8 8 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/>',
 });
 
-export const NAV_ICONS=Object.freeze({today:'today',daily:'tasks',vs:'vs',season:'season',guides:'guides'});
 export const GUIDE_ICONS=Object.freeze({alliance:'alliance',power:'power',vs:'vs',season:'season',economy:'economy'});
 
 export function icon(name,className='ui-icon') {
