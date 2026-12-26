@@ -1,0 +1,147 @@
+// Run with an existing Playwright installation. No credentials or real member data.
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {createPublicServer} from '../scripts/serve.js';
+import {LANGUAGES} from '../assets/i18n.js';
+import {BUILD_VERSION_BASE} from '../assets/config.js';
+import {ITEMS} from '../assets/guide-library-nav.js';
+import {POLAR_GUIDES} from '../assets/polar-storm.js';
+import {SEASON_LIBRARY_GUIDES} from '../assets/season-library.js';
+import {GUIDE_TEXT} from '../assets/guide-text.js';
+
+const playwright=createRequire(import.meta.url)(process.env.RZSN_PLAYWRIGHT||'playwright');
+const engine=process.argv.includes('--webkit')?'webkit':'chromium';
+const live=process.argv.includes('--staging');
+const server=live?null:createPublicServer();
+if(server)await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base=live?'https://lunas-empire.github.io/':'http://127.0.0.1:'+server.address().port+'/';
+const browser=await playwright[engine].launch();
+const problems=new Set(),counts={layouts:0,guides:0,images:0};
+const ids=[...Object.values(ITEMS).flat(),...Object.keys(GUIDE_TEXT).filter(id=>id.startsWith('vs-')),
+  ...Object.keys(POLAR_GUIDES),...Object.keys(SEASON_LIBRARY_GUIDES),'season-celebration'];
+assert.equal(new Set(ids).size,74);
+const sizes=[[320,568],[375,667],[375,812],[390,844],[414,896],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080],[844,390]];
+const views=['home','quick','vs','daily','today','season','guides','guides/topic/power','guides/search?q=Ofen','guides/s2-heat'];
+const subviews=['daily?scope=week','daily?filter=unavailable','vs?date=2026-12-23','season/week/1','season/archive',
+  ...['survival','alliance','schedule'].map(t=>'season/topic/'+t),...['alliance','vs','economy','season','season/archive','season/week/1'].map(t=>'guides/topic/'+t)];
+const issue=value=>problems.add(value);
+async function openPage(lang='de',theme='dark',date='2026-12-26T12:00:00Z') {
+  const page=await browser.newPage({locale:'de-DE',viewport:{width:320,height:568},serviceWorkers:'block',colorScheme:theme,timezoneId:'Europe/Berlin'});
+  page.setDefaultTimeout(7500);
+  page.on('pageerror',err=>issue('Exception '+err.message));
+  page.on('console',m=>{if(m.type()==='error')issue(m.text().slice(0,200));});
+  page.on('response',res=>{if(res.status()>=400)issue(res.status()+' '+res.url());});
+  await page.addInitScript(({lang,theme,date})=>{
+    localStorage.setItem('rzsn-language',JSON.stringify(lang));
+    localStorage.setItem('rzsn-theme',JSON.stringify(theme));
+    window.__GUIDE_TEST_DATE__=date;
+  },{lang,theme,date});
+  await page.goto(base+'#home',{waitUntil:'domcontentloaded'});
+  await page.waitForSelector('.port-link');
+  assert.match(await page.locator('#build-version').textContent(),new RegExp(BUILD_VERSION_BASE+'-staging'));
+  return page;
+}
+async function inspect(page,paths,lang,theme,articles=false){
+  const found=await page.evaluate(async({paths,lang,theme,articles})=>{
+    const issues=new Set();
+    const main=document.querySelector('main');
+    const bad=(path,reason)=>issues.add([lang,theme,innerWidth,path,reason].join(' '));
+    for(const path of paths){
+      if(location.hash!=='#'+path){
+        await new Promise((resolve,reject)=>{
+          const timeout=setTimeout(()=>reject(new Error('No hashchange for '+location.hash+' → '+path)),2500);
+          window.addEventListener('hashchange',()=>{clearTimeout(timeout);resolve();},{once:true});
+          location.hash=path;
+        });
+      }
+      const root=document.documentElement;
+      if(root.lang!==lang||root.dir!==(lang==='ar'?'rtl':'ltr')||root.dataset.theme!==theme)bad(path,'language, direction or theme');
+      if(!main.querySelector('h1')||main.querySelector('[data-retry]'))bad(path,'render');
+      const visibleText=main.innerText;
+      if(/\bundefined\b|\[object Object\]|\bNaN\b|\{\w+\}|�|https?:\/\/|[a-z0-9-]+\.(?:com|org|wiki)\b/i.test(visibleText))bad(path,'text '+visibleText.match(/.{0,18}(?:\bundefined\b|\[object Object\]|\bNaN\b|\{\w+\}|�|https?:\/\/|[a-z0-9-]+\.(?:com|org|wiki)\b).{0,26}/i)?.[0]);
+      if(articles){
+        const id=path.slice(7);
+        const article=main.querySelector('[data-guide-id]');
+        if(article?.dataset.guideId!==id||!article.open||!article.querySelector('[data-share-guide]')||!article.querySelector('p,li')||
+           main.querySelectorAll('[data-guide-id]').length!==1||!main.querySelector('.local-back'))bad(path,'article');
+        if(article?.querySelector('img:not([alt]),img:not([width]),img:not([height])'))bad(path,'image metadata');
+        if(id==='store-buy-priorities'&&!/blueprint/i.test(article.textContent))bad(path,'missing Blueprints');
+      }
+      if(path==='home'){
+        const cards=main.querySelectorAll('.port-link');
+        if(cards.length!==5)bad(path,'category count');
+        if(lang==='de'&&innerHeight>=812&&innerWidth===375&&cards[4].getBoundingClientRect().bottom>innerHeight)bad(path,'fold 5');
+        if(innerHeight>=568&&cards[2].getBoundingClientRect().bottom>innerHeight)bad(path,'fold 3');
+      }
+      if(path==='quick'){
+        const list=main.querySelectorAll('[data-check]');
+        if(list.length!==3||!main.querySelector('[data-shield-check]'))bad(path,'quick');
+        if(innerHeight>=568&&list[0]?.getBoundingClientRect().bottom>innerHeight)bad(path,'fold action');
+      }
+      if(path==='guides'&&(main.querySelectorAll('*').length>=500||main.querySelector('[data-guide-id],article img')))bad(path,'eager guide');
+      if(document.documentElement.scrollWidth>innerWidth+1)bad(path,'scroll');
+      for(const el of document.querySelectorAll('main h1,main h2,main h3,main p,main button,main a,main summary,main .task-text,main li,main strong,main .topic-row,main figure,main img,.site-header a,.site-header select,.site-header button,main .port-link span')){
+        if(el.closest('details:not([open])')&&!el.matches('details:not([open])>summary'))continue;
+        if(el.closest('[hidden],.week-selector,.week-links,.reader-table,.guide-context-bar,.sr-only'))continue;
+        const rect=el.getBoundingClientRect();
+        if(rect.width<1||rect.height<1)continue;
+        if(rect.left< -2||rect.right>innerWidth+2||el.clientWidth>0&&el.scrollWidth>el.clientWidth+3&&getComputedStyle(el).overflowX==='hidden')
+          bad(path,'overflow '+el.tagName+' '+el.className+' '+Math.round(rect.left)+'..'+Math.round(rect.right));
+        if(el.matches('button,summary,.port-link,.topic-row,.site-header a,.site-header select')&&(rect.height<43.95||rect.width<43.95))bad(path,'touch '+el.tagName+' '+el.className+' '+Math.round(rect.width)+'x'+Math.round(rect.height));
+      }
+    }
+    return [...issues];
+  },{paths,lang,theme,articles});
+  found.forEach(issue);
+  counts[articles?'guides':'layouts']+=paths.length;
+}
+async function layouts(){
+  for(const lang of Object.keys(LANGUAGES)){
+    let page=await openPage(lang);
+    try{
+      let pending=0;
+      for(const theme of ['dark','light']){
+        if(theme==='light')await page.click('#theme-toggle');
+        for(const [width,height] of sizes){
+          if(!['de','ar'].includes(lang)&&![320,390,1440].includes(width))continue;
+          if(engine==='webkit'&&pending>=48){
+            await page.close();
+            page=await openPage(lang,theme);
+            pending=0;
+          }
+          pending+=width===320?views.length+subviews.length:views.length;
+          await page.setViewportSize({width,height});
+          await inspect(page,width===320?[...views,...subviews]:views,lang,theme);
+        }
+      }
+      console.log(lang,'layouts',counts.layouts,'issues',problems.size);
+    }finally{await page.close();}
+  }
+}
+async function guides(){
+  for(const lang of Object.keys(LANGUAGES)){
+    const page=await openPage(lang);
+    try{
+      await inspect(page,ids.map(id=>'guides/'+id),lang,'dark',true);
+      console.log(lang,'guides',counts.guides,'issues',problems.size);
+    }finally{await page.close();}
+  }
+}
+try{
+  if(process.argv.includes('--layouts'))await layouts();
+  if(process.argv.includes('--guides'))await guides();
+}finally{
+  await browser.close();
+  if(server)server.close();
+}
+console.log(engine,base,counts,problems.size+' issues');
+if(problems.size){
+  const summary=new Map();
+  for(const p of problems){
+    const reason=p.split(' ').slice(4,7).join(' ');
+    if(!summary.has(reason))summary.set(reason,p);
+  }
+  console.error([...summary.values()].slice(0,40));
+  console.error([...problems].slice(0,8));
+  process.exitCode=1;
+}

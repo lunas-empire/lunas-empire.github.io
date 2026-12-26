@@ -86,5 +86,5 @@ test('both hubs use the native route while the encrypted archive remains separat
  assert.ok(!app.includes("location.replace('/admin/')"));
  assert.match(app,/nativeReview\?'#admin':location.hash/);
  assert.match(app,/if\(nativeReview&&\(!retainedMount\|\|!preserve\)\)\{\s*await mod.openNativeReviews\(mount\)/);
- assert.match(app,/if\(!retainedMount\) main.innerHTML/);
+ assert.match(app,/if\(!retainedMount\)\s*\{\s*try\s*\{\s*main\.innerHTML\s*=\s*views\[currentView\]\(\)/);
 });

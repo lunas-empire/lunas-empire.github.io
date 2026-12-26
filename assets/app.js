@@ -1567,8 +1567,66 @@ installApp.addEventListener('click',async()=>{
   installApp.hidden=true;
 });
 window.addEventListener('appinstalled',()=>{installPrompt=null;installApp.hidden=true;});
-if ('serviceWorker' in navigator && location.protocol==='https:') {
-  navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
+const offlineNotice=document.querySelector('.offline-notice');
+function connectionStatus(){
+  if(offlineNotice)offlineNotice.hidden=navigator.onLine!==false;
+}
+window.addEventListener('offline',connectionStatus);
+window.addEventListener('online',connectionStatus);
+connectionStatus();
+
+function watchRelease(registration){
+  const button=document.querySelector('#apply-release');
+  if(!button)return;
+  const bar=button.closest('.release-bar');
+  let active=navigator.serviceWorker.controller;
+  let installing=null,requested=false,changed=false;
+  function showUpdate(){
+    bar.hidden=false;
+    button.disabled=false;
+  }
+  function observe(){
+    if(registration.waiting&&active)showUpdate();
+    const worker=registration.installing;
+    if(!worker||installing===worker)return;
+    installing=worker;
+    worker.addEventListener('statechange',()=>{
+      if(worker.state==='installed'&&active)showUpdate();
+      if(worker.state==='redundant'&&!changed){
+        requested=false;
+        bar.hidden=!registration.waiting;
+        button.disabled=false;
+      }
+    });
+  }
+  registration.addEventListener('updatefound',observe);
+  observe();
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    const previous=active;
+    active=navigator.serviceWorker.controller;
+    if(!previous||!active||previous===active||changed)return;
+    changed=true;
+    if(requested)location.reload();
+    else showUpdate();
+  });
+  button.addEventListener('click',()=>{
+    remember();
+    if(changed||!registration.waiting){location.reload();return;}
+    requested=true;
+    button.disabled=true;
+    registration.waiting.postMessage('activate-release');
+  });
+  let checked=Date.now();
+  function checkUpdate(){
+    if(document.hidden||!navigator.onLine||registration.waiting||Date.now()-checked<15*60*1000)return;
+    checked=Date.now();
+    registration.update().catch(()=>{});
+  }
+  document.addEventListener('visibilitychange',checkUpdate);
+  window.addEventListener('online',checkUpdate);
+}
+if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='127.0.0.1')) {
+  navigator.serviceWorker.register('/service-worker.js').then(watchRelease).catch(()=>{});
 }
 
 render({restore:true});

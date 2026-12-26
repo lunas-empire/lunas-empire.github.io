@@ -10,7 +10,7 @@ export const PRACTICAL_GUIDE_IMAGES=Object.freeze({
   },
   "drone-chips-components": {
     "src": "/assets/member/practical-guides/drone-chips-components.webp",
-    "sourceName": "ロキ部隊長 / note.com",
+    "sourceName": "ロキ部隊長",
     "sourceUrl": "https://note.com/hachiemon_8/n/n491db00441ed",
     "alt": "Four equipped Drone Skill Chips in the game",
     "width": 739,

@@ -1,40 +1,71 @@
 const CACHE='rzsn-shell-2026.12.26-harbor.4';
 const SHELL=["/","/index.html","/assets/alliance-analysis-i18n.js?v=2026.12.26-harbor.4","/assets/alliance-analysis.js?v=2026.12.26-harbor.4","/assets/app.js?v=2026.12.26-harbor.4","/assets/black-market-guide.js?v=2026.12.26-harbor.4","/assets/config.js?v=2026.12.26-harbor.4","/assets/content.js?v=2026.12.26-harbor.4","/assets/desert-storm-rzsn.js?v=2026.12.26-harbor.4","/assets/dice-winners.js?v=2026.12.26-harbor.4","/assets/engine.js?v=2026.12.26-harbor.4","/assets/former-train-archive.js?v=2026.12.26-harbor.4","/assets/ghost-ops-guide.js?v=2026.12.26-harbor.4","/assets/gold-farming-guide.js?v=2026.12.26-harbor.4","/assets/guide-factcheck-copy.js?v=2026.12.26-harbor.4","/assets/guide-library-filter.js?v=2026.12.26-harbor.4","/assets/guide-library-nav-i18n.js?v=2026.12.26-harbor.4","/assets/guide-library-nav.js?v=2026.12.26-harbor.4","/assets/guide-library-ui.js?v=2026.12.26-harbor.4","/assets/guide-links.js?v=2026.12.26-harbor.4","/assets/guide-text.js?v=2026.12.26-harbor.4","/assets/harbor.js?v=2026.12.26-harbor.4","/assets/hot-deals-guide.js?v=2026.12.26-harbor.4","/assets/hud-i18n.js?v=2026.12.26-harbor.4","/assets/i18n-ar.js?v=2026.12.26-harbor.4","/assets/i18n-fil.js?v=2026.12.26-harbor.4","/assets/i18n-km.js?v=2026.12.26-harbor.4","/assets/i18n-ko.js?v=2026.12.26-harbor.4","/assets/i18n-nl.js?v=2026.12.26-harbor.4","/assets/i18n-pt.js?v=2026.12.26-harbor.4","/assets/i18n-sv.js?v=2026.12.26-harbor.4","/assets/i18n-th.js?v=2026.12.26-harbor.4","/assets/i18n.js?v=2026.12.26-harbor.4","/assets/icons.js?v=2026.12.26-harbor.4","/assets/native-admin-dynamic-i18n.js?v=2026.12.26-harbor.4","/assets/native-admin-fragments.js?v=2026.12.26-harbor.4","/assets/native-admin-i18n.js?v=2026.12.26-harbor.4","/assets/native-admin.js?v=2026.12.26-harbor.4","/assets/native-duel-league-i18n.js?v=2026.12.26-harbor.4","/assets/native-duel-league.js?v=2026.12.26-harbor.4","/assets/native-evidence-row.js?v=2026.12.26-harbor.4","/assets/native-impact-warnings.js?v=2026.12.26-harbor.4","/assets/native-stat-evidence.js?v=2026.12.26-harbor.4","/assets/native-train-timetable.js?v=2026.12.26-harbor.4","/assets/native-vs-overview.js?v=2026.12.26-harbor.4","/assets/officer-action-center.js?v=2026.12.26-harbor.4","/assets/officer-alliance-trends.js?v=2026.12.26-harbor.4","/assets/officer-cockpit.js?v=2026.12.26-harbor.4","/assets/officer-cohort-compare.js?v=2026.12.26-harbor.4","/assets/officer-data-quality.js?v=2026.12.26-harbor.4","/assets/officer-duel-insights.js?v=2026.12.26-harbor.4","/assets/officer-event-insights.js?v=2026.12.26-harbor.4","/assets/officer-operations-calendar.js?v=2026.12.26-harbor.4","/assets/officer-readiness.js?v=2026.12.26-harbor.4","/assets/officer-reports.js?v=2026.12.26-harbor.4","/assets/officer-reward-fairness.js?v=2026.12.26-harbor.4","/assets/officer-week-leaders.js?v=2026.12.26-harbor.4","/assets/officer-weekly-report.js?v=2026.12.26-harbor.4","/assets/opponent-intelligence-i18n.js?v=2026.12.26-harbor.4","/assets/opponent-intelligence.js?v=2026.12.26-harbor.4","/assets/overview-i18n.js?v=2026.12.26-harbor.4","/assets/overview.js?v=2026.12.26-harbor.4","/assets/polar-copy.js?v=2026.12.26-harbor.4","/assets/polar-storm.js?v=2026.12.26-harbor.4","/assets/practical-guide-captions.js?v=2026.12.26-harbor.4","/assets/practical-guide-i18n.js?v=2026.12.26-harbor.4","/assets/practical-guide-images.js?v=2026.12.26-harbor.4","/assets/practical-guides.js?v=2026.12.26-harbor.4","/assets/priority.js?v=2026.12.26-harbor.4","/assets/profession-guide.js?v=2026.12.26-harbor.4","/assets/season-library.js?v=2026.12.26-harbor.4","/assets/season-transition.js?v=2026.12.26-harbor.4","/assets/season.js?v=2026.12.26-harbor.4","/assets/special-guide-i18n.js?v=2026.12.26-harbor.4","/assets/storage.js?v=2026.12.26-harbor.4","/assets/tech-guide.js?v=2026.12.26-harbor.4","/assets/teleport-guide.js?v=2026.12.26-harbor.4","/assets/terminology-copy.js?v=2026.12.26-harbor.4","/assets/terminology.js?v=2026.12.26-harbor.4","/assets/train-guide.js?v=2026.12.26-harbor.4","/assets/vs-support-report.js?v=2026.12.26-harbor.4","/assets/hub.css?v=2026.12.26-harbor.4","/assets/overview.css?v=2026.12.26-harbor.4","/assets/tokens.css?v=2026.12.26-harbor.4","/assets/member/train-guide-ui.webp","/assets/member/tower-of-victory.webp","/assets/member/t10-research-guide.webp?v=2026.12.26-harbor.4","/assets/member/practical-guides/alliance-tech-donations.webp","/assets/member/practical-guides/desert-storm.webp","/assets/member/practical-guides/drone-chips-components.webp","/assets/member/practical-guides/generals-trial.webp","/assets/member/practical-guides/hero-squad-formations.webp","/assets/member/practical-guides/marshals-guard.webp","/assets/member/practical-guides/minister-capitol-buffs.webp","/assets/member/practical-guides/rally-combat-fundamentals.webp","/assets/member/practical-guides/store-buy-priorities.webp","/assets/member/practical-guides/ur-gear-blueprints.webp","/assets/member/practical-guides/waterfall-troop-training.webp","/assets/member/practical-guides/zombie-siege.webp","/assets/member/rzsn-desert-storm/battlefield-positions.webp","/assets/member/rzsn-desert-storm/buildings.webp","/assets/member/rzsn-desert-storm/fixed-position.webp","/assets/member/rzsn-desert-storm/friday-announcement.webp","/assets/member/rzsn-desert-storm/jumper.webp","/assets/member/teleport/teleport-vs.webp","/assets/member/teleport/teleport-place.webp","/assets/member/teleport/teleport-return.webp","/assets/member/teleport/teleport-season-grouping.png","/assets/member/teleport/teleport-season-server.png","/assets/member/gold-guide/gold-mine.png","/assets/port/quick.webp","/assets/port/vs.webp","/assets/port/daily.webp","/assets/port/guides.webp","/assets/port/season.webp","/assets/port/harbor.webp","/assets/port/missions.webp","/assets/port/missions-extra.webp","/assets/port/wiki-power.webp","/assets/port/wiki-market.webp","/assets/port/wiki-alliance.webp","/assets/port/polar-furnace.webp","/assets/port/polar-map.webp","/assets/port/polar-fortress.webp","/assets/port/sun-48.png","/assets/port/sun-192.png","/assets/port/sun-512.png","/assets/port/maskable.png","/manifest.webmanifest"];
-self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));
+const INTEGRITY={"/index.html":"L3s5fhwbLtT7zIB1/jDL3QccrSnotUeqD3uagtxWk+8=","/assets/alliance-analysis-i18n.js?v=2026.12.26-harbor.4":"sRLlKtXBQ/Y77033h/VieeHJW7R2uRqfBWNvbwcLVBA=","/assets/alliance-analysis.js?v=2026.12.26-harbor.4":"sqwNbI9e53vMt5t0013YkBnka62UDbNG3TkgGeKp158=","/assets/app.js?v=2026.12.26-harbor.4":"eAG/kHkQ6Tfkf91sUZOIXvNEp0gkez88RryYQbZs/6U=","/assets/black-market-guide.js?v=2026.12.26-harbor.4":"RRjPF1N4MdC8EZgy4Yv6VgIldxGDt3/wUGrpbAwNUdE=","/assets/config.js?v=2026.12.26-harbor.4":"moRsby8ggWfyusosoiU/n73DZ9ngXlWqHNDxr/U7A+Y=","/assets/content.js?v=2026.12.26-harbor.4":"fl6WxVluvmq3JbjaxCS36oxNBSbO9H9S/0oX46eMTLA=","/assets/desert-storm-rzsn.js?v=2026.12.26-harbor.4":"TtQCyG/XuZzj3VbfXOwx1v+akIO9D6CXp6ZNzeGL1Ao=","/assets/dice-winners.js?v=2026.12.26-harbor.4":"f+fGq4suIRwKxZ4/4V+Ots31pGPDQKKYShIlDcXOySo=","/assets/engine.js?v=2026.12.26-harbor.4":"eGwgPriUzBepXmFd+5lVu/Frtpk2uN1Gdp19I2UaFl4=","/assets/former-train-archive.js?v=2026.12.26-harbor.4":"YhSsuOPhD5wBQLf2yPtBpiZWwvP7VjOqkPzlGqabsPQ=","/assets/ghost-ops-guide.js?v=2026.12.26-harbor.4":"2f2wN5oWpKSAlKpjeZd30H+FbXSldrbGqDntvE3OXnY=","/assets/gold-farming-guide.js?v=2026.12.26-harbor.4":"AHM1JPxCd0IjNR4JfIrSkTsCDqMkr6qxQ60cvh0HR1M=","/assets/guide-factcheck-copy.js?v=2026.12.26-harbor.4":"YdpGz3sgLaBQwDXqV1co0DNgmNqrOf8T1uGQ3HjVHSI=","/assets/guide-library-filter.js?v=2026.12.26-harbor.4":"BUv4uZC/kCyquohuT38SI2DAsD6l/M2s+uAcZ4dsuEo=","/assets/guide-library-nav-i18n.js?v=2026.12.26-harbor.4":"0TI60hS2wCJdEnjKeW2Ka9cMwWGRnYyFeZxD0+WmC6U=","/assets/guide-library-nav.js?v=2026.12.26-harbor.4":"AxYm/YXvYN46qTJax3Nl3MI4f237fsFVMQ30t+r5t34=","/assets/guide-library-ui.js?v=2026.12.26-harbor.4":"r5tuCjEe4JP0lnH3Ir8S3VDDARLcVlOCqgnpPmso974=","/assets/guide-links.js?v=2026.12.26-harbor.4":"0gBQOi86yV/JFP0Wfo/uEa80r02vJEzCbgQP0m2zDj0=","/assets/guide-text.js?v=2026.12.26-harbor.4":"y/K+OYko+Pk5b19i0ch93FbOW3PJ3pPhENECsPh4Zt8=","/assets/harbor.js?v=2026.12.26-harbor.4":"f/VPOYmkd+F7bhEasMnURG7WIo2K7wxte5F4U6yLcCw=","/assets/hot-deals-guide.js?v=2026.12.26-harbor.4":"ihWSx5MNv90iPmOJPalHQNC0mDLbRPYWVxirDq/q6yc=","/assets/hud-i18n.js?v=2026.12.26-harbor.4":"92ObOnUXlpLlLBR3POJIvKYde30XM4yD+aBR/vDndY8=","/assets/i18n-ar.js?v=2026.12.26-harbor.4":"Y7mE38l9NG4ZPvCnOrNaf5eO9Ylnpoux1j2yAlmf6PM=","/assets/i18n-fil.js?v=2026.12.26-harbor.4":"D3BF0yCkXwma9ZyCsT744m7l7B7yUMLEKWSE1emVTkw=","/assets/i18n-km.js?v=2026.12.26-harbor.4":"OTQVnJUfSzvos9uju2LfG8sOyz1HdvCJ9e5KYxXpZ8I=","/assets/i18n-ko.js?v=2026.12.26-harbor.4":"L3FcTr96BMB95ibxYjnALVF2rPU5kPAdt+ZkMkpSiCs=","/assets/i18n-nl.js?v=2026.12.26-harbor.4":"70kydBfmZa2/85SbSBbBwlISlBlMvrH2jUE9HusT/u0=","/assets/i18n-pt.js?v=2026.12.26-harbor.4":"OEEN1ni4bUQkr9ifP1niQo52sTIyqG2AlW9Mr3lrr9M=","/assets/i18n-sv.js?v=2026.12.26-harbor.4":"7didrPtl2yMS6QkkfldluzP0p9XNvzEHxwap1F5l9rQ=","/assets/i18n-th.js?v=2026.12.26-harbor.4":"2HOrLf94BxYzwJyFD4sJX35bmpdDF29WsAAs3EjpUhA=","/assets/i18n.js?v=2026.12.26-harbor.4":"p4p5cM8GBtV0YjLrkDIYv5XEuG7NMjfMmdregJ0dDZo=","/assets/icons.js?v=2026.12.26-harbor.4":"hv0TtJ3iks9BEQwVzA9ag8zuZCVdWUtsFMZoOhq1fvs=","/assets/native-admin-dynamic-i18n.js?v=2026.12.26-harbor.4":"Yggwthyc9Jhpb+wg7JnWWyBLC6DCTL71z/WaiuN0yQc=","/assets/native-admin-fragments.js?v=2026.12.26-harbor.4":"3G/mWob+oe1Oj7bU52ohUnliFE8ZAVgpmMFO3ULLpIE=","/assets/native-admin-i18n.js?v=2026.12.26-harbor.4":"FgR99L2cZbdvP8MI1LepTOTbnpwD7Krl2T20uuRsRgg=","/assets/native-admin.js?v=2026.12.26-harbor.4":"6fX5oC2UzhEmZ9bPrFlnfgvDEa5bMQwIpuPTw/0x5gQ=","/assets/native-duel-league-i18n.js?v=2026.12.26-harbor.4":"/s1VH13gh/0YhPjbB2E5TKhXawWvHrgJTGF6T9x5ynY=","/assets/native-duel-league.js?v=2026.12.26-harbor.4":"2MJ2w++jIwX633rtjBQPUjZmLNuLdNBCpnAkNETxMDE=","/assets/native-evidence-row.js?v=2026.12.26-harbor.4":"rxhFlH7ku09eYzVDy2uE+wirrTfxdjBKTNX1iQn4EpE=","/assets/native-impact-warnings.js?v=2026.12.26-harbor.4":"ryFs2kVamPSCAjVMXVNw4qCeyUNvWD87Lbiv0OSzRZU=","/assets/native-stat-evidence.js?v=2026.12.26-harbor.4":"aci1auHiSyXn4l1/eQeunU6UTR5DgMSIo2cF1HNgR6I=","/assets/native-train-timetable.js?v=2026.12.26-harbor.4":"OJbGPG0hSd0b0Mz+X3NAr0HiDEFHSwYgn/MSzBFsJTk=","/assets/native-vs-overview.js?v=2026.12.26-harbor.4":"PKzO26qpSNR3E5QsJY1YTWiEFJOn/XlqFvusmaRZe40=","/assets/officer-action-center.js?v=2026.12.26-harbor.4":"UV5tFcK1PN9ZYg2w6M5Dz2bWQcEvhIISFcMeIpLlG1w=","/assets/officer-alliance-trends.js?v=2026.12.26-harbor.4":"cdf9Vduzo3VM8pSNIsLy0KSnnWzO0i8choqjt8gzxQc=","/assets/officer-cockpit.js?v=2026.12.26-harbor.4":"EQK68KUlt4iTrdT+TmLi3Cwcuf4gF/B6gEoPS7GvFnU=","/assets/officer-cohort-compare.js?v=2026.12.26-harbor.4":"TS/q18YhUCyw3hreJFRlCGup53eH9HsuEIr82qTipAg=","/assets/officer-data-quality.js?v=2026.12.26-harbor.4":"Kl+wMcvn9YRn1wgADi6L2U+hBheyw9Mgipr3tZw4MmM=","/assets/officer-duel-insights.js?v=2026.12.26-harbor.4":"bQu7cJFSmQKIqOIny0EKdDlg8xsdLLkVYROIfjU7XuU=","/assets/officer-event-insights.js?v=2026.12.26-harbor.4":"Y7aQSrXIRz3tFYgdlhS/keutzkYru1anfXGLvezm6RI=","/assets/officer-operations-calendar.js?v=2026.12.26-harbor.4":"KpQSTu0VY+M2nz2Ib1xNpa2ZKe468piE6/u80a+da2M=","/assets/officer-readiness.js?v=2026.12.26-harbor.4":"mfjtXPPnoE/H0fyV+ExNR1SUcHB3F1Q4xSZJmHzuzVs=","/assets/officer-reports.js?v=2026.12.26-harbor.4":"PA78s6cISxpfT7ABQvxqqZLxnJ+DCyr0dOF+/UkxS60=","/assets/officer-reward-fairness.js?v=2026.12.26-harbor.4":"iNgEPyTkBsRmoB5IkJzZof1aaovzl0Vcx0JQMBlX1dk=","/assets/officer-week-leaders.js?v=2026.12.26-harbor.4":"Fby6PnV/G7Me8Lk0ShnYeHWtr8fpHO37pd4mFI2vNB0=","/assets/officer-weekly-report.js?v=2026.12.26-harbor.4":"IzAFQfpb1OB60xeYBK2cAjwIkKqSjhZ31soO7E5Q7y4=","/assets/opponent-intelligence-i18n.js?v=2026.12.26-harbor.4":"3Y6Nn+3VpoqZzzytUFQDXXkT2b74Is2N7RT7WoijAts=","/assets/opponent-intelligence.js?v=2026.12.26-harbor.4":"2OcIS3x+uEi35x8ow09xlALuUrFOYKHQuG4ybPAEmXE=","/assets/overview-i18n.js?v=2026.12.26-harbor.4":"uJ3fPotY0EOwa+xTOoxQEmCDnJznzDayv1udi5t8RLE=","/assets/overview.js?v=2026.12.26-harbor.4":"y8LNE57sEtryxevjNSxCD9WVFyr1g6bq6XK6jeTP37g=","/assets/polar-copy.js?v=2026.12.26-harbor.4":"ltF2J2SSWu/AJcehUtFHy6QKZGYwLoL8ggfydKfBSdQ=","/assets/polar-storm.js?v=2026.12.26-harbor.4":"d14Yc8QtTB7Kb6VnE0CBDuFJggybMSuCL1jpIkoA0f0=","/assets/practical-guide-captions.js?v=2026.12.26-harbor.4":"gccZfn4mFL1AbQ9h4NEEvZHchp9kKlmKk5Q5+aPyM0A=","/assets/practical-guide-i18n.js?v=2026.12.26-harbor.4":"yTh52BtrPDnahTSr/LuZRNBbboobDD35k2s0tXlY0oA=","/assets/practical-guide-images.js?v=2026.12.26-harbor.4":"NBtD49ns258uEcXtShCt0iaW8jSa8CVfeWulkq6q8GQ=","/assets/practical-guides.js?v=2026.12.26-harbor.4":"g8LJr2J4aWle/E6wGWBTrU5mc4/PJgw07aydkIJXI0k=","/assets/priority.js?v=2026.12.26-harbor.4":"WjL5oHI7bbFExZ+CY+wXj1umW9T4ux6HhIS5NAOJisE=","/assets/profession-guide.js?v=2026.12.26-harbor.4":"jDq9yScdyikPIcxSvd31YKHsGfDFYQo68UVSYT6uDtQ=","/assets/season-library.js?v=2026.12.26-harbor.4":"AIrS2+AVebQ0RW3vdTgEgjPsks3N8NwiM/g+MA8UL9Q=","/assets/season-transition.js?v=2026.12.26-harbor.4":"NB1lUuFNethkKJbhow7qCulet7xJr0iypWGXGktkuuY=","/assets/season.js?v=2026.12.26-harbor.4":"oVHIKAAzD8jrwzYDdptIClUcfuzWnmm+oxOTFGEBmds=","/assets/special-guide-i18n.js?v=2026.12.26-harbor.4":"kqfApYC3Bn/i0Jj77ivAub5MnLlLHRljnErN7F0DNGk=","/assets/storage.js?v=2026.12.26-harbor.4":"04V+D376pU+DRBrMN6QtX4TRpijTqnDU564EqkXzf5c=","/assets/tech-guide.js?v=2026.12.26-harbor.4":"GxbN+19VkrgqbSuLnggiRWnqxENkB13V6AnulxkryOI=","/assets/teleport-guide.js?v=2026.12.26-harbor.4":"gxw8WkyXFCAfsP0MQvlA67OB7KKizSjlpUb2asPvpP8=","/assets/terminology-copy.js?v=2026.12.26-harbor.4":"3JzKxvdC98ozqiz36sxnZ+WsqsAHcGkC215qnpjCr1c=","/assets/terminology.js?v=2026.12.26-harbor.4":"LkQfxmi5qUUQusPYF9nl6fS+T4d5xcZKR1XN1fzUTRo=","/assets/train-guide.js?v=2026.12.26-harbor.4":"Kqc0B3ZsUUyJM4VNDwafmm2wpUYHxhFCNlN3g8qYcq8=","/assets/vs-support-report.js?v=2026.12.26-harbor.4":"0YNce8uap520aTrlGJrsJrAl3OWnwdTUg3xEvlvbh4I=","/assets/hub.css?v=2026.12.26-harbor.4":"FQ7pc4Z3N8G9uIjeTV5X0ohMp5Uow7JvMUM8SEpRB0g=","/assets/overview.css?v=2026.12.26-harbor.4":"Y7QX0oKojs6B2IqAMSd9oImzJNCdu9dXxbCKsmtBwDw=","/assets/tokens.css?v=2026.12.26-harbor.4":"P8syRN9pYwNlgDfaLajlAsC/r+JTaTyYY3MepcLjZvE=","/manifest.webmanifest":"hqtRZ8+xgFvSNZqR7RQYvYZbmccyNcwkR0iI7Yk83/4="};
+// Stage code before allowing an upgrade. Never serve a different release's HTML
+// alongside this worker's modules, or cache an error response as a navigation.
+const version=CACHE.slice('rzsn-shell-'.length);
+const picture=path=>/\.(?:png|webp|svg)(?:\?|$)/i.test(path);
+const essentials=SHELL.filter(path=>path!=='/'&&!picture(path));
+const assets=new Set(essentials);
+async function checkedResource(path){
+  const res=await fetch(path,{cache:'reload',credentials:'omit'});
+  if(!res.ok||res.redirected)throw new Error('Missing shell resource '+path);
+  const type=res.headers.get('Content-Type')||'';
+  if((path==='/index.html'&&!type.includes('text/html'))||
+     (path.includes('.js?')&&!/javascript/i.test(type))||
+     (path.includes('.css?')&&!type.includes('text/css')))throw new Error('Wrong release content type '+path);
+  const text=(await res.clone().text()).replaceAll('\r\n','\n');
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+  if(btoa(String.fromCharCode(...new Uint8Array(hash)))!==INTEGRITY[path])
+    throw new Error('Inconsistent release '+path);
+  return res;
+}
+async function installShell() {
+  // Verify every code resource first. A failed transfer cannot replace a working shell.
+  const responses=await Promise.all(essentials.map(checkedResource));
+  const cache=await caches.open(CACHE);
+  await Promise.all(essentials.map((path,i)=>cache.put(path,responses[i])));
+  // An optional illustration can be missing without disabling the whole app.
+  await Promise.allSettled(SHELL.filter(picture).map(path=>cache.add(new Request(path,{credentials:'omit'}))));
+}
+self.addEventListener('install',event=>event.waitUntil(installShell()));
+self.addEventListener('message',event=>{
+  if(event.data==='activate-release')event.waitUntil(self.skipWaiting());
 });
 self.addEventListener('activate',event=>{
-  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
+  event.waitUntil((async()=>{
+    const names=await caches.keys();
+    for(const key of names)if(key.startsWith('rzsn-shell-')&&key!==CACHE)await caches.delete(key);
+    await self.clients.claim();
+  })());
 });
+async function releaseResource(path){
+  const cache=await caches.open(CACHE);
+  const cached=await cache.match(path);
+  return cached||checkedResource(path);
+}
+async function publicPicture(request) {
+  const cache=await caches.open(CACHE);
+  const cached=await cache.match(request);
+  if(cached)return cached;
+  const response=await fetch(request);
+  if(response.ok && !response.redirected && response.headers.get('Content-Type')?.startsWith('image/')){
+    try{await cache.put(request,response.clone());}catch{/* Storage pressure should not hide the image. */}
+  }
+  return response;
+}
 self.addEventListener('fetch',event=>{
-  if(event.request.method!=='GET') return;
-  const url=new URL(event.request.url);
-  if(url.origin!==location.origin) return;
-  if(event.request.mode==='navigate'){
-    if (!['/','/index.html','/s1/','/s1/index.html'].includes(url.pathname)) return;
-    event.respondWith(fetch(event.request).then(response=>{
-      const copy=response.clone();
-      caches.open(CACHE).then(cache=>cache.put('/index.html',copy));
-      return response;
-    }).catch(()=>caches.match('/index.html')));
+  const request=event.request;
+  if(request.method!=='GET'||request.headers.has('Authorization'))return;
+  const url=new URL(request.url);
+  if(url.origin!==location.origin)return;
+  if(request.mode==='navigate'){
+    if(['/','/index.html'].includes(url.pathname))event.respondWith(releaseResource('/index.html'));
+    else if(['/s1/','/s1/index.html'].includes(url.pathname))event.respondWith(Response.redirect(location.origin+'/#season/archive'));
     return;
   }
-  if(url.pathname.startsWith('/assets/')){
-    // Versioned module URLs avoid mixed old/new code during worker upgrades.
-    // Guide images can remain stale-while-revalidate; source files are network-first.
-    if (/\.(?:js|css)$/.test(url.pathname)) {
-      event.respondWith(fetch(event.request).then(response=>{
-        if (response.ok) caches.open(CACHE).then(cache=>cache.put(event.request,response.clone()));
-        return response;
-      }).catch(()=>caches.match(event.request)));
-      return;
-    }
-    event.respondWith(caches.match(event.request).then(cached=>{
-      const network=fetch(event.request).then(response=>{
-        if(response.ok) caches.open(CACHE).then(cache=>cache.put(event.request,response.clone()));
-        return response;
-      }).catch(()=>cached);
-      return cached || network;
-    }));
-  }
+  const key=url.pathname+url.search;
+  if(assets.has(key))event.respondWith(releaseResource(key));
+  else if(/^\/assets\/(?:member|port)\//.test(url.pathname)&&picture(key)&&
+    (!url.search||url.search==='?v='+version))event.respondWith(publicPicture(request));
 });

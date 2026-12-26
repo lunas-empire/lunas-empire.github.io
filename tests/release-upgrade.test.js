@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import vm from 'node:vm';
+import {createHash} from 'node:crypto';
 import { BUILD_VERSION_BASE } from '../assets/config.js';
 
 test('new HTML avoids cached pre-update modules throughout the module graph',async()=>{
@@ -34,4 +35,20 @@ test('new HTML avoids cached pre-update modules throughout the module graph',asy
   for(const path of Object.values(imports)) assert.ok(worker.includes(path),`offline shell: ${path}`);
   const css=await readFile(new URL('../assets/hub.css',import.meta.url),'utf8');
   assert.ok(css.includes(`tokens.css?v=${BUILD_VERSION_BASE}`),'transitive stylesheet also misses old cache');
+});
+
+
+test('integrity covers exactly the code shell and matches the shipped bytes',async()=>{
+  const worker=await readFile(new URL('../service-worker.js',import.meta.url),'utf8');
+  const shell=JSON.parse(worker.match(/^const SHELL=(.*);$/m)[1]);
+  const integrity=JSON.parse(worker.match(/^const INTEGRITY=(.*);$/m)[1]);
+  const code=shell.filter(path=>path!=='/'&&!/\.(?:png|webp|svg)(?:\?|$)/i.test(path));
+  assert.deepEqual(Object.keys(integrity),code);
+  assert.ok(code.includes('/index.html')&&code.includes('/manifest.webmanifest'));
+  assert.ok(!shell.some(path=>/^\/(?:api|admin|command-center)\//.test(path)));
+  for(const path of code){
+    const text=await readFile(new URL('..'+path.split('?')[0],import.meta.url),'utf8');
+    assert.equal(integrity[path],createHash('sha256').update(text.replaceAll('\r\n','\n')).digest('base64'),
+      path+' changed after release stamping. Run npm run release:assets.');
+  }
 });
