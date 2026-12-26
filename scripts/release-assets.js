@@ -18,6 +18,7 @@ const map=`<script type="importmap" id="release-imports">${JSON.stringify({impor
 const indexUrl=new URL('index.html',root);
 let html=await readFile(indexUrl,'utf8');
 html=html.replace(/<script type="importmap" id="release-imports">[\s\S]*?<\/script>\n?/,'');
+html=html.replace(/\n(?:\s*\n)+(?=<script type="module")/g,'\n');
 html=html.replace(/<script type="module" src="\/assets\/app\.js(?:\?v=[^"]*)?"><\/script>/,`${map}\n<script type="module" src="/assets/app.js?v=${version}"></script>`);
 html=html.replace(/href="(\/assets\/(?:hub|overview)\.css)(?:\?v=[^"]*)?"/g,`href="$1?v=${version}"`);
 await writeFile(indexUrl,html);
@@ -26,7 +27,7 @@ const css=await readFile(cssUrl,'utf8');
 await writeFile(cssUrl,css.replace(/@import\s+(?:url\()?(['"])(?:\.\/)?tokens\.css(?:\?v=[^'"]*)?\1\)?;/,`@import url('./tokens.css?v=${version}');`));
 const workerUrl=new URL('service-worker.js',root);
 let worker=await readFile(workerUrl,'utf8');
-worker=worker.replace(/^const CACHE=.*?;\r?\nconst SHELL=.*?;/,`const CACHE='rzsn-shell-${version}';\nconst SHELL=${JSON.stringify(['/', '/index.html',...Object.values(imports),...['hub','overview','tokens'].map(name=>`/assets/${name}.css?v=${version}`),'/assets/member/train-guide-ui.webp','/assets/member/tower-of-victory.webp',`/assets/member/t10-research-guide.webp?v=${version}`,...guideImages,...desertStormImages,'/assets/member/teleport/teleport-vs.webp','/assets/member/teleport/teleport-place.webp','/assets/member/teleport/teleport-return.webp','/assets/member/teleport/teleport-season-grouping.png','/assets/member/teleport/teleport-season-server.png','/assets/member/gold-guide/gold-mine.png',...['quick','vs','daily','guides','season','harbor','missions'].map(name=>'/assets/port/'+name+'.webp'), ...['sun-48','sun-192','sun-512','maskable'].map(name=>'/assets/port/'+name+'.png'),'/manifest.webmanifest'])};`);
+worker=worker.replace(/^const CACHE=.*?;\r?\nconst SHELL=.*?;/,`const CACHE='rzsn-shell-${version}';\nconst SHELL=${JSON.stringify(['/', '/index.html',...Object.values(imports),...['hub','overview','tokens'].map(name=>`/assets/${name}.css?v=${version}`),'/assets/member/train-guide-ui.webp','/assets/member/tower-of-victory.webp',`/assets/member/t10-research-guide.webp?v=${version}`,...guideImages,...desertStormImages,'/assets/member/teleport/teleport-vs.webp','/assets/member/teleport/teleport-place.webp','/assets/member/teleport/teleport-return.webp','/assets/member/teleport/teleport-season-grouping.png','/assets/member/teleport/teleport-season-server.png','/assets/member/gold-guide/gold-mine.png',...['quick','vs','daily','guides','season','harbor','missions','missions-extra','wiki-power','wiki-market','wiki-alliance','polar-furnace','polar-map','polar-fortress'].map(name=>'/assets/port/'+name+'.webp'), ...['sun-48','sun-192','sun-512','maskable'].map(name=>'/assets/port/'+name+'.png'),'/manifest.webmanifest'])};`);
 worker=worker.replace('// Keep a complete code release together when an installed app is reopened.','// Versioned module URLs avoid mixed old/new code during worker upgrades.');
 await writeFile(workerUrl,worker);
 console.log(`Release assets stamped: ${version}; ${modules.length} modules.`);

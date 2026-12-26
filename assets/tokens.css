@@ -34,3 +34,39 @@
   --surface-highlight:rgba(255,255,255,.85); --surface-shadow:rgba(26,40,63,.14);
   --color-game-bar:#40526a; --color-game-rim:#738ea6; --color-game-orange:#ec9f32; --color-game-blue:#168cba; --color-game-shadow:#1d314d;
 }}
+
+/* RZSN · Illustrated logbook. Keep the officer workspace's game palette isolated. */
+:root[data-officer-mode=false] {
+  --bg:#101013; --surface:#142337; --ink:#fff8ec; --muted:#c6d0dd;
+  --primary:#ffd54a; --on-primary:#101013; --active:#ff8a18; --active-ink:#101013;
+  --link:#ffd54a; --focus:#ffd54a; --line:#354660; --control-border:#90a4bd;
+  --danger:#e84118; --danger-bg:#391d1b; --danger-ink:#ffd6c7;
+  --notice-bg:#372d1a; --notice-ink:#ffe5a3;
+  --success-bg:#13372d; --success-ink:#aaf0cc;
+  --disabled-bg:#26354a; --disabled-ink:#adb9ca;
+  --bar-fill:#ffd54a; --bar-track:#354660;
+  --color-paper:var(--bg); --color-panel:var(--surface); --color-raised:#213249;
+  --color-ink:var(--ink); --color-muted:var(--muted); --color-rule:var(--control-border);
+  --color-rule-soft:var(--line); --color-accent:var(--link); --color-accent-ink:var(--bg);
+  --color-action:var(--link); --color-action-ink:var(--bg); --color-focus:var(--focus);
+  --color-warning:var(--danger-ink); --color-warning-paper:var(--danger-bg);
+  --radius-sm:8px; --radius-md:12px; --radius-banner:16px;
+  --shadow:0 3px 12px rgb(16 16 19 / 10%); --dur-micro:150ms;
+  --edge:clamp(12px,4.3vw,16px);
+}
+:root[data-officer-mode=false][data-theme=light] {
+  --bg:#fff0cc; --surface:#fff8ec; --ink:#142337; --muted:#505865;
+  --link:#704000; --focus:#142337; --line:#d9cbb1; --control-border:#746852;
+  --danger-bg:#ffe5dc; --danger-ink:#84250e;
+  --notice-bg:#ffeab0; --notice-ink:#573900;
+  --success-bg:#dcf2e5; --success-ink:#145337;
+  --disabled-bg:#eae4d9; --disabled-ink:#605d55;
+  --bar-fill:#805000; --bar-track:#d9cbb1; --color-raised:#f7ecd5;
+}
+@media(min-width:768px){:root[data-officer-mode=false]{--edge:24px}}
+@media(prefers-reduced-motion:reduce){
+  :root[data-officer-mode=false]{--dur-micro:0ms;scroll-behavior:auto}
+  html[data-officer-mode=false] *,html[data-officer-mode=false] *::after,html[data-officer-mode=false] *::before{
+    transition:none!important;animation:none!important;scroll-behavior:auto!important
+  }
+}

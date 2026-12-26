@@ -1,6 +1,8 @@
 // Each row follows the same explicit language order; no English fallback.
 const languages=['de','en','uk','ja','fr','it','id','ar','ko','sv','pt','nl','th','km','fil'];
 const rows={
+  battleActive:"Enemy Buster läuft|Enemy Buster active|Триває Enemy Buster|Enemy Buster開催中|Enemy Buster en cours|Enemy Buster in corso|Enemy Buster aktif|Enemy Buster نشط|Enemy Buster 진행 중|Enemy Buster pågår|Enemy Buster ativo|Enemy Buster actief|Enemy Buster กำลังดำเนินอยู่|Enemy Buster កំពុងដំណើរការ|Aktibo ang Enemy Buster",
+  shieldNow:"Schild prüfen|Check shield|Перевір щит|シールド確認|Vérifie ton bouclier|Verifica lo scudo|Periksa perisai|تحقق من الدرع|보호막 확인|Kontrollera skölden|Confere o escudo|Controleer je schild|ตรวจโล่|ពិនិត្យខែល|Tingnan ang kalasag",
   endSeason:"Saison abgeschlossen|Season complete|Сезон завершено|シーズン終了|Saison terminée|Stagione conclusa|Musim selesai|انتهى الموسم|시즌 종료|Säsongen avslutad|Temporada concluída|Seizoen afgelopen|ฤดูกาลสิ้นสุดแล้ว|រដូវកាលបានបញ្ចប់|Tapos na ang season",
   noEvent:"Kein weiterer Termin bestätigt.|No further date confirmed.|Наступну дату ще не підтверджено.|次の日程は未確定です。|Pas d’autre date confirmée.|Nessun’altra data confermata.|Belum ada tanggal lain yang pasti.|لا يوجد موعد آخر مؤكد.|다음 일정 미정.|Inget nytt datum bekräftat.|Sem outra data confirmada.|Geen volgende datum bevestigd.|ยังไม่ยืนยันกำหนดการถัดไป|មិនទាន់បញ្ជាក់កាលបរិច្ឆេទបន្ទាប់។|Wala pang kumpirmadong susunod na petsa.",
   localTime:"Ortszeit|Local time|Місцевий час|現地時間|Heure locale|Ora locale|Waktu lokal|التوقيت المحلي|현지 시간|Lokal tid|Hora local|Lokale tijd|เวลาท้องถิ่น|ម៉ោងក្នុងតំបន់|Lokal na oras",

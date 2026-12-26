@@ -194,7 +194,7 @@ function enemyBusterBanner() {
   if (!phase) return '';
   const active=phase==='active', confirmed=shieldConfirmed(storage,state);
   return `<aside class="enemy-buster${active?' enemy-buster--active':''}" data-confirmed="${confirmed}" aria-labelledby="enemy-buster-title">
-    ${art(5)}<div class="shield-copy"><h2 id="enemy-buster-title">${tx(active?'enemyBusterActiveTitle':'enemyBusterUpcomingTitle')}</h2>
+    ${art(5)}<div class="shield-copy"><h2 id="enemy-buster-title">${tx(active?(currentView==='vs'&&selectedDay===6?'shieldNow':'battleActive'):'enemyBusterUpcomingTitle')}</h2>
     ${active?`<span class="event-end">${tx('eventEnd')} · <bdi>${escape(new Intl.DateTimeFormat(LOCALES[lang],{weekday:'short',timeZone:'UTC'}).format(nextReset(state)))} 00:00 ST</bdi></span><label class="shield-confirm"><input type="checkbox" data-shield-check data-date="${state.date}"${confirmed?' checked':''}>
     <span>${tx(confirmed?'myShield':'checkShield')}</span></label>`:paragraph('enemyBusterUpcomingText')}</div>
     ${details(t('details'),paragraph('enemyBusterWindow')+(active?paragraph('shieldPendingText'):'')+paragraph('honest'),false,'shield-info')}
@@ -255,9 +255,12 @@ function vsOnlyTasks(s=state) {
   const shared=new Set([...TASKS.map(task=>task.id),...seasonTasks(s)]);
   return DAILY_GUIDES[s.weekday].tasks.filter(id=>permitted(id)&&!shared.has(id)).map(id=>({id}));
 }
+const localNumber=value=>new Intl.NumberFormat(LOCALES[lang]).format(value);
+const fraction=({done,total})=>`${localNumber(done)} / ${localNumber(total)}`;
+const progressText=stats=>lang==='ar'?t('progress',{done:'\u2066'+localNumber(stats.done),total:localNumber(stats.total)+'\u2069'}):t('progress',{done:localNumber(stats.done),total:localNumber(stats.total)});
 function progressMarkup(items,label=t('routine')) {
   const {done,total}=taskProgress(items);
-  return `<div class="task-progress" data-task-progress data-refs="${escape(JSON.stringify(items.map(item=>item.refs)))}"><div class="progress-row"><span>${escape(label)}</span><strong data-progress-label>${tx('progress',{done,total})}</strong></div><progress value="${done}" max="${total||1}" aria-label="${escape(label)}" data-progress-bar></progress></div>`;
+  return `<div class="task-progress" data-task-progress data-refs="${escape(JSON.stringify(items.map(item=>item.refs)))}"><div class="progress-row"><span>${escape(label)}</span><strong data-progress-label>${escape(progressText({done,total}))}</strong></div><progress value="${done}" max="${total||1}" aria-label="${escape(label)}" data-progress-bar></progress></div>`;
 }
 function serverTime(s=state) {
   const hours=Math.floor(s.serverMinute/60);
@@ -268,7 +271,7 @@ function commandHud(items) {
   const stats=taskProgress(items);
   const reset=berlinParts(resetInstant(state.date));
   const points=new Intl.NumberFormat(LOCALES[lang],{notation:'compact',maximumFractionDigits:1}).format(ALLIANCE_CONFIG.vsDailyMinimum);
-  return `<section class="command-hud" aria-label="${escape(hudText(lang,'commandCenter'))}"><div class="command-hud__cells"><div class="command-hud__cell" data-hud-vs-target="${ALLIANCE_CONFIG.vsDailyMinimum}"><span>${escape(hudText(lang,'vsTarget'))}</span><strong>${escape(points)}</strong><small>${escape(hudText(lang,'allianceTarget'))}</small></div><div class="command-hud__cell" data-hud-tasks data-refs="${escape(JSON.stringify(items.map(item=>item.refs)))}"><span>${escape(hudText(lang,'tasksComplete'))}</span><strong data-hud-task-count>${stats.done} / ${stats.total}</strong><progress value="${stats.done}" max="${stats.total||1}" aria-label="${escape(hudText(lang,'tasksComplete'))}" data-hud-progress></progress></div><div class="command-hud__cell"><span>${escape(hudText(lang,'serverTime'))}</span><strong data-server-time data-server-minute="${state.serverMinute}">${serverTime()}</strong><small>${escape(hudText(lang,'timeAnchor',{localTime:`${reset.hour}:${reset.minute}`}))}</small></div></div></section>`;
+  return `<section class="command-hud" aria-label="${escape(hudText(lang,'commandCenter'))}"><div class="command-hud__cells">${state.weekdayIndex?`<div class="command-hud__cell" data-hud-vs-target="${ALLIANCE_CONFIG.vsDailyMinimum}"><span>${escape(hudText(lang,'vsTarget'))}</span><strong>${escape(points)}</strong><small>${escape(hudText(lang,'allianceTarget'))}</small></div>`:''}<div class="command-hud__cell" data-hud-tasks data-refs="${escape(JSON.stringify(items.map(item=>item.refs)))}"><span>${escape(hudText(lang,'tasksComplete'))}</span><strong data-hud-task-count dir="ltr">${fraction(stats)}</strong><progress value="${stats.done}" max="${stats.total||1}" aria-label="${escape(hudText(lang,'tasksComplete'))}" data-hud-progress></progress></div><div class="command-hud__cell"><span>${escape(hudText(lang,'serverTime'))}</span><strong data-server-time data-server-minute="${state.serverMinute}">${serverTime()}</strong><small>${escape(hudText(lang,'timeAnchor',{localTime:`${reset.hour}:${reset.minute}`}))}</small></div></div></section>`;
 }
 function remainingReset() {
   const minutes=Math.max(0,Math.ceil((nextReset(state)-state.now)/60000));
@@ -317,7 +320,7 @@ function taskGroup(kind,tasks,title,id,{open=false,filter=taskFilter}={}) {
   const {done,total}=taskProgress(items);
   const visible=items.some(item=>taskVisible(item,filter));
   const cell={'vs-tasks':6,'season-routine':7,'season-week-tasks':7,freebies:13,alliance:14,action:18,map:0,timing:12}[id];
-  return `<details class="task-group" data-task-group data-disclosure="${id}"${open?' open':''}${visible?'':' hidden'}><summary>${art(cell)}<span>${escape(title)}</span><span class="group-progress" data-group-progress>${done} / ${total}</span></summary>${checklist(kind,tasks,state,{filter,group:id})}</details>`;
+  return `<details class="task-group" data-task-group data-disclosure="${id}"${open?' open':''}${visible?'':' hidden'}><summary>${art(cell)}<span>${escape(title)}</span><span class="group-progress" data-group-progress dir="ltr">${fraction({done,total})}</span></summary>${checklist(kind,tasks,state,{filter,group:id})}</details>`;
 }
 function milestoneTitle(entry) {
   const title=entry.level?`${localizeTerms('City Clash',lang)} · ${t('level')} ${entry.level}`
@@ -401,9 +404,9 @@ function home() {
   ];
   return `<div class="port">
     <header class="port-sky"><img src="/assets/port/sun-192.png" width="104" height="104" alt="">
-      <h1>Rising Sun</h1><p>${copy.welcome}</p></header>
+      <h1>RZSN · Rising Sun</h1><p>${copy.welcome}</p></header>
     ${notice()}
-    ${shieldPhase?`<a class="port-alert" href="#quick">${tx(shieldPhase==='active'?'enemyBusterActiveTitle':'enemyBusterUpcomingTitle')} ›</a>`:''}
+    ${shieldPhase?`<a class="port-alert" data-phase="${shieldPhase}" href="#quick">${art(5)}<span>${tx(shieldPhase==='active'?'battleActive':'enemyBusterUpcomingTitle')}</span><b aria-hidden="true">›</b></a>`:''}
     <nav class="port-links" aria-label="${copy.home}">${links.map(([id,title,sub])=>
       `<a class="port-link" href="#${id}"><img src="/assets/port/${id}.webp" alt=""><span>${escape(title)}${sub?`<small>${escape(sub)}</small>`:''}</span><b aria-hidden="true">›</b></a>`
     ).join('')}</nav><p class="port-motto">${copy.motto}</p></div>`;
@@ -494,7 +497,8 @@ function vs() {
   const guide=DAILY_GUIDES[s.weekday];
   const tasks=[...new Set([...guide.tasks,...seasonSynergies(s)])].filter(permitted).map(id=>({id})).sort(ministerFirst);
   const avoid=guide.avoid.filter(id=>!guide.save.includes(id)&&permitted(id));
-  const focus=permitted(guide.focus)?`<p>${escape(shortTask(guide.focus,lang)||t(guide.focus))}</p>`:'';
+  const buff=tasks.some(task=>task.id==='minister')&&!taskItem('vs',{id:'minister'},s).unavailable;
+  const focus=permitted(guide.focus)?`<p>${buff?escape(shortTask('minister',lang))+' → ':''}${escape(shortTask(guide.focus,lang)||t(guide.focus))}</p>`:'';
   const save=guide.save.filter(permitted);
   const reference=`<div class="vs-window"><span class="eyebrow">${tx('bestArms')}</span>${arms(s,guide)}</div>
     ${guideGallery(['vs-'+s.weekday])}${paragraph('armsNote')}
@@ -859,6 +863,7 @@ function syncChrome() {
   brand.querySelector('[data-home-label]').textContent=homeLabel;
   brand.setAttribute('aria-label',onHome?'RZSN · '+harborCopy(lang).home:t('backHome')+' · RZSN');
   document.querySelector('#language').value = lang;
+  document.querySelector('.language').dataset.code=lang.toUpperCase();
   document.querySelector('#override').textContent = t('override');
   document.querySelector('#honest').textContent = t('honest');
   document.querySelector('#build-version').textContent=BUILD_VERSION;
@@ -885,14 +890,14 @@ function syncTaskState(retain=true) {
   const describe=refs=>({refs,done:taskDone(storage,refs),unavailable:skipped[taskToken(refs[0])]===true});
   main.querySelectorAll('[data-task-progress]').forEach(element=>{
     const stats=taskProgress(JSON.parse(element.dataset.refs).map(describe));
-    element.querySelector('[data-progress-label]').textContent=t('progress',stats);
+    element.querySelector('[data-progress-label]').textContent=progressText(stats);
     element.dataset.available=String(stats.total);
     const bar=element.querySelector('progress');
     bar.value=stats.done;bar.max=stats.total||1;
   });
   main.querySelectorAll('[data-hud-tasks]').forEach(element=>{
     const stats=taskProgress(JSON.parse(element.dataset.refs).map(describe));
-    element.querySelector('[data-hud-task-count]').textContent=`${stats.done} / ${stats.total}`;
+    element.querySelector('[data-hud-task-count]').textContent=fraction(stats);
     const bar=element.querySelector('[data-hud-progress]');
     bar.value=stats.done;bar.max=stats.total||1;
   });
@@ -912,7 +917,7 @@ function syncTaskState(retain=true) {
   main.querySelectorAll('[data-task-group]').forEach(group=>{
     const items=[...group.querySelectorAll('[data-task-row]')].map(row=>describe(JSON.parse(row.dataset.refs)));
     const stats=taskProgress(items);
-    group.querySelector('[data-group-progress]').textContent=`${stats.done} / ${stats.total}`;
+    group.querySelector('[data-group-progress]').textContent=fraction(stats);
     group.dataset.complete=String(stats.total>0&&stats.done===stats.total);
     group.hidden=!group.querySelector('[data-task-row]:not([hidden])');
   });
@@ -1196,7 +1201,7 @@ function refreshClock() {
   }
 }
 const languageEntries = Object.entries(LANGUAGES).sort(([a],[b])=>a==='en'?-1:b==='en'?1:0);
-document.querySelector('#language').innerHTML = languageEntries.map(([code,name])=>`<option value="${code}" lang="${code}">${code.toUpperCase()} · ${escape(name)}</option>`).join('');
+document.querySelector('#language').innerHTML = languageEntries.map(([code,name])=>`<option value="${code}" lang="${code}">${escape(name)}</option>`).join('');
 setupLanguage.innerHTML = languageEntries.map(([code,name])=>`<option value="${code}" lang="${code}">${escape(name)}</option>`).join('');
 setupLanguage.value=lang;
 let setupLanguageChosen = true;

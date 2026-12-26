@@ -59,13 +59,13 @@ export function shortTask(id,lang) {
   return shortTasks[id]?.[languages.indexOf(lang)];
 }
 
-// Positions on the 4 × 4 mission art sheet, numbered from the top left.
+// Row-major positions. Cells 16–23 live on the 4 × 2 supplemental sheet.
 const artwork={
   radarSave:0,radarClaim:0,radarSaturday:0,s2StartRadar:0,
-  gatheringClaim:1,gatheringPrep:1,prepare:1,minister:2,vip:2,research:3,tech1:3,tech2:3,
-  construction:4,buildings:4,s2StartFactory:4,shield:5,s2BeastTask:5,groupWar:6,rallies:6,
+  gatheringClaim:1,gatheringPrep:1,prepare:1,minister:2,vip:20,research:3,tech1:19,tech2:19,
+  construction:4,buildings:4,s2StartFactory:4,shield:5,s2BeastTask:21,s2CityTask:22,boss:21,doom:21,trucks:17,bases:22,groupWar:6,rallies:6,
   s2FuelTask:8,s2ClaimsTask:8,s2StartHeat:8,s2KitchenTask:9,s2KitchenLast:9,
-  hero:10,star:11,phone:11,radar:0,orange:14,mobilize:15,drone:15,stamina1:15,stamina2:15
+  hero:10,star:11,phone:11,radar:0,orange:17,mobilize:18,drone:16,stamina1:23,stamina2:23
 };
 const categoryArt={freebies:13,alliance:14,action:6,map:0,timing:12};
 export function missionArt(task,kind) {

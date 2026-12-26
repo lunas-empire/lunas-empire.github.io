@@ -19,10 +19,13 @@ test('Quick VS instructions cover all seven days in each supported language',()=
 test('Artwork stays within the offline sheet and distinguishes key tasks',async()=>{
   for (const task of TASKS) {
     const cell=missionArt(task,'daily');
-    assert.ok(Number.isInteger(cell)&&cell>=0&&cell<16);
+    assert.ok(Number.isInteger(cell)&&cell>=0&&cell<24);
   }
   const ids=['minister','radarClaim','shield','research','s2KitchenTask','s2FuelTask'];
   assert.equal(new Set(ids.map(id=>missionArt({id},'vs'))).size,ids.length);
   const worker=await readFile(new URL('../service-worker.js',import.meta.url),'utf8');
   assert.ok(worker.includes('/assets/port/missions.webp'));
+  assert.ok(worker.includes('/assets/port/missions-extra.webp'));
+  for(const [a,b] of [['shield','s2BeastTask'],['drone','stamina1'],['mobilize','drone'],['minister','vip']])
+    assert.notEqual(missionArt({id:a}),missionArt({id:b}));
 });
