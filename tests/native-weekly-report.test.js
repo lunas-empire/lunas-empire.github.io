@@ -32,7 +32,7 @@ test('Weekly report loads all areas once and copies the consolidated evidence te
  const mount=dom.window.document.querySelector('#mount'),q=selector=>mount.querySelector(selector);
  const until=async predicate=>{for(let i=0;i<160;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,5))}assert.ok(predicate(),'render timeout: '+mount.textContent)};
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- await until(()=>q('.native-primary-tab[data-officer-tab="vs"]'));q('.native-primary-tab[data-officer-tab="vs"]').click();await until(()=>q('[data-officer-tab="weeklyReport"]'));
+ await until(()=>q('.native-primary-tab[data-officer-tab="vs"]'));q('[data-officer-tab=more]').click();q('.cc-archive summary').click();await until(()=>q('.cc-archive [data-officer-tab="weeklyReport"]'));
  q('[data-officer-tab="weeklyReport"]').click();await until(()=>q('#native-weekly-report-text'));const text=q('#native-weekly-report-text').textContent;
  assert.match(text,/Stärke: 400/);assert.match(text,/Keine bestätigten finalen Matches/);assert.match(text,/Offene OCR-Reviews: 2/);
  q('[data-native-weekly-report-copy]').click();await until(()=>copied.length===1);assert.equal(copied[0],text);assert.match(q('.native-weekly-report [role=status]').textContent,/kopiert/);

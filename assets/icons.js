@@ -11,6 +11,8 @@ const PATHS=Object.freeze({
   build:'<path d="M4 21V9l8-5 8 5v12M8 21v-7h8v7"/>',
   hero:'<path d="m12 3 7 3v5c0 4.7-2.8 8.1-7 10-4.2-1.9-7-5.3-7-10V6z"/><path d="m9 12 2 2 4-4"/>',
   zombie:'<circle cx="12" cy="10" r="6"/><path d="M9.5 9h.01M14.5 9h.01M10 13h4M7 16v5m10-5v5M7 19h10"/>',
+  train:'<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M12 3v8M8 15h1m6 0h1M8 18l-3 4m11-4 3 4"/>',
+  ice:'<path d="M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l3-2-1-4m12 0-1 4 3 2M4 13l3 2-1 4m12 0-1-4 3-2"/>',
   standard:'<path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/>',
   complete:'<path d="m5 12 4 4L19 6"/>',
   light:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/>',

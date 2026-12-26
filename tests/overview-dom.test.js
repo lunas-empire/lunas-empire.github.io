@@ -94,13 +94,24 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
     for (const lang of Object.keys(LANGUAGES)) {
       q('#language').value=lang;change(q('#language'));
       await until(()=>win.document.documentElement.lang===lang);
-      for (const view of ['today','daily','vs','season','guides']) {
+      for (const view of ['home','quick','today','daily','vs','season','guides']) {
         await nav(`#${view}`);
         assert.ok(q('h1').textContent.trim(),`${lang} ${view}: heading`);
         assert.ok(!q('main').textContent.includes('undefined'),`${lang} ${view}: missing text in ${q('main').textContent}`);
         assert.equal(q('html').dir,lang==='ar'?'rtl':'ltr');
       }
     }
+    await nav('');
+    assert.deepEqual([...win.document.querySelectorAll('.port-link')].map(a=>a.hash),['#quick','#vs','#season','#daily','#guides']);
+    await nav('#quick');
+    const picks=()=>[...win.document.querySelectorAll('[data-check]')];
+    const ids=picks().map(el=>el.dataset.check);
+    assert.equal(ids.length,3);
+    for(const input of picks()) if (!input.checked) input.click();
+    assert.equal(q('[data-quick-done]').hidden,false);
+    assert.deepEqual(picks().map(el=>el.dataset.check),ids);
+    await nav('#daily');
+    for(const id of ids) assert.ok(q('[data-check="'+id+'"]').checked);
     await nav('#today');
     globalThis.__GUIDE_TEST_DATE__='2026-10-01T03:00:00Z';tick();
     await nav('#daily');

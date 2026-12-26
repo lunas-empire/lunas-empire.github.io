@@ -46,7 +46,7 @@ test('Four destinations drive real cockpit, train and player dossier workflows',
  assert.equal(mount.querySelectorAll('.native-admin-top').length,0,'Nested branded header must not return');
  assert.equal(mount.querySelectorAll('.native-command-emblem').length,0,'Second RZSN emblem must not be rendered');
  assert.equal(mount.querySelectorAll('.native-officer-strip').length,1,'One compact officer session bar');
- assert.equal(q('.native-return-link')?.getAttribute('href'),'#today','Return to member hub remains obvious');
+ assert.equal(q('.native-return-link')?.getAttribute('href'),'#home','Return to member hub remains obvious');
  assert.equal(mount.querySelectorAll('h1').length,1,'Accessible admin title exists but is not a second hero');
  assert.equal(mount.querySelectorAll('.native-mission').length,0,'oversized action cards removed');
  assert.equal(mount.querySelectorAll('.native-dashboard-mini-tile').length,2,'VS and donation summaries compact');
@@ -157,6 +157,8 @@ test('Officer workspace keeps valid sources, both VIPs and section context durin
  q('[data-officer-tab=diplomacy]').click();
  assert.ok(q('.native-admin-nav [data-officer-tab=members][aria-current]'));
  fail='event-insights';q('[data-officer-tab=vs]').click();await until(()=>q('#native-vs-body'));
+ assert.equal(q('[data-officer-tab=weeklyReport]'),null);
+ q('[data-officer-tab=more]').click();q('.cc-archive summary').click();
  q('[data-officer-tab=weeklyReport]').click();await until(()=>q('#native-weekly-report-text'));
  assert.match(q('#native-weekly-report-text').textContent,/Events/);
  q('[data-officer-tab=more]').click();q('[data-officer-tab=reviews]').click();

@@ -30,7 +30,7 @@ test('Trend weeks open detailed leaders with daily evidence and metric switch',a
  const mount=dom.window.document.querySelector('#mount'),q=selector=>mount.querySelector(selector);
  const until=async predicate=>{for(let i=0;i<160;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,5))}assert.ok(predicate(),'render timeout: '+mount.textContent)};
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- await until(()=>q('.native-primary-tab[data-officer-tab="vs"]'));q('.native-primary-tab[data-officer-tab="vs"]').click();await until(()=>q('[data-officer-tab="allianceTrends"]'));
+ await until(()=>q('.native-primary-tab[data-officer-tab="vs"]'));q('[data-officer-tab=more]').click();q('.cc-archive summary').click();await until(()=>q('.cc-archive [data-officer-tab="allianceTrends"]'));
  q('[data-officer-tab="allianceTrends"]').click();await until(()=>q('.native-week-leaders'));
  assert.equal(q('[data-alliance-trend-week="2026-W46"]').getAttribute('aria-pressed'),'true');q('[data-week-leader-metric="vs"]').click();assert.equal(q('.native-week-leader-days').children.length,6);
  q('[data-alliance-trend-week="2026-W45"]').click();assert.equal(q('[data-alliance-trend-week="2026-W45"]').getAttribute('aria-pressed'),'true');

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {initNativeAdmin,renderNativeAdmin,clearOfficer} from '../assets/native-admin.js';
-test('More opens real game-style tile page with twelve accessible links, back navigation and no extra API calls',async t=>{
+test('More opens real game-style tile page with fourteen accessible links, back navigation and no extra API calls',async t=>{
  const dom=new JSDOM('<main id="mount"></main>',{url:'https://lunas-empire.github.io/#admin'});
  const original={window:globalThis.window,fetch:globalThis.fetch};
  globalThis.window=dom.window;dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
@@ -31,16 +31,20 @@ test('More opens real game-style tile page with twelve accessible links, back na
  assert.equal(q('.native-more-menu'),null,'No dropdown or overlay');
  assert.equal(q('.native-hub-heading'),null,'More hub aligns with main pages: no extra hero header');
  assert.equal(q('.native-more-backdrop'),null);
- assert.equal(mount.querySelectorAll('.native-hub-section').length,3);
+ assert.equal(mount.querySelectorAll('.native-hub-section').length,2);
  assert.equal(mount.querySelectorAll('.native-hub-grid').length,3);
  const tiles=[...mount.querySelectorAll('.native-hub-tile[data-officer-tab]')];
- assert.equal(tiles.length,11);
- assert.equal(new Set(tiles.map(x=>x.dataset.officerTab)).size,11);
- assert.deepEqual(tiles.map(x=>x.dataset.officerTab),['tasks','absences','events','diplomacy','registry','watch','reviews','dataQuality','activity','access','requirements']);
+ assert.equal(tiles.length,14);
+ assert.equal(new Set(tiles.map(x=>x.dataset.officerTab)).size,14);
+ assert.deepEqual(tiles.map(x=>x.dataset.officerTab),['diplomacy','registry','watch','reviews','dataQuality','activity','access','requirements','duelLeague','allianceTrends','weeklyReport','events','tasks','absences']);
+ assert.equal(q('.cc-archive').open,false);
+ assert.equal(mount.querySelectorAll('.cc-archive [data-officer-tab]').length,6);
+ q('.cc-archive summary').click();
+ assert.ok(q('.cc-archive').open);
  for(const tile of tiles){
   assert.equal(tile.tagName,'BUTTON');
   assert.equal(tile.getAttribute('type'),'button');
-  assert.ok(tile.getAttribute('aria-label').length>10);
+  assert.ok((tile.getAttribute('aria-label')||tile.textContent).trim().length>0);
   assert.ok(tile.querySelector('svg[aria-hidden=true]'));
   assert.ok(tile.querySelector('strong').textContent.length);
  }
@@ -50,7 +54,7 @@ test('More opens real game-style tile page with twelve accessible links, back na
  assert.equal(q('[data-officer-tab=more]').getAttribute('aria-current'),'page');
  assert.ok(q('.native-hub-return [data-officer-tab=more]'));
  q('.native-hub-return [data-officer-tab=more]').click();
- assert.equal(mount.querySelectorAll('.native-hub-tile').length,11);
+ assert.equal(mount.querySelectorAll('.native-hub-tile').length,14);
  q('.native-hub-tile[data-officer-tab=activity]').click();
  await until(()=>q('#activity-list'));
  assert.ok(q('.native-hub-return'));

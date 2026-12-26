@@ -44,10 +44,10 @@ test('iPhone More navigation offers direct grouped shortcuts and closes on tap',
  assert.equal(q('.native-more-hub'),null,'The tile page does not obscure the normal cockpit');
  q('[data-officer-tab=more]').click();
  assert.ok(q('.native-more-hub'),'A dedicated More page opens');
- assert.equal(mount.querySelectorAll('.native-hub-section').length,3);
- assert.equal(mount.querySelectorAll('.native-hub-tile').length,11);
+ assert.equal(mount.querySelectorAll('.native-hub-section').length,2);
+ assert.equal(mount.querySelectorAll('.native-hub-tile').length,14);
  const shortcuts=[...mount.querySelectorAll('.native-hub-tile[data-officer-tab]')].map(x=>x.dataset.officerTab);
- assert.equal(new Set(shortcuts).size,11);
+ assert.equal(new Set(shortcuts).size,14);
  assert.ok(shortcuts.includes('requirements'));
  assert.ok(shortcuts.includes('registry')&&shortcuts.includes('access'));
  assert.equal(q('.native-more-menu'),null,'Old menu is removed');

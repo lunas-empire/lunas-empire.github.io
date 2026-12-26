@@ -1,3 +1,4 @@
+import {harborCopy,archiveTitle} from './harbor.js';
 /** Native Luna officer workspace. Private data is held only in a live memory token. */
 import {ALLIANCE_CONFIG} from './config.js';
 import {icon} from './icons.js';
@@ -68,7 +69,7 @@ const options=(members,value='')=>'<option value="">Nicht besetzt</option>'+memb
 // Keep existing feature panel IDs and API workflows; the fifth main tab is a dedicated tile-based More page.
 const primaryPanels=[
  ['overview','Kommando','today'],['vs','VS & Daten','vs'],
- ['members','Allianz','alliance'],['train','Einsätze','hero']
+ ['members','Allianz','alliance'],['train','Zug','train']
 ];
 const secondaryPanels=[
  ['lwImport','LW Import'],
@@ -77,17 +78,13 @@ const secondaryPanels=[
  ['activity','Änderungsprotokoll'],['access','Zugangscodes'],['requirements','Einstellungen']
 ];
 const parentPanel=key=>({
- overview:'overview',vs:'vs',duelLeague:'vs',opponentIntel:'vs',allianceAnalysis:'vs',donations:'vs',allianceTrends:'vs',weeklyReport:'vs',members:'members',readiness:'members',lwImport:'members',train:'train',more:'more',
- registry:'members',watch:'members',diplomacy:'members',reviews:'more',dataQuality:'more',tasks:'train',
- absences:'train',events:'train',activity:'more',access:'more',requirements:'more'
+ overview:'overview',vs:'vs',duelLeague:'more',opponentIntel:'vs',allianceAnalysis:'vs',donations:'vs',allianceTrends:'more',weeklyReport:'more',members:'members',readiness:'members',lwImport:'members',train:'train',more:'more',
+ registry:'members',watch:'members',diplomacy:'members',reviews:'more',dataQuality:'more',tasks:'more',
+ absences:'more',events:'more',activity:'more',access:'more',requirements:'more'
 }[key]||'overview');
 const moreSections=[
- {title:'Allianz & Planung',items:[
-  ['tasks','Aufgaben','tasks','Verantwortung & Fristen'],
-  ['absences','Abwesenheiten','today','Vertretung & Urlaub'],
-  ['events','Allianz-Events','hero','Einsätze organisieren'],
-  ['diplomacy','Diplomatie','alliance','Verbündete & Kontakte']]},
  {title:'Mitglieder & Kontrolle',items:[
+  ['diplomacy','Diplomatie','alliance','Verbündete & Kontakte'],
   ['registry','Ränge & Archiv','alliance','Ränge und ehemalige Mitglieder'],
   ['watch','Mitglieder-Abgleich','power','Zuordnungen prüfen'],
   ['reviews','OCR-Prüffälle','vs','Screenshots kontrollieren'],
@@ -97,10 +94,13 @@ const moreSections=[
   ['access','Zugangscodes','guides','Offizierszugänge'],
   ['requirements','Einstellungen','research','Mindestwerte & Regeln']]}
 ];
+const archiveItems=[
+ ['duelLeague','Duell & Liga','vs'],['allianceTrends','Allianz-Entwicklung','power'],['weeklyReport','R4-Bericht','standard'],
+ ['events','Allianz-Events','hero'],['tasks','Aufgaben','tasks'],['absences','Abwesenheiten','today']
+];
 const sectionPanels={
- vs:[['vs','VS-Duell'],['duelLeague','Duell & Liga'],['opponentIntel','VS-Gegner'],['allianceAnalysis','Allianz-Analyser'],['donations','Allianzspenden'],['allianceTrends','Allianz-Entwicklung'],['weeklyReport','R4-Bericht']],
- members:[['members','Mitglieder'],['readiness','Bereitschaft'],['diplomacy','Diplomatie'],['lwImport','LW Import'],['watch','Mitglieder-Abgleich'],['registry','Ränge & Archiv']],
- train:[['train','Züge'],['events','Allianz-Events'],['tasks','Aufgaben'],['absences','Abwesenheiten']]
+ vs:[['vs','VS-Duell'],['opponentIntel','VS-Gegner'],['allianceAnalysis','Allianz-Analyser'],['donations','Allianzspenden']],
+ members:[['members','Mitglieder'],['readiness','Bereitschaft'],['diplomacy','Diplomatie'],['lwImport','LW Import'],['watch','Mitglieder-Abgleich'],['registry','Ränge & Archiv']]
 };
 let hubOrigin='';
 
@@ -109,10 +109,10 @@ function nav(documentRef){
  const parent=parentPanel(panel);
  const language=officerLanguage(documentRef);
  const de=language==='de';
- const titles=de?['Heute','Leistung','Allianz','Planung','Mehr']:['Today','Results','Alliance','Planning','More'];
- const display=(i,old)=>['de','en'].includes(language)?titles[i]:old;
+ const titles=de?['Heute','Leistung','Allianz','Zug','Mehr']:['Today','Results','Alliance','Train','More'];
+ const display=(i,old)=>i===3?harborCopy(language).train:(['de','en'].includes(language)?titles[i]:old);
  return '<nav class="native-admin-nav" aria-label="Command Center Hauptbereiche">'+
-  primaryPanels.map(([key,label,art],i)=>'<button type="button" class="native-primary-tab" data-officer-tab="'+key+'" '+(parent===key?'aria-current="page"':'')+'>'+icon(art,'native-tab-icon')+'<span>'+e(display(i,label))+'</span></button>').join('')+
+  primaryPanels.map(([key,label,art],i)=>'<button type="button" class="native-primary-tab" data-officer-tab="'+key+'" '+(parent===key?'aria-current="page"':'')+'>'+icon(art,'native-tab-icon')+'<span'+(key==='train'?' data-native-no-translate':'')+'>'+e(display(i,label))+'</span></button>').join('')+
   '<button type="button" class="native-primary-tab native-more-tab" data-officer-tab="more" '+(parent==='more'?'aria-current="page"':'')+'>'+icon('guides','native-tab-icon')+'<span>'+e(display(4,'Mehr'))+'</span></button>'+
   '<button class="cc-collapse" type="button" aria-expanded="'+(!cache.compact)+'" aria-label="'+(de?'Navigation umschalten':'Toggle navigation')+'">'+(cache.compact?'»':'«')+'</button></nav>'+
   (sectionPanels[parent]?'<nav class="native-admin-subnav" aria-label="Unterbereiche">'+
@@ -126,7 +126,11 @@ function scrollOfficerTop(mount){
  if(win?.matchMedia?.('(max-width:959px)').matches)win.scrollTo({top:0,behavior:'instant'});
  else mount.scrollIntoView?.({block:'start',behavior:'auto'});
 }
-function moreHub(){
+function moreHub(language){
+ const archive='<details class="cc-archive"><summary data-native-no-translate>'+harborCopy(language).archive+'</summary><div class="native-hub-grid">'+
+  archiveItems.map(([key,title,art])=>'<button type="button" class="native-hub-tile" data-officer-tab="'+key+'">'+
+   '<span class="native-hub-tile-icon" aria-hidden="true">'+icon(art,'native-hub-svg')+'</span><strong>'+
+   e(key==='duelLeague'?duelCopy(language).title:archiveTitle(key,language)||title)+'</strong></button>').join('')+'</div></details>';
  return '<div class="native-more-hub" aria-label="Weitere Verwaltung">'+
   moreSections.map((section,index)=>'<section class="native-hub-section" aria-labelledby="native-hub-title-'+index+'">'+
    '<h3 tabindex="-1" id="native-hub-title-'+index+'">'+e(section.title)+'</h3>'+
@@ -135,7 +139,7 @@ function moreHub(){
     '<span class="native-hub-tile-icon" aria-hidden="true">'+icon(art,'native-hub-svg')+'</span>'+
     '<span class="native-hub-tile-copy"><strong>'+e(title)+'</strong><small>'+e(description)+'</small></span>'+
     '<span class="native-hub-tile-chevron" aria-hidden="true">›</span></button>').join('')+
-   '</div></section>').join('')+'</div>';
+   '</div></section>').join('')+archive+'</div>';
 }
 function cards(items){return '<div class="native-cards">'+items.map(([name,value,sub])=>'<article><small>'+e(name)+'</small><strong>'+e(value)+'</strong><span>'+e(sub||'')+'</span></article>').join('')+'</div>'}
 
@@ -174,11 +178,11 @@ async function view(mount,{registrySnapshot=null}={}){
  const language=officerLanguage(mount.ownerDocument);
  const ui=(de,en)=>language==='de'?de:en;
  const header='<div class="native-officer-strip" role="group" aria-label="Offiziersbereich">'+
-  '<a class="native-return-link" href="#today">← Zur Website</a>'+
+  '<a class="native-return-link" href="#home">← Zur Website</a>'+
   '<button class="cc-find" type="button" data-native-action="member-find" aria-label="'+ui('Spieler suchen','Find member')+'">'+icon('alliance','native-tab-icon')+ui('Spielersuche','Find member')+'</button><details class="cc-account"><summary data-native-no-translate>'+e(officer?.role)+' · '+e(officer?.name)+'</summary><div class="native-officer-controls"><span class="native-officer-badge">'+e(officer?.role||'Offizier')+' · '+e(officer?.name||'')+(officer?.siteOwner?' · Website-Eigentümerin':'')+
   '</span><button type="button" data-officer-tab="access">Mein Zugang</button><button type="button" data-officer-logout>Abmelden</button></div></details></div>';
  mount.innerHTML='<section class="native-admin cc-workspace"><h1 class="sr-only">RZSN Command Center</h1>'+header+nav(mount.ownerDocument)+
-  ((parentPanel(panel)==='more'||hubOrigin===panel)&&panel!=='more'?'<div class="native-hub-return"><button type="button" data-officer-tab="more">← Weitere Verwaltung</button><span>'+e(secondaryPanels.find(([key])=>key===panel)?.[1]||'Verwaltung')+'</span></div>':'')+
+  ((parentPanel(panel)==='more'||hubOrigin===panel)&&panel!=='more'?'<div class="native-hub-return"><button type="button" data-officer-tab="more">← Weitere Verwaltung</button><span>'+e(archiveTitle(panel,language)||(panel==='duelLeague'?duelCopy(language).title:'')||[...archiveItems,...secondaryPanels].find(([key])=>key===panel)?.[1]||'Verwaltung')+'</span></div>':'')+
   '<div class="native-admin-content" id="native-admin-content"><p>Daten werden geladen …</p></div></section>';
  const workspace=mount.querySelector('.cc-workspace');
  const compact=()=>{
@@ -196,7 +200,7 @@ async function view(mount,{registrySnapshot=null}={}){
  const target=mount.querySelector('#native-admin-content');
  try{
   if(panel==='more'){
-   target.innerHTML=moreHub();
+   target.innerHTML=moreHub(language);
   }else if(panel==='overview'){
     const loaded=await officerSources(target,[
      ['overview','Allianz','Alliance'],['operations','Aufgaben & Termine','Tasks & events'],
@@ -207,13 +211,10 @@ async function view(mount,{registrySnapshot=null}={}){
    cache.ops=loaded.values[1];cache.trains=loaded.values[2];cache.alerts=alerts;
    const day=trains.today||new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
    const plan=officerPlan(ops,officer,day,trains.history||[]);
-   const pending=plan.tasks;
+
    const days=(trains.calendar||[]).filter(x=>x.date>=day);
    const todayTrain=days.find(x=>x.date===day);
    const tomorrowTrain=days.find(x=>x.date>day);
-   const nextEvent=(ops.events||[]).filter(x=>x.event_date>=day&&!['completed','cancelled'].includes(x.outcome))
-    .sort((a,b)=>a.event_date.localeCompare(b.event_date))[0];
-   const eventNames={marshall_guard:'Marshall Guard',zombie_siege:'Zombie Siege',desert_storm:'Desert Storm'};
    const trainLine=slot=>slot?(slot.entry?.driver
     ? e(slot.entry.driver)+' · '+e(slot.entry.status||'Unbestätigt')
     : 'Fahrer noch nicht eingetragen'):'Kein Eintrag im Wochenplan';
@@ -227,12 +228,11 @@ async function view(mount,{registrySnapshot=null}={}){
    const todayType=todayTrain?.type||word('Nicht geplant','Not scheduled');
    const nextDate=tomorrowTrain?.date?tomorrowTrain.date.split('-').reverse().join('.'):'—';
    const nextType=tomorrowTrain?.type||word('Kein nächster Zug bekannt','No upcoming train listed');
-   const personalTasks=pending.filter(t=>t.mine||t.backup);
    const labels={active:word('Aktiv','Active'),reviews:'OCR',tasks:word('Aufgaben','Tasks'),vs:ui('VS unter Ziel','VS below goal'),donations:ui('Spenden unter Ziel','Donations below goal')};
    let changes=[];
    try{
     changes=visitChanges(target.ownerDocument.defaultView.localStorage,plan.id,{
-     active:summary.active,reviews:summary.reviews,tasks:Array.isArray(ops.tasks)?pending.length:null,vs:vsAlert,donations:donationAlert
+     active:summary.active,reviews:summary.reviews,vs:vsAlert,donations:donationAlert
     });
    }catch{}
    const deltaHtml=changes.length?'<p class="cc-updates">'+ui('Seit dem letzten Überblick auf diesem Gerät','Since last overview on this device')+' · '+
@@ -259,7 +259,7 @@ async function view(mount,{registrySnapshot=null}={}){
      }).join('');
      return '<div class="cc-rides">'+line+'</div>'+(duty?'<small>'+word('Dein Dienst','Your duty')+' · '+e(duty.date)+'</small>':'');
     };
-    const urgent=actions.filter(item=>!['train-today','vs-open','donations-open','tasks-open'].includes(item.action)).slice(0,2);
+    const urgent=actions.filter(item=>!['train-today','vs-open','donations-open','tasks-open','event-planning','absences-open'].includes(item.action)).slice(0,2);
    const actionPill=(key,label,count)=>'<button type="button" class="native-dashboard-quick-link" data-native-action="'+key+'">'+
      e(label)+(count!==undefined?'<b>'+e(count)+'</b>':'')+'</button>';
    const summaryTile=(key,label,value,sub,shade)=>'<button type="button" class="native-dashboard-mini-tile '+shade+
@@ -281,8 +281,6 @@ async function view(mount,{registrySnapshot=null}={}){
       '<button type="button" data-native-action="train-today">'+word('Zug öffnen','Open train')+' ›</button></div>'+
      '<div class="native-command-next-row"><span>'+word('Nächster Zug','Next train')+'</span>'+
       '<b>'+e(nextDate)+' · '+e(nextType)+'</b></div>':'<section class="native-command-today cc-offline">')+
-     (nextEvent?'<div class="native-command-next-row"><span>'+word('Nächstes Event','Next event')+'</span>'+
-      '<b>'+e(nextEvent.event_date)+' · '+e(eventNames[nextEvent.event_type]||nextEvent.event_type||'Event')+'</b></div>':'')+
      (urgent.length?'<div class="native-command-alerts" aria-label="'+word('Offene Hinweise','Open alerts')+'">'+
        urgent.map(item=>'<button type="button" data-native-action="'+e(item.action)+'">'+
         '<span>'+e(item.title)+'</span><small>'+e(item.detail)+'</small><b aria-hidden="true">›</b></button>').join('')+
@@ -295,17 +293,11 @@ async function view(mount,{registrySnapshot=null}={}){
       donationAlert===null?'—':donationAlert,word('Bestätigt unter Wochenziel','Confirmed below weekly goal'),'donations')+
     '</section>'+
     (ops.warnings?.length?renderImpactWarnings(ops.warnings,officerLanguage(target.ownerDocument)):'')+
-    (pending.length?'<section class="native-command-tasks"><div class="native-command-section-label"><strong>'+
-     word('Offene Aufgaben','Open tasks')+' · '+pending.length+(plan.id?' · '+personalTasks.length+ui(' für dich',' for you'):'')+'</strong>'+
-     actionPill('tasks-open',word('Alle öffnen','View all'))+'</div>'+
-     '<div class="native-command-task-list">'+pending.slice(0,3).map(t=>'<p><button type="button" class="cc-task-link" data-native-action="tasks-open" data-cc-task="'+e(t.id)+'"><b>'+(t.mine?ui('Du','You')+' · ':t.backup?ui('Vertretung','Cover')+' · ':'')+e(t.title)+'</b>'+
-      (t.due_date&&t.due_date<day?'<em class="cc-open">'+ui('Überfällig','Overdue')+'</em>':t.priority==='urgent'?'<em class="cc-open">'+ui('Dringend','Urgent')+'</em>':'')+
-      '<span>'+e(t.due_date||word('Ohne Frist','No due date'))+'</span></button></p>').join('')+'</div></section>':'')+
     coverHtml(plan,Array.isArray(trains.history)&&!trains.sheet_url)+'<nav class="native-dashboard-quick" aria-label="'+word('Schnellzugriff','Quick access')+'">'+
-      actionPill('tasks-open',word('Aufgaben','Tasks'))+
+
       actionPill('member-find',word('Spieler','Members'))+
       actionPill('review-open',word('OCR prüfen','Review OCR'),summary.reviews??'—')+
-      actionPill('train-today',word('Zugplanung','Train plan'))+
+      (loaded.values[2]?'':actionPill('train-today',word('Zugplanung','Train plan')))+
     '</nav><div class="cc-snapshot" aria-live="polite"></div>'+
     '</div>';
     const snapshot=target.querySelector('.cc-snapshot');
@@ -3228,7 +3220,7 @@ async function completeReview(card,action){
 export async function renderNativeAdmin(mount){
  if(mount.ownerDocument.defaultView?.location.hash==='#review')panel='reviews';
  if(!sessionToken){
-  mount.innerHTML='<section class="native-admin native-login"><div><span class="admin-eyebrow">RZSN / R4–R5</span><h1>Command Center</h1><p>Melde dich mit deinem Offizierscode an. Alle privaten Daten bleiben bei Cloudflare.</p><form id="native-officer-login"><label>Offizierscode<input type="password" name="code" autocomplete="off" required placeholder="RZSN-…"></label><button type="submit">Anmelden</button><p id="native-login-status" role="status"></p></form></div></section>';
+  mount.innerHTML='<section class="native-admin native-login"><div><img class="cc-sun" width="72" height="72" src="/assets/port/sun-192.png" alt=""><span class="admin-eyebrow">RZSN / R4–R5</span><h1>Command Center</h1><p>Melde dich mit deinem Offizierscode an. Alle privaten Daten bleiben bei Cloudflare.</p><form id="native-officer-login"><label>Offizierscode<input type="password" name="code" autocomplete="off" required placeholder="RZSN-…"></label><button type="submit">Anmelden</button><p id="native-login-status" role="status"></p></form></div></section>';
   localizeOfficerTree(mount);
   return;
  }

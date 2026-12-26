@@ -1,7 +1,7 @@
 export function memberRoute(hash = '') {
   const raw=String(hash).replace(/^#/,'');
   const [viewRaw='',guideRaw='',sectionRaw='']=raw.split('/');
-  const view=viewRaw || 'today';
+  const view=viewRaw || 'home';
   let guideId='';
   let sectionId='';
   if (view==='guides' && guideRaw) {

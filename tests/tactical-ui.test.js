@@ -42,7 +42,7 @@ test('stable checklist keys and direct guide hashes remain unchanged',()=>{
 
 test('dark and light tactical tokens expose gold, cyan and crimson roles',async()=>{
   const css=await readFile(new URL('../assets/tokens.css',import.meta.url),'utf8');
-  for(const token of ['--color-accent:#ffbe54','--color-action:#89ddf2','--color-identity:#c94b47','--color-game-bar:#354358','--color-game-orange:#f7af43'])assert.ok(css.includes(token),token);
+  for(const token of ['--color-accent:#ffd54a','--color-action:#89ddf2','--color-identity:#c94b47','--color-game-bar:#354358','--color-game-orange:#f7af43'])assert.ok(css.includes(token),token);
   assert.match(css,/:root\[data-theme='light'\][\s\S]*--color-action:#086983/);
   assert.match(css,/@media\(prefers-color-scheme:light\)[\s\S]*--color-identity:#a93431/);
 });

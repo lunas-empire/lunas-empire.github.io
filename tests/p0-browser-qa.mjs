@@ -195,7 +195,7 @@ async function browserQA(executable,role){
   assert.equal(await evaluate(`window.__syntheticWrites[0].body.corrected_value`),0);
   await until(`Boolean(document.querySelector('[data-review-id=case-next][open]'))`);
   assert.equal(await evaluate(`document.activeElement===document.querySelector('[data-review-id=case-next] summary')`),true);
-  await evaluate(`document.querySelector('[data-officer-tab=vs]').click()`);
+  await evaluate(`document.querySelector('[data-officer-tab=more]').click();document.querySelector('.cc-archive summary').click()`);
   await until(`Boolean(document.querySelector('[data-officer-tab=duelLeague]'))`);
   await evaluate(`document.querySelector('[data-officer-tab=duelLeague]').click()`);
   await until(`Boolean(document.querySelector('.native-dl-capture'))`);

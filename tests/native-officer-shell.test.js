@@ -59,7 +59,7 @@ test('root admin retains the native session across reviews, language, theme and 
   assert.notEqual(win.document.documentElement.dataset.theme,theme);
   await nav('#admin-review');await until(()=>q('#native-source-reviews'));
   q('.brand').click();await until(()=>!q('#native-officer-root'));
-  assert.equal(win.location.hash,'#today');
+  assert.equal(win.location.hash,'#home');
   await nav('#admin');await until(()=>q('#native-source-reviews'));
   assert.equal(calls.filter(x=>x.path==='/api/native-login').length,1);
   assert.ok(calls.filter(x=>x.path==='/api/reviews').every(x=>x.auth==='Bearer synthetic-memory-only'));
