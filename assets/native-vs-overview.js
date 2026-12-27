@@ -244,7 +244,7 @@ export function vsDataFreshness(week,formatTime){
  const stamp=week?.captured_at ? formatTime(week.captured_at) : null;
  const imported=week?.imported_at ? formatTime(week.imported_at) : null;
  return {capture:stamp||'Nicht erfasst',imported:imported||'Unbekannt',
-  captureKnown:Boolean(stamp),isFinal:week?.state==='final'};
+  captureKnown:Boolean(stamp),isFinal:week?.state==='final',isSaturdayClosed:week?.administratively_closed===true&&week?.in_game_final===false};
 }
 export function renderVsOverview(week,policy={},api={}){
  const {esc,numberText,formatTime}=api;
@@ -290,6 +290,7 @@ export function renderVsOverview(week,policy={},api={}){
   ['Screenshot-Aufnahme','Screenshot captured'],
   ['DATENSTAND','DATA STATUS'],
   ['Vorläufig','Provisional'],
+  ['Geprüfter Samstagstand','Verified Saturday snapshot'],
   ['Finalisiert','Finalized'],
   ['keine Nullwerte','unknown is not zero'],
   ['Unbekannt','Unknown'],
@@ -322,8 +323,8 @@ export function renderVsOverview(week,policy={},api={}){
   '<strong>'+(meta.captureKnown?'Screenshot-Aufnahme: '+e(meta.capture):'Screenshot-Uhrzeit nicht erfasst')+'</strong>'+
   '<span>'+(meta.captureKnown?'Quellzeit der Aufnahme':'Historische Screenshots haben keine hinterlegte Aufnahmeuhrzeit')+
   ' · Import: '+e(meta.imported)+'</span></div>'+
-  '<span class="native-capture-state '+(meta.isFinal?'is-final':'is-preliminary')+'">'+
-  (meta.isFinal?'Finalisiert':'Vorläufig')+'</span></div>';
+  '<span class="native-capture-state '+(meta.isFinal||meta.isSaturdayClosed?'is-final':'is-preliminary')+'">'+
+  (meta.isFinal?'Finalisiert':meta.isSaturdayClosed?'Geprüfter Samstagstand':'Vorläufig')+'</span></div>';
  const dayTiles='<section class="native-vs-day-overview" aria-label="Tagesvergleich von Montag bis Samstag">'+
   '<div class="native-intel-section-head"><h3>Tagesvergleich</h3><span>Mo–Sa · bestätigte Werte</span></div>'+
   '<div class="native-day-overview-grid">'+days.map((label,i)=>{

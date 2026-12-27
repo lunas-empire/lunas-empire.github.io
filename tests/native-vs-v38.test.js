@@ -75,3 +75,13 @@ test('weekly fallback card lists all twenty ranks without claiming daily or fina
  assert.match(html,/data-native-weekly-sha="a{64}"/);
  assert.doesNotMatch(html,/6\/6 Ziel erreicht/);
 });
+
+
+test('Verified Saturday week uses a truthful completed capture label rather than provisional',()=>{
+ const week={week:'2026-W52',state:'preliminary',administratively_closed:true,in_game_final:false,captured_at:'2026-12-27T00:49:25+01:00',members:[],dayTotals:[]};
+ const meta=vsDataFreshness(week,fmt);assert.equal(meta.isFinal,false);assert.equal(meta.isSaturdayClosed,true);
+ const de=renderVsOverview(week,{}, {esc,numberText:String,formatTime:fmt,language:'de'});
+ assert.match(de.freshness,/Geprüfter Samstagstand/);assert.doesNotMatch(de.freshness,/Vorläufig/);
+ const en=renderVsOverview(week,{}, {esc,numberText:String,formatTime:fmt,language:'en'});
+ assert.match(en.freshness,/Verified Saturday snapshot/);assert.doesNotMatch(en.freshness,/Provisional/);
+});
