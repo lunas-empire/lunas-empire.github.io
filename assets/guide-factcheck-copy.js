@@ -3,7 +3,7 @@
 import { TERM_LANGUAGES } from './terminology.js';
 const ROWS={
 libWishHeroSummary:[
-  'Ab Season-Tag 11 kannst du einen bereits freigeschalteten UR-Helden als Wish Hero wählen. Nach jeweils 200 Rekrutierungen erhältst du 10 Fragmente genau dieses Helden, keinen komplett neuen Helden. Den Wunschhelden kannst du wechseln. Große Rekrutierungen nach Möglichkeit auf den VS-Heldentag legen.',
+  'Ab Season-Tag 11 kannst du unter „Wish Hero“ einen bereits freigeschalteten UR-Helden wählen. Nach jeweils 200 Rekrutierungen erhältst du 10 Fragmente genau dieses Helden, keinen komplett neuen Helden. Den Wunschhelden kannst du wechseln. Große Rekrutierungen nach Möglichkeit auf den VS-Heldentag legen.',
   'From Season Day 11, select an already-unlocked UR hero as your Wish Hero. Every 200 recruits grants 10 shards of that chosen hero, NOT a newly unlocked hero. You can change your choice. Time large recruitment sessions for VS Hero Day when practical.',
   'З 11-го дня сезону виберіть уже відкритого UR-героя як Wish Hero. Кожні 200 наймів дають 10 його фрагментів, а не нового героя. Вибір можна змінити. Масовий найм краще робити в день героїв VS.',
   'シーズン11日目から、すでに解放済みのUR英雄をWish Heroに指定できます。募集200回ごとに選んだ英雄の欠片10個を獲得します。新しい英雄そのものが手に入るわけではありません。選択変更も可能です。',
