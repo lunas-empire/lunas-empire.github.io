@@ -668,7 +668,7 @@ function polarSeason(){
     </nav>
     <nav class="port-actions">
       <a href="#guides/topic/season">${tx('allSeasonGuides')} ›</a>
-      <a href="#season/archive" data-route>${escape(seasonTransitionText(lang,'archiveTitle'))} ›</a>
+      <a href="${guideHash(POLAR_STORM_GUIDE_ID)}">${escape(heading)} ›</a>
     </nav>${notes}${paragraph('s2Notice')}`;
 }
 function season() {
@@ -822,6 +822,7 @@ function weekLinks(base,chosen){
 function seasonWiki(){
   if(route.archive){
     return localBack('#guides/topic/season',topicTitle('season'))+
+      `<a class="text-link" href="#season/archive" data-route>${escape(seasonTransitionText(lang,'archiveOpen'))} ›</a>`+
       groupRows(harborCopy(lang).archive,[CELEBRATION_GUIDE_ID])+
       SEASON_GUIDE_ROADMAP.map(g=>groupRows(t('week')+' '+g.week,g.guides)).join('');
   }

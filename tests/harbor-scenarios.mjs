@@ -80,6 +80,20 @@ export async function scenarios(openPage){
  });
  await run(openPage,'Q3 · provisional start, day one, 13 weeks, all timed unlocks',async p=>{
   await tap(p,'season');
+  const actions=p.locator('main .port-actions a');
+  assert.deepEqual(await actions.evaluateAll(links=>links.map(a=>a.hash)),['#guides/topic/season','#guides/polar-storm']);
+  assert.match(await actions.last().innerText(),/Season 2 · Polar Storm/);
+  await actions.last().click();
+  assert.ok(await p.isVisible('[data-guide-id="polar-storm"]'));
+  await p.click('.article-heading .local-back');
+  await assertPage(p,'season');
+  await actions.first().click();
+  assert.equal(await p.locator('[data-guide-link]').count(),27);
+  await p.click('[href="#guides/topic/season/archive"]');
+  await p.click('[href="#season/archive"]');
+  assert.ok(await p.isVisible('[data-disclosure="season-1-archive"][open]'));
+  await p.click('.local-back');
+  await assertPage(p,'season');
   await advance(p,'2026-12-26T12:00:00Z');
   assert.match(await body(p),/1 Tag · 14 Std/);
   assert.doesNotMatch(await body(p),/1 Tage/);
