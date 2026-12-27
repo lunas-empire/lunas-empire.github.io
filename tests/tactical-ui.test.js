@@ -51,9 +51,10 @@ test('Last War skin uses framed event panels and framed guide controls',async()=
   const hub=await readFile(new URL('../assets/hub.css',import.meta.url),'utf8');
   const overview=await readFile(new URL('../assets/overview.css',import.meta.url),'utf8');
   for(const token of ['--color-game-bar','--color-game-rim','--color-game-orange'])assert.ok(hub.includes(token),token);
-  for(const selector of ['.guide-category-choice','.guide-disclosure>summary','.primary-link','.practical-table th'])assert.ok(hub.includes(selector),selector);
+  for(const selector of ['.guide-category-choice','.guide-disclosure>summary','.setup-continue','.practical-table th'])assert.ok(hub.includes(selector),selector);
   for(const selector of ['.command-hud__cells','.task-group>summary','.task-row[data-done=','.chapter-rail__week--current'])assert.ok(overview.includes(selector),selector);
   assert.match(hub,/@media\(prefers-reduced-motion:reduce\)/);
+  assert.doesNotMatch(hub+overview,/\.(?:focus-panel|today-dashboard|today-card-grid|primary-link|overview-columns|vs-plan|guide-disclosures)\b/);
 });
 
 test('Season timeline color rules keep text readable on dark headers and pale cards',async()=>{
