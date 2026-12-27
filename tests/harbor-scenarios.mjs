@@ -251,6 +251,44 @@ export async function scenarios(openPage){
 
 
 export async function checklistScenarios(openPage){
+ await run(openPage,'Polar Storm · overnight preparation, first three actions, unlock advice and day 2',async p=>{
+   await tap(p,'season');
+   assert.match(await p.locator('.season-status').innerText(),/03:00/);
+   assert.equal(await p.locator('.polar-launch').count(),0);
+   await p.click('[data-task-bridge="season"][data-scope=week]');
+   await p.check('[data-check=s2PrepTask]');
+   await advance(p,day(1));
+   await assertPage(p,'daily?topic=season');
+   assert.equal(await p.locator('[data-check=s2PrepTask]').count(),0);
+   assert.equal((await values(p)).length,9);
+   assert.equal(await p.locator('[data-check]:checked').count(),0);
+   await go(p,'quick');
+   const start=['s2StartRadar','s2StartFactory','s2StartHeat'];
+   assert.deepEqual(await values(p),start);
+   await p.click('.polar-launch');
+   await assertPage(p,'guides/s2-day-one');
+   await back(p,'quick');
+   await p.check('[data-check=s2StartRadar]');
+   assert.deepEqual(await values(p),start);
+   await go(p,'season');
+   assert.equal(await p.getAttribute('[data-season-goal]','data-season-goal'),'s2StartFactory');
+   await p.click('[data-task-bridge=season][data-scope=today]');
+   assert.equal(await p.isChecked('[data-check=s2StartRadar]'),true);
+   assert.equal(await p.isVisible('[data-check=s2StartFactory]'),true);
+   await go(p,'daily?filter=all');
+   assert.equal(await p.isChecked('[data-check=radarClaim]'),false);
+   assert.ok(await p.isVisible('[data-check=s2StartFactory]'));
+   await go(p,'daily?scope=week&topic=season');
+   assert.equal((await values(p)).length,3);
+   for(const path of ['vs','today','daily?topic=vs','season/week/1','guides/vs-monday']){
+     await go(p,path);
+     assert.match(await p.locator('.polar-launch').innerText(),/Saisonressourcen/);
+   }
+   await go(p,'quick');
+   await advance(p,day(2));
+   assert.equal(await p.locator('.polar-launch').count(),0);
+   assert.deepEqual(await values(p),['minister','construction','s2FuelTask']);
+ },'de','light',new Date(Date.parse(GUIDE_CONFIG.season2Start)-1000).toISOString());
  await run(openPage,'Q6 · common references, disabled and completed tasks, stable final row, undo',async p=>{
   await tap(p,'quick');
   await p.check(todayTask);

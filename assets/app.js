@@ -20,7 +20,7 @@ import { guideLanding, guideTopicSection, prepareArticle } from './guide-library
 import { updateGuideLibrary, searchIndex, rankGuides } from './guide-library-filter.js';
 import { memberRoute, guideHash, guideUrl, taskHash } from './guide-links.js';
 import { DAY_MS, formatCountdown, WEEKDAYS, berlinParts, resetInstant, guideState, selectedDate, checklistKey, armsWindow, availableTask, enemyBusterPhase, seasonEventInstant } from './engine.js';
-import { quickPriorities, seasonPriorities } from './priority.js';
+import { quickPriorities, seasonPriorities, isPolarLaunch } from './priority.js';
 import { createStorage, checkedMap, shieldConfirmed, setShield } from './storage.js';
 import { OVERVIEW_COPY } from './overview-i18n.js';
 import { localizeTerms, armsPhase, termLabel } from './terminology.js';
@@ -229,7 +229,11 @@ function shortGuideTitle(id) {
   if (PRACTICAL_GUIDES[id]) return practicalGuideTitle(lang,id);
   return SEASON_LIBRARY_GUIDES[id]?t(SEASON_LIBRARY_GUIDES[id].title):guideAlt(MEMBER_MEDIA[id]);
 }
-const actionLabel=id=>id==='mobilize'?t('promoteTroops'):shortTask(id,lang);
+const actionLabel=id=>id==='mobilize'?t('promoteTroops'):id==='radarClaim'&&isPolarLaunch(state)?t('savedRadar'):shortTask(id,lang);
+function launchNote(s=state){
+  if(!isPolarLaunch(s)||(!permitted('s2StartRadar')&&!permitted('radarClaim')))return '';
+  return `<a class="polar-launch" href="${guideHash('s2-day-one')}"><span><strong>${tx('season')} 2</strong> · ${tx('polarRadarGate')}</span><span aria-hidden="true">›</span></a>`;
+}
 function taskTitle(task) {
   const special={profession:'compactProfession',serumPuzzle:'compactSerum',geneticRecombination:'compactGenetic'};
   if (task.id==='s2WarWed' || task.id==='s2WarSat') return t(task.id);
@@ -436,7 +440,7 @@ function quick() {
   const tomorrow=new Intl.DateTimeFormat(LOCALES[lang],{weekday:'short',timeZone:'UTC'}).format(nextReset(state));
   return `<div class="port-quick">
     <header class="port-section voyage-title"><h1>${copy.quick}</h1><p>${escape(longDate(state.date))}</p></header>
-    ${notice()}${enemyBusterBanner()}
+    ${notice()}${enemyBusterBanner()}${launchNote()}
     <section class="voyage-sheet">${empty}${checklist(picks,{group:'quick'})}
     <div role="status" class="port-success" data-quick-done hidden><img width="44" height="44" alt="" src="/assets/port/sun-48.png"><span></span></div></section>
     ${save.length?`<aside class="save-note"><strong>${tx('save')} · ${escape(tomorrow)}</strong>${list(save)}</aside>`:''}
@@ -457,7 +461,7 @@ function today() {
     `<a href="${guideHash(id)}"><span>${escape(shortGuideTitle(id))}</span><span aria-hidden="true">↗</span></a>`
   ).join('')}</div>`;
   return `<header class="port-section voyage-title"><p>${escape(longDate(state.date))}</p><h1>${tx('dayPlan')}</h1>${status()}</header>
-    ${notice()}${enemyBusterBanner()}${commandHud(routine)}
+    ${notice()}${enemyBusterBanner()}${launchNote()}${commandHud(routine)}
     <div class="voyage-notes">
       <section><h2>${tx(state.weekday)}</h2>${permitted(guide.focus)?paragraph(guide.focus):''}<a class="text-link" href="#vs">${tx('vs')} ›</a></section>
       ${save.length?`<section class="save-note"><h2>${tx('save')}</h2>${list(save)}</section>`:''}
@@ -513,15 +517,16 @@ function daily() {
     else if(focusTask?.done)taskFilter='all';
   }
   const scopeLink=(id,key)=>`<a data-route href="${taskHash(id,'open',{topic})}"${taskScope===id?' aria-current="page"':''}>${tx(key)}</a>`;
+  const vsGroup=()=>taskGroup(items.filter(item=>item.kind==='vs').sort(ministerFirst),`${t('vs')} · ${t(state.weekday)}`,'vs-tasks');
+  const seasonGroup=()=>taskGroup(items.filter(item=>item.kind==='season'),t('season'),'season-routine');
   const html=topic==='vs'?taskGroup(items,`${t('vs')} · ${t(state.weekday)}`,'vs-tasks'):
     weekly?taskGroup(items,t('season')+' '+localNumber(state.seasonNumber),'season-week-tasks'):
-    taskGroup(items.filter(item=>item.kind==='vs').sort(ministerFirst),`${t('vs')} · ${t(state.weekday)}`,'vs-tasks')+
-    taskGroup(items.filter(item=>item.kind==='season'),t('season'),'season-routine')+
+    (isPolarLaunch(state)?seasonGroup()+vsGroup():vsGroup()+seasonGroup())+
     ['freebies','alliance','action','map','timing'].map(category=>taskGroup(items.filter(item=>item.category===category),t(category),category)).join('');
   const context=topic?`<div class="task-context"><strong>${tx(topic)}</strong><a class="text-link" href="${taskHash(taskScope)}">${tx('fullList')} ›</a></div>`:'';
   return `<header class="port-section voyage-title"><p>${escape(longDate(state.date))}</p><h1>${tx('dayList')}</h1></header>
     ${notice()}${enemyBusterBanner()}
-    ${context}
+    ${context}${weekly?'':launchNote()}
     ${!topic||other.length?`<nav class="scope-links" aria-label="${tx('dayList')}">${scopeLink('today','todayView')}${scopeLink('week','thisWeek')}</nav>`:''}
     ${route.task&&!items.some(item=>item.id===route.task)?`<p role="status">${tx('taskElsewhere')}</p>`:''}
     ${progressMarkup(items,t('progressLabel'))}
@@ -550,6 +555,7 @@ function vs() {
   return `<header class="port-section voyage-title">
       <p>${tx(s.date===state.date?'todayView':'previewDay')} · ${escape(longDate(s.date))}</p><h1>${tx(s.weekday)}</h1>
     </header>${notice()}${enemyBusterBanner()}${daySelector(s)}${s.date!==state.date?`<a class="text-link" data-route href="#vs">${tx('todayView')} · ${escape(longDate(state.date))}</a>`:''}
+    ${launchNote(s)}
     <div class="voyage-notes">
       <section class="vs-focus">${art(missionArt({id:guide.focus},'vs'))}<h2>${tx(s.date===state.date?'doNow':'plannedAction')}</h2>${focus}${minimum(s)}</section>
       ${save.length?`<section class="save-note"><h2>${s.date===state.date?tx('save')+' · '+escape(dayName):tx('prepareFor')+' '+escape(longDate(tomorrow))}</h2>${['monday','wednesday'].includes(s.weekday)?`<strong>${tx('saveFromUse')}</strong>`:''}${list(save)}</section>`:''}
@@ -557,7 +563,7 @@ function vs() {
     ${avoid.length?`<aside class="rule-note"><strong>${tx('avoid')}</strong>${list(avoid)}</aside>`:''}
     ${s.date===state.date?taskBridges('vs'):''}
     <div class="voyage-folds">
-      ${details(t('plannedAction'),list(tasks.map(task=>task.id)),false,'vs-list')}
+      ${details(t('plannedAction'),list(tasks.map(task=>isPolarLaunch(s)&&task.id==='radarClaim'?'savedRadar':task.id)),false,'vs-list')}
       ${details(t('vsDetails'),(permitted(guide.focus)?paragraph(guide.focus):'')+(selectedDay===6?paragraph('fight'):'')+reference,false,'vs-explanation')}
     </div>`;
 }
@@ -628,7 +634,7 @@ function seasonNext() {
   const label=next.day===state.seasonDay?t('todayView'):date;
   const title=milestoneTitle(next);
   return `<a class="season-next" data-next-event="${next.id}" href="${guideHash(next.guides[0])}">
-    <small>${tx('next')} · ${escape(label)}</small><strong>${escape(title)} ›</strong>
+    <small>${tx('next')} · ${escape(label)}</small><strong>${escape(title)}&nbsp;›</strong>
     ${next.time?`<small>${tx('localTime')} · <bdi>${escape(localEventTime(instant))}</bdi></small>`:''}</a>`;
 }
 function seasonHeading(title){
@@ -671,19 +677,21 @@ function polarSeason(){
   if(route.week!==undefined){
     const w=route.week;
     const currentWeek=w===state.week;
-    const currentTasks=currentWeek?taskBridge('season',allTaskItems(),'week'):'';
-    return back+seasonHeading(polarLabel(w))+notice()+weekLinks('#season',w)+currentTasks+
+    const currentTasks=currentWeek?taskBridges('season'):'';
+    return back+seasonHeading(polarLabel(w))+notice()+weekLinks('#season',w)+(currentWeek?launchNote():'')+currentTasks+
       (currentWeek?notes:'')+guideRows(weekGuides(w))+paragraph('s2Notice');
   }
   const candidates=[...new Set([...seasonPriorities(state),...ids])];
-  const goal=candidates.map(id=>items.find(item=>item.id===id&&!item.unavailable)).find(Boolean);
+  const goal=candidates.map(id=>items.find(item=>item.id===id&&taskVisible(item,'open'))).find(Boolean);
+  const completed=!goal&&items.some(item=>item.done&&!item.unavailable);
   const progress=taskBridges('season',goal);
   const startGuide=state.seasonDay<=1?first24({open:false}):'';
   const first=state.week===0?t('s2Before'):t('thisWeek');
   return `${seasonHeading(heading)}${alert}${polarStatus()}
+    ${launchNote()}
     <section class="voyage-sheet season-focus" id="season-today">
       <h2>${tx(!state.week?'prep':goal?.refs[0].kind==='season'?'thisWeek':'todayView')}</h2>
-      ${goal?`<p class="season-goal" data-season-goal="${escape(goal.id)}">${art(missionArt(goal,'season'))}<span>${tx(goal.id)}</span></p>`:paragraph(state.week>13?'endSeason':'noTasks')}
+      ${goal?`<p class="season-goal" data-season-goal="${escape(goal.id)}">${art(missionArt(goal,'season'))}<span>${tx(goal.id)}</span></p>`:paragraph(state.week>13?'endSeason':completed?'topicDone':'noTasks')}
       ${progress}${seasonNext()}${startGuide}
     </section>
     <nav class="season-topics" aria-label="${escape(heading)}">
@@ -900,7 +908,7 @@ function detailView(id){
      ${back.includes('href="'+categoryHash+'"')?'':`<a class="article-category" href="${categoryHash}">${escape(category)}</a>`}</header>`;
   const safety=['vs-saturday','vs-friday','free-teleport'].includes(id)?enemyBusterBanner():'';
   return `${guideContextBar()}${notice()}${safety}<div class="guide-reader" data-guide-topic="${guideTopicOf(id)}">
-    ${heading}${guideContent(id)}
+    ${heading}${id==='vs-monday'?launchNote():''}${guideContent(id)}
     <nav class="article-exit">${back}${id===POLAR_STORM_GUIDE_ID?archiveLink():''}
     <button type="button" data-guide-top>↑ ${tx('backToTop')}</button></nav></div>`;
 }
@@ -1305,6 +1313,10 @@ function refreshClock() {
   const eventChanged=next.seasonNumber===2&&nextPolarEvent(state,permitted)!==nextPolarEvent(next,permitted);
   if (eventChanged || next.date!==state.date || next.phase!==state.phase || next.seasonNumber!==state.seasonNumber) {
     const preserve=currentView!=='daily' || next.date===state.date;
+    // A preparation link left open overnight should lead into day one.
+    if(!preserve&&isPolarLaunch(next)&&route.topic==='season'&&state.seasonDay===0&&route.task?.startsWith('s2Prep')){
+      pushRoute(taskHash('today','open',{topic:'season'}),{replace:true});
+    }
     state=next; selectedDay=state.weekdayIndex; render({preserve});
   } else {
     state=next;

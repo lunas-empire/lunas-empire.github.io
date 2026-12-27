@@ -1,6 +1,6 @@
 import { LIVE_NOTICE } from './config.js';
 import { DAILY_GUIDES } from './content.js';
-import { POLAR_EVENTS } from './polar-storm.js';
+import { POLAR_EVENTS, POLAR_START_TASKS } from './polar-storm.js';
 import { EVENTS, seasonTodayTasks, seasonSynergies, seasonTasks } from './season.js';
 export function todayPriorities(state, notice = LIVE_NOTICE) {
   const guide = DAILY_GUIDES[state.weekday];
@@ -40,6 +40,12 @@ export function quickPriorities(state, items, notice=LIVE_NOTICE) {
     }
     picked.push(available.get(id));available.delete(id);
   }
+  // On the first Polar day the radar rescue comes before factory and heat.
+  // Leave the regular Monday claims in the full list and keep the three slots stable.
+  if(isPolarLaunch(state)){
+    POLAR_START_TASKS.slice(0,3).forEach(take);
+    if(picked.some(item=>item.id==='s2StartRadar'))available.delete('radarClaim');
+  }
   const vs=DAILY_GUIDES[state.weekday]?.tasks||[];
   const primary=vs.find(id=>available.has(id)&&id!=='minister');
   take(primary);
@@ -53,7 +59,9 @@ export function quickPriorities(state, items, notice=LIVE_NOTICE) {
   return picked;
 }
 
+export const isPolarLaunch=state=>state.seasonNumber===2&&state.seasonDay===1;
 export function seasonPriorities(state) {
+  if(isPolarLaunch(state))return [...new Set([...POLAR_START_TASKS,...seasonTodayTasks(state)])];
   const events=state.seasonNumber===2?POLAR_EVENTS:EVENTS;
   const today=events.filter(event=>event.day===state.seasonDay)
     .sort((a,b)=>(a.time||'24:00').localeCompare(b.time||'24:00'));

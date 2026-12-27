@@ -87,6 +87,8 @@ try{
   const theme=await page.getAttribute('html','data-theme');
   await page.locator('[data-shield-check]').check({force:true});
   await page.goto(base+'#vs');
+  // From .10 onward VS links into the same daily checklist.
+  if(await page.locator('[data-task-bridge="vs"]').count())await page.locator('[data-task-bridge="vs"][data-scope="today"]').click();
   await page.locator('[data-check="groupWar"]').evaluate(input=>input.click());
   const old=await page.evaluate(()=>({...localStorage}));
   assert.equal(old['rzsn-enemy-buster-shield-2026-12-26'],'true');

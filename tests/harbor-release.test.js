@@ -54,6 +54,9 @@ test('three stable actions across preparation, active weeks, celebration and pos
     assert.ok(!ids(picks(s,{[a[0]]:{unavailable:true}})).includes(a[0]));
     assert.ok(!ids(picks(s,{}, {active:true,suppressTaskIds:[a[0]]})).includes(a[0]));
   }
+  assert.deepEqual(ids(picks(day(1))),['s2StartRadar','s2StartFactory','s2StartHeat']);
+  assert.ok(!ids(picks(day(1),{s2StartFactory:{unavailable:true}})).includes('radarClaim'));
+  assert.ok(ids(picks(day(8))).includes('radarClaim'),'subsequent Mondays retain normal VS priorities');
   assert.deepEqual(ids(picks(day(2))),['minister','construction','s2FuelTask']);
   for(const n of [3,10,17]) assert.deepEqual(ids(picks(day(n))),['minister','research','s2CityTask']);
   for(const n of [24,31,38,45])assert.deepEqual(ids(picks(day(n))),['minister','research','s2WarWed']);
