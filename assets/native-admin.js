@@ -205,7 +205,7 @@ async function view(mount,{registrySnapshot=null}={}){
   }else if(panel==='overview'){
     const loaded=await officerSources(target,[
      ['overview','Allianz','Alliance'],['operations','Aufgaben & Termine','Tasks & events'],
-     ['train-manager','Züge','Trains'],['officer-alerts','Leistung','Results']
+     ['train-manager?summary=1','Züge','Trains'],['officer-alerts','Leistung','Results']
     ]);
     if(!loaded)return;
     const {values:[summary={},ops={},trains={},alerts],notice}=loaded;
@@ -303,7 +303,7 @@ async function view(mount,{registrySnapshot=null}={}){
     '</div>';
     const snapshot=target.querySelector('.cc-snapshot');
     const ticket=sessionGeneration;
-    if(snapshot)request('/api/data-quality',{signal:globalThis.AbortSignal?.timeout?.(9000)}).then(data=>{
+    if(snapshot)request('/api/data-quality?summary=1',{signal:globalThis.AbortSignal?.timeout?.(9000)}).then(data=>{
      if(!snapshot.isConnected||ticket!==sessionGeneration)return;
      const src=data.sources||{};
      snapshot.innerHTML='<button data-officer-tab="dataQuality">'+ui('Datenqualität','Data quality')+' ›</button><div>'+
