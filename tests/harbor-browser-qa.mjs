@@ -59,7 +59,7 @@ async function inspect(page,paths,lang,theme,articles=false){
       if(root.lang!==lang||root.dir!==(lang==='ar'?'rtl':'ltr')||root.dataset.theme!==theme)bad(path,'language, direction or theme');
       if(!main.querySelector('h1')||main.querySelector('[data-retry]'))bad(path,'render');
       const visibleText=main.innerText;
-      if(/\bundefined\b|\[object Object\]|\bNaN\b|\{\w+\}|�|https?:\/\/|[a-z0-9-]+\.(?:com|org|wiki)\b/i.test(visibleText))bad(path,'text '+visibleText.match(/.{0,18}(?:\bundefined\b|\[object Object\]|\bNaN\b|\{\w+\}|�|https?:\/\/|[a-z0-9-]+\.(?:com|org|wiki)\b).{0,26}/i)?.[0]);
+      if(/\bundefined\b|\[object Object\]|\bNaN\b|\{\w+\}|�|https?:\/\/|[a-z0-9-]+\.(?:com|org|wiki|net)\b/i.test(visibleText))bad(path,'text '+visibleText.match(/.{0,18}(?:\bundefined\b|\[object Object\]|\bNaN\b|\{\w+\}|�|https?:\/\/|[a-z0-9-]+\.(?:com|org|wiki|net)\b).{0,26}/i)?.[0]);
       const language=document.querySelector('#language');
       const code=getComputedStyle(language.parentElement,':after').content;
       if(code.includes(lang.toUpperCase())&&getComputedStyle(language).color!=='rgba(0, 0, 0, 0)')bad(path,'overlapping language labels');

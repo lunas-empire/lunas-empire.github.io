@@ -22,7 +22,7 @@ const SOURCE_URLS={
   'zombie-siege':[['Last War Tutorial','https://www.lastwartutorial.com/zombie-siege/']],
   'marshals-guard':[['Last War Vault','https://www.lastwarvault.com/guides/general/marshals-guard-guide/']],
   'rally-combat-fundamentals':[['Heaven Guardian','https://heaven-guardian.com/last-war-squad-lineups-guide/']],
-  'desert-storm':[['LastWars.net','https://www.lastwars.net/desert-storm']],
+  'desert-storm':[['LastWars','https://www.lastwars.net/desert-storm']],
   'alliance-tech-donations':[['Last War Vault','https://www.lastwarvault.com/guides/general/alliance-tech-guide/']],
   'minister-capitol-buffs':[['Last War Tutorial','https://www.lastwartutorial.com/the-capitol/']]
 };

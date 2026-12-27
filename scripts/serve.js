@@ -1,3 +1,4 @@
+import { RZSN_DESERT_STORM_IMAGE_PATHS } from '../assets/desert-storm-rzsn.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +14,8 @@ export function createPublicServer() {
     const file=path==='/'||path==='/index.html'?'index.html':['/s1','/s1/','/s1/index.html'].includes(path)?'s1/index.html':['/manifest.webmanifest','/service-worker.js'].includes(path)?path.slice(1):/^\/assets\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(js|css|svg|webp|png)$/.test(path)?path.slice(1):adminFile||demoFile;
     res.setHeader('Cache-Control','no-cache');
     res.setHeader('X-Content-Type-Options','nosniff');
-    if (!file) {res.writeHead(404);return res.end('Not found.');}
+    const outsideGuide=path.startsWith('/assets/member/rzsn-desert-storm/')&&!RZSN_DESERT_STORM_IMAGE_PATHS.includes(path);
+    if (!file || outsideGuide) {res.writeHead(404);return res.end('Not found.');}
     try {const data=await readFile(join(root,file));res.writeHead(200,{'Content-Type':types[extname(file)]});res.end(data);}
     catch {res.writeHead(404);res.end('Not found.');}
   });

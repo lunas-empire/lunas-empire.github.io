@@ -1,5 +1,6 @@
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { RZSN_DESERT_STORM_IMAGE_PATHS } from '../assets/desert-storm-rzsn.js';
 import { BUILD_VERSION_BASE } from '../assets/config.js';
 const root=new URL('../',import.meta.url);
 const version=BUILD_VERSION_BASE;
@@ -13,7 +14,8 @@ async function optionalWebpImages(directory) {
     throw error;
   }
 }
-const desertStormImages=await optionalWebpImages('assets/member/rzsn-desert-storm/');
+const desertStormImages=(await optionalWebpImages('assets/member/rzsn-desert-storm/'))
+  .filter(path=>RZSN_DESERT_STORM_IMAGE_PATHS.includes(path));
 const imports=Object.fromEntries(modules.map(name=>[`/assets/${name}`,`/assets/${name}?v=${version}`]));
 const map=`<script type="importmap" id="release-imports">${JSON.stringify({imports})}</script>`;
 const indexUrl=new URL('index.html',root);

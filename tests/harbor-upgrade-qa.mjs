@@ -26,6 +26,9 @@ server.on('request',(req,res)=>{
     res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'});
     res.end(body);
   };
+  // Older shells included a retired roster graphic. Exercise those cache entries with public art only.
+  if(mode==='previous'&&path==='/assets/member/rzsn-desert-storm/friday-announcement.webp')
+    return send('image/webp',readFileSync('assets/port/harbor.webp'));
   if((mode==='previous'||req.url.endsWith('?v='+previousVersion))&&
       /^\/(?:index\.html|service-worker\.js|assets\/[a-z0-9-]+\.(?:css|js))?$/.test(path)){
     const type=path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html';
@@ -101,8 +104,9 @@ try{
   const tab=await context.newPage();
   await tab.goto(base+'#quick');
   await tab.waitForSelector('#apply-release');
-  // An old preview could pre-confirm a future Saturday. Retain its key, but require a real confirmation now.
-  assert.equal(await tab.isChecked('[data-shield-check]'),false);
+  // Early builds could pre-confirm a future Saturday. Only retain a timestamped report for the active day.
+  const recorded=old['rzsn-enemy-buster-shield-2026-12-26-at'];
+  assert.equal(await tab.isChecked('[data-shield-check]'),recorded===String(Date.parse('2026-12-26T14:00:00Z')));
   assert.equal(await tab.evaluate(()=>localStorage.getItem('rzsn-enemy-buster-shield-2026-12-26')),'true');
   await tab.locator('[data-shield-check]').check();
   let reloads=0;
@@ -127,6 +131,7 @@ try{
     return (await (await caches.open(name)).keys()).map(r=>new URL(r.url).pathname);
   },'rzsn-shell-'+BUILD_VERSION_BASE);
   assert.ok(keys.includes('/index.html')&&!keys.some(k=>k.includes('test-private')||k.startsWith('/admin/')||k.startsWith('/api/')));
+  assert.ok(!keys.some(k=>k.endsWith('/friday-announcement.webp')));
   await context.setOffline(true);
   await tab.reload();
   await tab.waitForSelector('.offline-notice');

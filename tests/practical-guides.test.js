@@ -41,7 +41,7 @@ test('practical guide HTML is semantic, sourced and safe for narrow tables',()=>
       assert.equal(fragment.querySelectorAll('section').length,0,`${lang}/${id}: no boilerplate sections`);
       assert.ok(fragment.querySelector('figure.practical-photo img[loading="lazy"][width][height]'),`${lang}/${id}: screenshot`);
       if(id==='desert-storm') {
-        assert.equal(fragment.querySelectorAll('.rzsn-strategy__photo img').length,5,`${lang}/${id}: five original RZSN images`);
+        assert.equal(fragment.querySelectorAll('.rzsn-strategy__photo img').length,4,`${lang}/${id}: four public strategy images`);
         assert.ok(fragment.querySelector('.rzsn-strategy .practical-note'),`${lang}/${id}: historical disclaimer`);
       } else {
         assert.ok(fragment.querySelector('figure.practical-photo figcaption a[target="_blank"]'),`${lang}/${id}: credit`);
@@ -160,7 +160,7 @@ test('12 local gameplay screenshots are optimized, credited and free of top-up-p
     assert.equal(file.subarray(8,12).toString(),'WEBP',id);
     assert.ok(file.byteLength>8000&&file.byteLength<250000,id);
     for(const lang of Object.keys(LANGUAGES)){
-      if(id==='desert-storm')continue; // RZSN uses the five directly supplied alliance screenshots.
+      if(id==='desert-storm')continue; // RZSN uses the four tactical graphics without the roster.
       const caption=PRACTICAL_IMAGE_CAPTIONS[lang]?.[id];
       assert.ok(typeof caption==='string'&&caption.trim().length>=6,lang+'/'+id);
       assert.ok(practicalGuideHtml(id,lang,escape).includes(escape(caption)),lang+'/'+id);
