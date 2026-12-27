@@ -666,10 +666,10 @@ main .task-group[data-complete=true]>summary .port-art{position:relative}
 main .task-group[data-complete=true]>summary .port-art:after{content:'✓';position:absolute;inset:0;display:grid;place-items:center;background:var(--surface);color:var(--success-ink);font-size:1.35rem}
 main .task-group:not([data-complete=true]) .task-row [data-undo],main .task-group .task-row:not([data-last-done]) [data-undo]{display:none}
 main .task-progress{background:none;box-shadow:none;border:0;margin:12px 0;padding:0}
-main :is(.task-progress,.command-hud) progress{appearance:none;display:block;width:100%;height:6px;border:0;background:var(--bar-track);border-radius:6px;overflow:hidden}
-main :is(.task-progress,.command-hud) progress::-webkit-progress-bar{background:var(--bar-track)}
-main :is(.task-progress,.command-hud) progress::-webkit-progress-value{background:var(--bar-fill)}
-main :is(.task-progress,.command-hud) progress::-moz-progress-bar{background:var(--bar-fill)}
+main :is(.task-progress,.command-hud,.task-bridge) progress{appearance:none;display:block;width:100%;height:6px;border:0;background:var(--bar-track);border-radius:6px;overflow:hidden}
+main :is(.task-progress,.command-hud,.task-bridge) progress::-webkit-progress-bar{background:var(--bar-track)}
+main :is(.task-progress,.command-hud,.task-bridge) progress::-webkit-progress-value{background:var(--bar-fill)}
+main :is(.task-progress,.command-hud,.task-bridge) progress::-moz-progress-bar{background:var(--bar-fill)}
 main .scope-links{display:flex;border-bottom:1px solid var(--line);gap:12px;margin:12px 0}
 main .scope-links a{min-height:44px;display:grid;place-items:center;flex:1;padding:6px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:3px solid transparent}
 main .scope-links a[aria-current]{color:var(--ink);border-bottom-color:var(--active)}
@@ -696,7 +696,23 @@ main .season-status{display:grid;gap:3px;margin:12px 0;color:var(--ink);line-hei
 main .season-status strong{font-size:1.125rem}
 main .season-status small,main .season-next small{color:var(--muted);font-size:.875rem}
 main .season-next{border-block-start:1px solid var(--line);display:grid;gap:4px;padding-block:12px 4px;line-height:1.4;text-decoration:none}
-main .season-focus .overview-checklist{margin:0}
+/* Read-only strategy and season views lead to the same personal tasks. */
+main .task-bridge,main .task-context,main .season-goal{display:flex;align-items:center;gap:12px;min-width:0;overflow-wrap:anywhere}
+main .task-bridge{min-height:56px;padding:12px 14px;background:var(--surface);color:var(--link);margin:10px 0;border-radius:var(--radius-md);text-decoration:none}
+main .task-bridge>span:not(.port-art):not(:last-child){flex:1;min-width:0}
+main .task-bridge strong{display:block;font-size:1rem;line-height:1.4;color:var(--ink)}
+main .task-bridge bdi{flex:none;font-variant-numeric:tabular-nums}
+main .task-bridge>span:last-child{font-size:1.5rem;line-height:1}
+main .task-bridge progress{margin-block:6px 0}
+main .task-bridge:hover,main .task-bridge:focus-visible{background:var(--color-raised)}
+main .task-bridge:active{box-shadow:inset 0 0 0 2px var(--active)}
+main .task-context{justify-content:space-between;flex-wrap:wrap}
+main .task-context a{min-height:44px;display:inline-flex;align-items:center}
+main .season-focus .task-bridge{padding-inline:0;border-top:1px solid var(--line);border-radius:0;margin:6px 0}
+main .season-goal{align-items:flex-start;line-height:1.5}
+main .command-hud__cell[href]{text-decoration:none}
+main .command-hud__cell[href] span{color:var(--link);text-decoration:underline;text-underline-offset:.18em}
+[dir=rtl] main .task-bridge>span:last-child{transform:scaleX(-1)}
 main .season-focus>details{background:transparent;box-shadow:none;border:0;border-top:1px solid var(--line);margin:10px 0 0;padding:0}
 main .season-focus>details>summary{padding:10px 0;min-height:44px;background:transparent;color:var(--link);margin:0}
 main .season-topics{margin-block:8px;display:grid;grid-template-columns:minmax(0,1fr)}

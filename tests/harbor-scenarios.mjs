@@ -98,7 +98,7 @@ export async function scenarios(openPage){
   assert.match(await body(p),/1 Tag · 14 Std/);
   assert.doesNotMatch(await body(p),/1 Tage/);
   assert.match(await body(p),/Vorläufig/);
-  const target=p.locator('.season-focus [data-check]').first();
+  const target=p.locator('.season-focus [data-season-goal]').first();
   assert.ok(await target.isVisible());
   const first=new Date(GUIDE_CONFIG.season2Start).getTime();
   for(const delta of [-1000,0,1000,DAY_MS-1000,DAY_MS]){
@@ -125,7 +125,7 @@ export async function scenarios(openPage){
       const at=first+(ev.day-1)*DAY_MS+(60*h+m)*60000;
       clock(at-1000);
       if(document.querySelector('[data-next-event]')?.dataset.nextEvent!==ev.id)issues.push([ev,'before']);
-      if(document.querySelector('.season-focus [data-check]')?.dataset.check!==ev.id)issues.push([ev,'goal']);
+      if(document.querySelector('.season-focus [data-season-goal]')?.dataset.seasonGoal!==ev.id)issues.push([ev,'goal']);
       const prev=document.querySelector('[data-next-event]')?.textContent;
       clock(at);
       if(document.querySelector('[data-next-event]')?.textContent===prev)issues.push([ev,'stale']);
@@ -266,13 +266,19 @@ export async function checklistScenarios(openPage){
   assert.equal(await p.isChecked('[data-check=s2PrepTask]'),true);
   assert.deepEqual(await sum(),[1,4]);
   await go(p,'season');
-  assert.ok(await p.isChecked('[data-check=s2PrepTask]'));
+  assert.equal(await p.locator('[data-check]').count(),0);
+  assert.equal(await p.locator('[data-task-bridge="season"] progress').first().evaluate(el=>el.value),1);
   await go(p,'vs');
+  assert.equal(await p.locator('[data-check]').count(),0);
+  const bridge=p.locator('[data-task-bridge="vs"][data-scope="today"]');
+  assert.equal(await bridge.locator('progress').evaluate(el=>el.value),1);
+  await bridge.click();
+  await p.click('[data-task-filter-button=all]');
   assert.ok(await p.isChecked(todayTask));
-  await p.click('[data-disclosure=vs-list]>summary');
   await p.uncheck(todayTask);
   await go(p,'today');
-  assert.equal(await p.isChecked(todayTask),false);
+  assert.equal(await p.locator('[data-check]').count(),0);
+  assert.equal(await p.locator('[data-hud-progress]').evaluate(el=>el.value),0);
   await go(p,'quick');
   await p.reload();
   await p.waitForSelector(todayTask);
@@ -388,7 +394,8 @@ export async function checklistScenarios(openPage){
     assert.equal(await chosen.getAttribute('data-day'),String(n));
     assert.equal(await p.locator('[aria-current=date]').count(),1);
     assert.equal(await p.locator('[data-arms-state]').count(),0);
-    assert.equal(await p.locator('[data-check]:enabled').count()===0,n!==6);
+    assert.equal(await p.locator('[data-check]').count(),0);
+    assert.equal(await p.locator('[data-task-bridge]').count()>0,n===6);
     assert.ok(await p.isVisible('.save-note'));
     assert.equal(await p.isVisible('.vs-focus .muted'),n>0);
     assert.match(await chosen.getAttribute('aria-label'),/2026/);
@@ -438,6 +445,8 @@ export async function checklistScenarios(openPage){
   });
   await p.check(todayTask);
   await go(p,'vs');
+  assert.equal(await p.locator('[data-task-bridge="vs"] progress').first().evaluate(el=>el.value),1);
+  await go(p,'daily?filter=all&topic=vs');
   assert.ok(await p.isChecked(todayTask));
   await go(p,'quick');
   await p.uncheck(todayTask);

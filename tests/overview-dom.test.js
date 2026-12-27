@@ -54,7 +54,8 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
     assert.match(q('[data-hud-task-count]').textContent,/^\d+ \/ \d+$/);
     assert.equal(q('.command-hud__heading'),null,'duplicate command-center heading removed');
     assert.ok(q('.command-hud[aria-label]'),'HUD keeps an accessible localized label');
-    assert.ok(q('[data-task-row] .mission-icon'));
+    assert.equal(q('[data-check]'),null);
+    assert.ok(q('.task-bridge[href^="#daily"] .port-art'));
     await nav('#daily');
     assert.equal(q('h1').textContent,'Tagesaufgaben');
     assert.ok(q('[data-check="radarClaim"]').checked,'old VS check appears in daily tasks');
@@ -67,10 +68,14 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
     q('[data-task-filter-button="all"]').click();
     const radar=q('[data-check="radarClaim"]');radar.checked=false;change(radar);
     await nav('#vs');
-    assert.equal(q('[data-check="radarClaim"]').checked,false,'uncheck propagates to VS');
+    assert.equal(q('[data-check]'),null);
+    assert.equal(q('[data-task-bridge="vs"] progress').value,0,'uncheck reaches VS summary');
+    await nav(q('[data-task-bridge="vs"]').hash);
+    assert.equal(q('[data-check="minister"]'),q('[data-check]'));
+    assert.equal(q('[data-check="radarClaim"]').checked,false);
     const radarVs=q('[data-check="radarClaim"]');radarVs.checked=true;change(radarVs);
     await nav('#daily');
-    assert.ok(q('[data-check="radarClaim"]').checked,'new VS check propagates to daily');
+    assert.ok(q('[data-check="radarClaim"]').checked,'focused VS check propagates to full daily list');
     const total=Number(q('[data-task-progress] progress').max);
     q('[data-check="tower"]').closest('li').querySelector('[data-unavailable-toggle]').click();
     assert.equal(Number(q('[data-task-progress] progress').max),total-1);
@@ -79,6 +84,8 @@ test('member workflow: legacy checks, shared tasks, availability, guides, langua
     q('[data-check="tower"]').closest('li').querySelector('[data-unavailable-toggle]').click();
     assert.equal(Number(q('[data-task-progress] progress').max),total);
     await nav('#season');
+    assert.equal(q('[data-check]'),null);
+    assert.ok(q('[data-task-bridge="season"]'));
     assert.equal(win.document.querySelectorAll('[data-chapter-week]').length,8);
     assert.equal(q('[data-chapter-week="2"]').getAttribute('aria-current'),'step');
     const nextTitles=[...win.document.querySelectorAll('.next-event summary strong')].map(el=>el.textContent);

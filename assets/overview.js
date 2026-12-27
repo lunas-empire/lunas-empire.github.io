@@ -1,5 +1,5 @@
-import { TASKS } from './content.js';
-import { EVENTS, seasonTasks, isSeasonDailyTask } from './season.js';
+import { TASKS, DAILY_GUIDES } from './content.js';
+import { EVENTS, seasonTasks, seasonSynergies, isSeasonDailyTask } from './season.js';
 import { checklistKey, DAY_MS, resetInstant } from './engine.js';
 import { checkedMap } from './storage.js';
 import { POLAR_TASK_GUIDES } from './polar-storm.js';
@@ -44,8 +44,21 @@ export function writeTask(storage, refs, checked) {
 }
 export function availabilityKey(state) { return `rzsn-unavailable-${state.date}`; }
 export function taskToken(ref) { return `${ref.kind}:${ref.id}`; }
+// Select from the same eligible inventory as the checklist. A shared routine
+// (radar, buildings, etc.) is still a VS action, regardless of its storage key.
+export function uniqueTasks(items) {
+  return [...new Map(items.map(item=>[taskToken(item.refs[0]),item])).values()];
+}
+export function taskSelection(items, state, {scope='today',topic}={}) {
+  const ids=topic==='vs'?[...DAILY_GUIDES[state.weekday].tasks,...seasonSynergies(state)]:
+    topic==='season'?seasonTasks(state):null;
+  const filtered=uniqueTasks(items).filter(item=>
+    (item.refs[0].kind==='season')===(scope==='week') && (!ids || ids.includes(item.id)));
+  if(topic==='vs')filtered.sort((a,b)=>Number(b.id==='minister')-Number(a.id==='minister')||ids.indexOf(a.id)-ids.indexOf(b.id));
+  return filtered;
+}
 export function taskProgress(items) {
-  const unique=[...new Map(items.map(item=>[taskToken(item.refs[0]),item])).values()];
+  const unique=uniqueTasks(items);
   const available=unique.filter(item=>!item.unavailable);
   return {done:available.filter(item=>item.done).length,total:available.length,unavailable:unique.length-available.length};
 }

@@ -1,3 +1,6 @@
+const topics=['vs','season'];
+const taskGroups=['vs-tasks','season-routine','season-week-tasks','freebies','alliance','action','map','timing'];
+const validTask=id=>/^[a-z][a-zA-Z0-9_-]{0,63}$/.test(id||'');
 const decode=value=>{try{return decodeURIComponent(value||'');}catch{return '';}};
 const week=value=>/^(?:[0-9]|1[0-3])$/.test(value)?Number(value):undefined;
 export function memberRoute(hash = '') {
@@ -22,6 +25,9 @@ export function memberRoute(hash = '') {
     route.scope=query.get('scope')==='week'?'week':'today';
     const filter=query.get('filter');
     route.filter=['all','unavailable'].includes(filter)?filter:'open';
+    if(topics.includes(query.get('topic')))route.topic=query.get('topic');
+    if(taskGroups.includes(query.get('group')))route.group=query.get('group');
+    if(validTask(query.get('task')))route.task=query.get('task');
   }else if(view==='vs'){
     const date=query.get('date');
     if(/^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) &&
@@ -30,10 +36,13 @@ export function memberRoute(hash = '') {
   return route;
 }
 
-export function taskHash(scope,filter='open') {
+export function taskHash(scope,filter='open',{topic,group,task}={}) {
   const query=new URLSearchParams();
   if(scope==='week')query.set('scope',scope);
-  if(filter!=='open')query.set('filter',filter);
+  if(['all','unavailable'].includes(filter))query.set('filter',filter);
+  if(topics.includes(topic))query.set('topic',topic);
+  if(taskGroups.includes(group))query.set('group',group);
+  if(validTask(task))query.set('task',task);
   return '#daily'+(query.size?'?'+query:'');
 }
 

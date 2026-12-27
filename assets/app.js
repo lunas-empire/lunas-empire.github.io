@@ -24,7 +24,7 @@ import { quickPriorities, seasonPriorities } from './priority.js';
 import { createStorage, checkedMap, shieldConfirmed, setShield } from './storage.js';
 import { OVERVIEW_COPY } from './overview-i18n.js';
 import { localizeTerms, armsPhase, termLabel } from './terminology.js';
-import { taskReferences, taskDone, writeTask, availabilityKey, taskToken, taskProgress, taskVisible, seasonTaskUnlocked, nextReset, conciseTask, TASK_GUIDES } from './overview.js';
+import { taskReferences, taskDone, writeTask, availabilityKey, taskToken, taskProgress, taskSelection, uniqueTasks, taskVisible, seasonTaskUnlocked, nextReset, conciseTask, TASK_GUIDES } from './overview.js';
 import { hudText } from './hud-i18n.js';
 import { harborCopy, shortTask, missionArt } from './harbor.js';
 import { icon, missionIconType } from './icons.js';
@@ -248,10 +248,11 @@ function seasonTaskGroups(s=state) {
 }
 function allTaskItems(s=state) {
   const groups=seasonTaskGroups(s);
-  return [...vsOnlyTasks(s).map(task=>taskItem('vs',task,s)),...dailyTasks(s).map(task=>taskItem('daily',task,s)),...groups.todayIds.map(id=>taskItem('season',{id},s)),...groups.weekIds.map(id=>taskItem('season',{id},s))];
+  return uniqueTasks([...vsOnlyTasks(s).map(task=>taskItem('vs',task,s)),...dailyTasks(s).map(task=>taskItem('daily',task,s)),
+    ...[...groups.todayIds,...groups.weekIds].map(id=>taskItem('season',{id},s))]);
 }
 function dayTasks(s=state) {
-  return allTaskItems(s).filter(item=>item.refs[0].kind!=='season');
+  return taskSelection(allTaskItems(s),s);
 }
 function vsOnlyTasks(s=state) {
   const shared=new Set([...TASKS.map(task=>task.id),...seasonTasks(s)]);
@@ -273,7 +274,7 @@ function commandHud(items) {
   const stats=taskProgress(items);
   const reset=berlinParts(resetInstant(state.date));
   const points=new Intl.NumberFormat(LOCALES[lang],{notation:'compact',maximumFractionDigits:1}).format(ALLIANCE_CONFIG.vsDailyMinimum);
-  return `<section class="command-hud" aria-label="${escape(hudText(lang,'commandCenter'))}"><div class="command-hud__cells">${state.weekdayIndex?`<div class="command-hud__cell" data-hud-vs-target="${ALLIANCE_CONFIG.vsDailyMinimum}"><span>${escape(hudText(lang,'vsTarget'))}</span><strong>${escape(points)}</strong><small>${escape(hudText(lang,'allianceTarget'))}</small></div>`:''}<div class="command-hud__cell" data-hud-tasks data-refs="${escape(JSON.stringify(items.map(item=>item.refs)))}"><span>${escape(hudText(lang,'tasksComplete'))}</span><strong data-hud-task-count dir="ltr">${fraction(stats)}</strong><progress value="${stats.done}" max="${stats.total||1}" aria-label="${escape(hudText(lang,'tasksComplete'))}" data-hud-progress></progress></div><div class="command-hud__cell"><span>${escape(hudText(lang,'serverTime'))}</span><strong data-server-time data-server-minute="${state.serverMinute}">${serverTime()}</strong><small>${escape(hudText(lang,'timeAnchor',{localTime:`${reset.hour}:${reset.minute}`}))}</small></div></div></section>`;
+  return `<section class="command-hud" aria-label="${escape(hudText(lang,'commandCenter'))}"><div class="command-hud__cells">${state.weekdayIndex?`<div class="command-hud__cell" data-hud-vs-target="${ALLIANCE_CONFIG.vsDailyMinimum}"><span>${escape(hudText(lang,'vsTarget'))}</span><strong>${escape(points)}</strong><small>${escape(hudText(lang,'allianceTarget'))}</small></div>`:''}<a class="command-hud__cell" href="#daily" data-hud-tasks data-refs="${escape(JSON.stringify(items.map(item=>item.refs)))}"><span>${escape(hudText(lang,'tasksComplete'))}</span><strong data-hud-task-count dir="ltr">${fraction(stats)}</strong><progress value="${stats.done}" max="${stats.total||1}" aria-label="${escape(hudText(lang,'tasksComplete'))}" data-hud-progress></progress></a><div class="command-hud__cell"><span>${escape(hudText(lang,'serverTime'))}</span><strong data-server-time data-server-minute="${state.serverMinute}">${serverTime()}</strong><small>${escape(hudText(lang,'timeAnchor',{localTime:`${reset.hour}:${reset.minute}`}))}</small></div></div></section>`;
 }
 function remainingReset() {
   const minutes=Math.max(0,Math.ceil((nextReset(state)-state.now)/60000));
@@ -304,27 +305,25 @@ function frequencyText(task) {
   if (['event_specific','season_specific'].includes(task.frequency)) return t('available');
   return task.frequency === 'twice_daily' ? t('twice') : '';
 }
-function checklist(kind, tasks, s = state, {filter='all', group=''}={}) {
-  return `<ul class="checklist overview-checklist" data-task-list data-task-filter="${filter}">${tasks.filter(task=>permitted(task.id)).map(task=>{
-    const item=taskItem(kind,task,s);
+function checklist(items, {filter='all',group=''}={}) {
+  return `<ul class="checklist overview-checklist" data-task-list data-task-filter="${filter}">${items.map(item=>{
+    const {kind,s}=item;
+    const task=item;
     const ref=item.refs[0];
-    const title=((group==='quick'||currentView==='daily'||currentView==='vs') && actionLabel(task.id)) || taskTitle(task);
+    const title=actionLabel(task.id)||taskTitle(task);
     const guideId=TASK_GUIDES[task.id];
-    const preview=s.date!==state.date;
     const milestone=s.seasonNumber===2?POLAR_ROADMAP.find(e=>e.day===s.seasonDay&&e.id===task.id):null;
-    const showMilestone=milestone&&(currentView!=='season'||nextPolarEvent(s,permitted)?.id!==task.id);
-    const frequency=showMilestone&&milestone.hero?milestone.hero:showMilestone&&milestone.level?milestoneTitle(milestone):frequencyText(task);
+    const frequency=milestone?.hero||(milestone?.level?milestoneTitle(milestone):frequencyText(task));
     const missionType=missionIconType(task);
-    return `<li class="task-row" data-task-row data-done="${item.done}" data-unavailable="${item.unavailable}" data-mission-type="${missionType}" data-refs="${escape(JSON.stringify(item.refs))}"${taskVisible(item,filter)?'':' hidden'}><div class="task-line"><span class="mission-icon" aria-hidden="true"><span class="mission-icon__glyph port-art" data-art="${missionArt(task,kind)}"></span>${icon('complete','mission-icon__complete')}</span><label><input type="checkbox" data-check="${escape(task.id)}" data-key="${ref.key}" data-kind="${ref.kind}" data-origin-kind="${kind}" data-date="${s.date}"${item.done?' checked':''}${item.unavailable||preview?' disabled':''}><span class="task-text">${escape(title)}${frequency?`<small>${escape(frequency)}</small>`:''}</span></label><details class="task-detail" data-disclosure="task-${group}-${kind}-${escape(task.id)}"><summary aria-label="${tx('details')} · ${escape(title)}">${tx('details')}</summary><div class="task-detail-body"><p>${tx(task.text||task.id)}</p>${guideId?`<a class="task-guide" href="${guideHash(guideId)}">${escape(shortGuideTitle(guideId))} →</a>`:''}<button type="button" ${preview?'hidden ':''}class="availability-toggle" data-unavailable-toggle data-token="${escape(taskToken(ref))}" data-date="${s.date}">${tx(item.unavailable?'restoreTask':'skipToday')}</button></div></details></div>${currentView==='daily'?`<button type="button" class="text-link" data-undo hidden>${tx('undoAction')}</button>`:''}</li>`;
+    return `<li class="task-row" data-task-row data-done="${item.done}" data-unavailable="${item.unavailable}" data-mission-type="${missionType}" data-refs="${escape(JSON.stringify(item.refs))}"${taskVisible(item,filter)?'':' hidden'}><div class="task-line"><span class="mission-icon" aria-hidden="true"><span class="mission-icon__glyph port-art" data-art="${missionArt(task,kind)}"></span>${icon('complete','mission-icon__complete')}</span><label><input type="checkbox" data-check="${escape(task.id)}" data-key="${ref.key}" data-kind="${ref.kind}" data-origin-kind="${kind}" data-date="${s.date}"${item.done?' checked':''}${item.unavailable?' disabled':''}><span class="task-text">${escape(title)}${frequency?`<small>${escape(frequency)}</small>`:''}</span></label><details class="task-detail" data-disclosure="task-${group}-${kind}-${escape(task.id)}"><summary aria-label="${tx('details')} · ${escape(title)}">${tx('details')}</summary><div class="task-detail-body"><p>${tx(task.text||task.id)}</p>${guideId?`<a class="task-guide" href="${guideHash(guideId)}">${escape(shortGuideTitle(guideId))} →</a>`:''}<button type="button" class="availability-toggle" data-unavailable-toggle data-token="${escape(taskToken(ref))}" data-date="${s.date}">${tx(item.unavailable?'restoreTask':'skipToday')}</button></div></details></div>${currentView==='daily'?`<button type="button" class="text-link" data-undo hidden>${tx('undoAction')}</button>`:''}</li>`;
   }).join('')}</ul>`;
 }
-function taskGroup(kind,tasks,title,id,{open=false,filter=taskFilter}={}) {
-  if (!tasks.length) return '';
-  const items=tasks.map(task=>taskItem(kind,task));
+function taskGroup(items,title,id,{open=false,filter=taskFilter}={}) {
+  if(!items.length)return '';
   const {done,total}=taskProgress(items);
   const visible=items.some(item=>taskVisible(item,filter));
   const cell={'vs-tasks':6,'season-routine':7,'season-week-tasks':7,freebies:13,alliance:14,action:18,map:0,timing:12}[id];
-  return `<details class="task-group" data-task-group data-disclosure="${id}"${open?' open':''}${visible?'':' hidden'}><summary>${art(cell)}<span>${escape(title)}</span><span class="group-progress" data-group-progress dir="ltr">${fraction({done,total})}</span></summary>${checklist(kind,tasks,state,{filter,group:id})}</details>`;
+  return `<details class="task-group" data-task-group data-disclosure="${id}"${open?' open':''}${visible?'':' hidden'}><summary>${art(cell)}<span>${escape(title)}</span><span class="group-progress" data-group-progress dir="ltr">${fraction({done,total})}</span></summary>${checklist(items,{filter,group:id})}</details>`;
 }
 function milestoneTitle(entry) {
   const title=entry.level?`${localizeTerms('City Clash',lang)} · ${t('level')} ${entry.level}`
@@ -438,7 +437,7 @@ function quick() {
   return `<div class="port-quick">
     <header class="port-section voyage-title"><h1>${copy.quick}</h1><p>${escape(longDate(state.date))}</p></header>
     ${notice()}${enemyBusterBanner()}
-    <section class="voyage-sheet">${empty}${picks.map(item=>checklist(item.kind,[item],state,{group:'quick'})).join('')}
+    <section class="voyage-sheet">${empty}${checklist(picks,{group:'quick'})}
     <div role="status" class="port-success" data-quick-done hidden><img width="44" height="44" alt="" src="/assets/port/sun-48.png"><span></span></div></section>
     ${save.length?`<aside class="save-note"><strong>${tx('save')} · ${escape(tomorrow)}</strong>${list(save)}</aside>`:''}
     <nav class="port-actions"><a href="#daily">${tx('fullList')} ›</a><a href="#today">${tx('dayPlan')} ›</a></nav>
@@ -450,8 +449,7 @@ function today() {
   const routine=dayTasks();
   const save=savingAdvice(guide,state.weekday);
   const pending=quickPriorities(state,allTaskItems()).filter(item=>!item.done);
-  const quickTasks=pending.slice(0,1).map(item=>checklist(item.kind,[item],state,{filter:'open',group:'today'})).join('');
-  const stats=taskProgress(routine);
+  const nextTask=pending[0]||routine.find(item=>taskVisible(item,'open'));
   const related=[`vs-${state.weekday}`,...(state.seasonNumber===2?[TASK_GUIDES[seasonSynergies(state)[0]]||polarWeekGuides(state.week)[0]]:[]),...(state.weekday==='thursday'?[GHOST_OPS_ID]:[]),...seasonSynergies(state).map(id=>TASK_GUIDES[id]),...(state.seasonNumber===1&&state.week>=1&&state.week<=8?['profession']:[])].filter(Boolean);
   const next=state.seasonNumber===2?nextPolarEvent(state,permitted):milestones(state).find(entry=>entry.day>state.seasonDay);
   const time=`<div class="vs-window">${arms(state,guide)}${resetCard()}</div>`;
@@ -464,9 +462,9 @@ function today() {
       <section><h2>${tx(state.weekday)}</h2>${permitted(guide.focus)?paragraph(guide.focus):''}<a class="text-link" href="#vs">${tx('vs')} ›</a></section>
       ${save.length?`<section class="save-note"><h2>${tx('save')}</h2>${list(save)}</section>`:''}
     </div>
-    <section class="voyage-sheet open-tasks"><div class="section-heading"><h2>${tx('doNow')}</h2><a href="#daily">${tx('tasks')} →</a></div>
-      ${quickTasks||`<p class="empty-state">${tx(!stats.total?'noTasks':stats.done===stats.total?'dayDone':'briefDone')}</p>`}
-    </section>
+    <a class="task-bridge" href="${nextTask?taskHash(nextTask.refs[0].kind==='season'?'week':'today','open',{task:nextTask.id}):'#daily'}">
+      ${nextTask?art(missionArt(nextTask,nextTask.kind)):''}<span>${nextTask?`<strong>${escape(actionLabel(nextTask.id)||taskTitle(nextTask))}</strong>`:''}${tx('viewTasks')}</span><span aria-hidden="true">›</span>
+    </a>
     <div class="voyage-folds">
       ${details(t('bestArms'),time,true,'today-time')}
       ${details(t('relevantGuides'),reading,false,'today-guides')}
@@ -485,19 +483,47 @@ function daySelector(weekState) {
     return `<button type="button" data-day="${index}" data-day-date="${dateKey}" data-current="${dateKey===state.date}" aria-pressed="${index===selectedDay}"${dateKey===state.date?' aria-current="date"':''} aria-label="${escape(longDate(dateKey))} · ${tx(day)}"><span>${escape(label)}</span><small>${escape(dateLabel)}</small></button>`;
   }).join('')}</div>`;
 }
+function taskBridge(topic,inventory,scope,goal) {
+  const items=taskSelection(inventory,state,{topic,scope});
+  if(!items.length)return '';
+  const stats=taskProgress(items);
+  const target=items.find(item=>item.id===goal?.id);
+  const task=target?.id;
+  const filter=!stats.total?'unavailable':target?.done||stats.done===stats.total?'all':'open';
+  const label=t(scope==='week'?'thisWeek':'todayView');
+  return `<a class="task-bridge" data-task-bridge="${topic}" data-scope="${scope}" href="${taskHash(scope,filter,{topic,task})}">
+    <span><strong>${escape(label)} · ${tx(stats.total?'viewTasks':'unavailableTasks')}</strong>
+    ${stats.total?`<progress value="${stats.done}" max="${stats.total}" aria-label="${escape(label)}"></progress>`:''}</span>
+    ${stats.total?`<bdi dir="ltr">${fraction(stats)}</bdi>`:''}<span aria-hidden="true">›</span></a>`;
+}
+function taskBridges(topic,goal) {
+  const inventory=allTaskItems();
+  return ['today','week'].map(scope=>taskBridge(topic,inventory,scope,goal)).join('');
+}
 function daily() {
-  const tasks=dailyTasks();
-  const groups=seasonTaskGroups();
+  const inventory=allTaskItems();
+  const items=taskSelection(inventory,state,route);
   const weekly=taskScope==='week';
-  const items=allTaskItems().filter(item=>(item.refs[0].kind==='season')===weekly);
-  const scopeLink=(id,key)=>`<a data-route href="${taskHash(id)}"${taskScope===id?' aria-current="page"':''}>${tx(key)}</a>`;
-  const html=weekly?taskGroup('season',groups.weekIds.map(id=>({id})),t('season')+' '+localNumber(state.seasonNumber),'season-week-tasks'):
-    taskGroup('vs',vsOnlyTasks().sort(ministerFirst),`${t('vs')} · ${t(state.weekday)}`,'vs-tasks')+
-    taskGroup('season',groups.todayIds.map(id=>({id})),t('season'),'season-routine')+
-    ['freebies','alliance','action','map','timing'].map(category=>taskGroup('daily',tasks.filter(task=>task.category===category),t(category),category)).join('');
+  const topic=route.topic;
+  const other=taskSelection(inventory,state,{scope:weekly?'today':'week',topic});
+  // A direct link should reveal a finished or skipped task too. Explicit filters still win.
+  if(route.task&&taskFilter==='open'&&!new URLSearchParams(location.hash.split('?')[1]).has('filter')){
+    const focusTask=items.find(item=>item.id===route.task);
+    if(focusTask?.unavailable)taskFilter='unavailable';
+    else if(focusTask?.done)taskFilter='all';
+  }
+  const scopeLink=(id,key)=>`<a data-route href="${taskHash(id,'open',{topic})}"${taskScope===id?' aria-current="page"':''}>${tx(key)}</a>`;
+  const html=topic==='vs'?taskGroup(items,`${t('vs')} · ${t(state.weekday)}`,'vs-tasks'):
+    weekly?taskGroup(items,t('season')+' '+localNumber(state.seasonNumber),'season-week-tasks'):
+    taskGroup(items.filter(item=>item.kind==='vs').sort(ministerFirst),`${t('vs')} · ${t(state.weekday)}`,'vs-tasks')+
+    taskGroup(items.filter(item=>item.kind==='season'),t('season'),'season-routine')+
+    ['freebies','alliance','action','map','timing'].map(category=>taskGroup(items.filter(item=>item.category===category),t(category),category)).join('');
+  const context=topic?`<div class="task-context"><strong>${tx(topic)}</strong><a class="text-link" href="${taskHash(taskScope)}">${tx('fullList')} ›</a></div>`:'';
   return `<header class="port-section voyage-title"><p>${escape(longDate(state.date))}</p><h1>${tx('dayList')}</h1></header>
     ${notice()}${enemyBusterBanner()}
-    <nav class="scope-links" aria-label="${tx('dayList')}">${scopeLink('today','todayView')}${scopeLink('week','thisWeek')}</nav>
+    ${context}
+    ${!topic||other.length?`<nav class="scope-links" aria-label="${tx('dayList')}">${scopeLink('today','todayView')}${scopeLink('week','thisWeek')}</nav>`:''}
+    ${route.task&&!items.some(item=>item.id===route.task)?`<p role="status">${tx('taskElsewhere')}</p>`:''}
     ${progressMarkup(items,t('progressLabel'))}
     <div class="task-filters" role="group" aria-label="${tx('tasks')}">
     ${[['open','openTasks'],['all','allTasks'],['unavailable','unavailableTasks']].map(([id,key])=>`<button type="button" data-task-filter-button="${id}" aria-pressed="${id===taskFilter}">${tx(key)}</button>`).join('')}</div>
@@ -529,8 +555,9 @@ function vs() {
       ${save.length?`<section class="save-note"><h2>${s.date===state.date?tx('save')+' · '+escape(dayName):tx('prepareFor')+' '+escape(longDate(tomorrow))}</h2>${['monday','wednesday'].includes(s.weekday)?`<strong>${tx('saveFromUse')}</strong>`:''}${list(save)}</section>`:''}
     </div>
     ${avoid.length?`<aside class="rule-note"><strong>${tx('avoid')}</strong>${list(avoid)}</aside>`:''}
+    ${s.date===state.date?taskBridges('vs'):''}
     <div class="voyage-folds">
-      ${details(t('checklist'),checklist('vs',tasks,s,{group:'vs'}),false,'vs-list')}
+      ${details(t('plannedAction'),list(tasks.map(task=>task.id)),false,'vs-list')}
       ${details(t('vsDetails'),(permitted(guide.focus)?paragraph(guide.focus):'')+(selectedDay===6?paragraph('fight'):'')+reference,false,'vs-explanation')}
     </div>`;
 }
@@ -558,16 +585,15 @@ function polarFirstDayBody() {
     <h3>${tx('s2FactoryRoute')}</h3>${paragraph('s2FactorySteps')}${factoryProduction()}
     ${furnaceResistance()}${paragraph('s2HeatRule')}</section>`;
 }
-function first24Body({withChecklist = false} = {}) {
+function first24Body() {
   if (state.seasonNumber===2) return polarFirstDayBody()+roadmapGuideLinks({guides:['s2-day-one','s2-factories','s2-heat','s2-cold']});
   const flow = `<ol class="flow">${t('loop').split(' → ').map(step=>`<li>${escape(step)}</li>`).join('')}</ol>`;
   const farm = `<dl class="facts">${[t('immediate'),`Farm 1 → ${t('level')} 5`,`Farm 2 → ${t('level')} 10`,`Farm 3 → ${t('level')} 10`,'Season Weekly Pass · 1,000 Diamonds'].map((unlock,index)=>`<div><dt>Farm ${index+1}</dt><dd>${escape(unlock)}</dd></div>`).join('')}</dl>`;
   const vri = details(`VRI · ${t('details')}`,`<dl class="facts">${[['1–5','100'],['6–15','250'],['16–20','400'],['21–30','500']].map(([level,value])=>`<div><dt>${tx('level')} ${level}</dt><dd>+${value} / ${tx('level')}</dd></div>`).join('')}<div><dt>${tx('max')}</dt><dd>10,000</dd></div></dl>`);
-  const tasks = withChecklist ? checklist('season',DAY_ONE_GROUP.tasks.map(id=>({id}))) : '';
-  return tasks+`<aside class="card warning season-pass-recommendation">${paragraph('pass')}</aside>`+guideCard('farms')+flow+paragraph('farms')+farm+paragraph('farmRate')+paragraph('vri')+vri+paragraph('firstBlood')+paragraph('resistanceCheck')+paragraph('profession');
+  return `<aside class="card warning season-pass-recommendation">${paragraph('pass')}</aside>`+guideCard('farms')+flow+paragraph('farms')+farm+paragraph('farmRate')+paragraph('vri')+vri+paragraph('firstBlood')+paragraph('resistanceCheck')+paragraph('profession');
 }
-function first24({withChecklist = false, open = false} = {}) {
-  return details(`${t('seasonDay')} 1 · ${t('first24')}`,first24Body({withChecklist}),open,'first24');
+function first24({open = false} = {}) {
+  return details(`${t('seasonDay')} 1 · ${t('first24')}`,first24Body(),open,'first24');
 }
 function seasonOneArchive() {
   const timeline=Object.entries(SEASON_CONTENT).map(([phase,items],index)=>details(index===0?t('pre'):index===9?t('post'):`${t('week')} ${index}`,list(items)+guideGallery(SEASON_GUIDES[phase]||[]),false,phase)).join('');
@@ -645,22 +671,20 @@ function polarSeason(){
   if(route.week!==undefined){
     const w=route.week;
     const currentWeek=w===state.week;
-    const weekTasks=currentWeek?groups.weekIds.map(id=>({id})):[];
-    const currentTasks=weekTasks.length?`<section class="voyage-sheet"><h2>${tx('thisWeek')}</h2>${checklist('season',weekTasks,state,{group:'weekly'})}</section>`:'';
+    const currentTasks=currentWeek?taskBridge('season',allTaskItems(),'week'):'';
     return back+seasonHeading(polarLabel(w))+notice()+weekLinks('#season',w)+currentTasks+
       (currentWeek?notes:'')+guideRows(weekGuides(w))+paragraph('s2Notice');
   }
   const candidates=[...new Set([...seasonPriorities(state),...ids])];
   const goal=candidates.map(id=>items.find(item=>item.id===id&&!item.unavailable)).find(Boolean);
-  const rest=groups.todayIds.filter(id=>id!==goal?.id);
-  const more=rest.length?details(t('checklist'),checklist('season',rest.map(id=>({id})),state,{group:'season'}),false,'season-list'):'';
+  const progress=taskBridges('season',goal);
   const startGuide=state.seasonDay<=1?first24({open:false}):'';
   const first=state.week===0?t('s2Before'):t('thisWeek');
   return `${seasonHeading(heading)}${alert}${polarStatus()}
     <section class="voyage-sheet season-focus" id="season-today">
       <h2>${tx(!state.week?'prep':goal?.refs[0].kind==='season'?'thisWeek':'todayView')}</h2>
-      ${goal?checklist('season',[goal],state,{group:'season'}):paragraph(state.week>13?'endSeason':'noTasks')}
-      ${seasonNext()}${more}${startGuide}
+      ${goal?`<p class="season-goal" data-season-goal="${escape(goal.id)}">${art(missionArt(goal,'season'))}<span>${tx(goal.id)}</span></p>`:paragraph(state.week>13?'endSeason':'noTasks')}
+      ${progress}${seasonNext()}${startGuide}
     </section>
     <nav class="season-topics" aria-label="${escape(heading)}">
       ${state.week<=13?seasonTopicLink('#season/week/'+current,first,'season'):''}
@@ -674,13 +698,12 @@ function polarSeason(){
 function season() {
   if(state.seasonNumber===2)return polarSeason();
   if(state.phase==='POST_SEASON')return `${notice()}${seasonTransitionPage(lang,escape,seasonOneArchive())}`;
-  const {todayIds,weekIds}=seasonTaskGroups();
+  const inventory=allTaskItems();
   const current=state.week>8?9:state.week;
   const isPreSeason=state.phase==='PRE_SEASON';
   const contextIds=seasonContext(state).filter(permitted);
-  const todayItems=todayIds.map(id=>taskItem('season',{id}));
   const timeline=Object.entries(SEASON_CONTENT).map(([phase,items],index)=>details(index===0?t('pre'):index===9?t('post'):`${t('week')} ${index}`,list(items)+guideGallery(SEASON_GUIDES[phase]||[]),index===current,phase)).join('');
-  const weekly=weekIds.length?checklist('season',weekIds.map(id=>({id})),state,{group:'week'}):paragraph('allDone');
+  const weekly=taskBridge('season',inventory,'week');
   const next=isPreSeason?first24({open:false})+nextCards(3,[DAY_ONE_GROUP.day]):nextCards();
   const intro=seasonGuidePosition()+chapterRail();
   return `<header class="port-section voyage-title">
@@ -688,12 +711,11 @@ function season() {
     </header>${notice()}
     <section class="voyage-sheet" id="season-today">
       <h2>${tx('today')}</h2>
-      ${todayItems.length?progressMarkup(todayItems,t('season'))+checklist('season',todayIds.map(id=>({id})),state,{group:'season'}):paragraph('allDone')}
+      ${taskBridge('season',inventory,'today')||paragraph('noTasks')}${weekly}
       ${state.seasonDay===1?first24({open:false}):''}
     </section>
     <div class="voyage-folds">
       ${contextIds.length?details(t('important'),list(contextIds),false,'season-context'):''}
-      ${details(t('thisWeek'),weekly,false,'week-tasks')}
       ${details(t('nextMilestone'),next,false,'season-next')}
       ${intro}
       ${details(t('guides'),timeline,false,'season-week-details')}
@@ -944,7 +966,8 @@ function syncTaskState(retain=true) {
   });
   main.querySelectorAll('[data-hud-tasks]').forEach(element=>{
     const stats=taskProgress(JSON.parse(element.dataset.refs).map(describe));
-    element.querySelector('[data-hud-task-count]').textContent=fraction(stats);
+    element.hidden=!stats.total;
+    element.querySelector('[data-hud-task-count]').textContent=stats.total?fraction(stats):t('noTasks');
     const bar=element.querySelector('[data-hud-progress]');
     bar.value=stats.done;bar.max=stats.total||1;
   });
@@ -983,7 +1006,7 @@ function syncTaskState(retain=true) {
     empty.hidden=Boolean(main.querySelector('[data-task-row]:not([hidden])'));
     const bar=main.querySelector('[data-progress-bar]');
     const count=Number(main.querySelector('[data-task-progress]')?.dataset.available||0);
-    empty.textContent=t(taskFilter==='unavailable'?'noneUnavailable':!count?'noTasks':bar?.value===count?(taskScope==='week'?'weekDone':'dayDone'):'noTasks');
+    empty.textContent=t(taskFilter==='unavailable'?'noneUnavailable':!count?'noTasks':bar?.value===count?(route.topic?'topicDone':taskScope==='week'?'weekDone':'dayDone'):'noTasks');
   }
 }
 function openDirectGuide(guideId,{sectionId='',scroll=true,expanded=null}={}) {
@@ -1248,8 +1271,17 @@ function render({focus=false,preserve=false,restore=false}={}) {
   decorateGuidePreviews();
   syncTaskState();
   if(currentView==='daily' && !open) {
-    const first=main.querySelector('[data-task-group]:not([hidden])');
+    const groups=[...main.querySelectorAll('[data-task-group]:not([hidden])')];
+    const target=[...main.querySelectorAll('[data-check]')].find(input=>input.dataset.check===route.task&&!input.closest('[hidden]'));
+    const group=target?.closest('[data-task-group]')||groups.find(el=>el.dataset.disclosure===route.group);
+    const first=group||groups[0];
     if(first)first.open=true;
+    if(group)requestAnimationFrame(()=>{
+      if(!group.isConnected)return;
+      const focusTarget=target&&!target.disabled?target:group.querySelector('summary');
+      focusTarget.focus({preventScroll:true});
+      focusTarget.scrollIntoView({block:'nearest',behavior:'instant'});
+    });
   }
   syncChrome();
   document.title = `${(['home','quick'].includes(currentView)?harborCopy(lang)[currentView]:t(currentView==='daily'?'tasks':currentView))}${currentView==='season'&&state.seasonNumber===2?' 2 · Polar Storm':''} · RZSN Member Hub`;
@@ -1571,10 +1603,7 @@ main.addEventListener('change',event=>{
     storage.set('rzsn-cadence',history);
   }
   syncTaskState();
-  if (currentView==='today') {
-    render({preserve:true});
-    main.querySelector('[data-check],.text-link')?.focus({preventScroll:true});
-  } else if (input.closest('[hidden]')) {
+  if (input.closest('[hidden]')) {
     main.querySelector('[data-task-filter-button][aria-pressed="true"]')?.focus({preventScroll:true});
   }
   showStorageError();
@@ -1588,7 +1617,7 @@ main.addEventListener('click',event=>{
   const filter=event.target.closest('[data-task-filter-button]');
   if (filter) {
     taskFilter=filter.dataset.taskFilterButton;
-    pushRoute(taskHash(taskScope,taskFilter));
+    pushRoute(taskHash(taskScope,taskFilter,{topic:route.topic,group:route.group}));
     main.querySelectorAll('[data-retain]').forEach(row=>row.removeAttribute('data-retain'));
     main.querySelectorAll('[data-task-filter-button]').forEach(button=>button.setAttribute('aria-pressed',String(button===filter)));
     main.querySelectorAll('[data-task-list]').forEach(list=>{list.dataset.taskFilter=taskFilter;});
@@ -1608,7 +1637,7 @@ main.addEventListener('click',event=>{
   else unavailable[button.dataset.token]=true;
   storage.set(key,unavailable);
   syncTaskState();
-  if (['today','quick','season'].includes(currentView)) render({preserve:true});
+  if (currentView==='quick') render({preserve:true});
   if (!button.isConnected || button.closest('[hidden]')) main.querySelector('[data-task-filter-button][aria-pressed="true"],[data-check]:not(:disabled),.text-link')?.focus({preventScroll:true});
   showStorageError();
 });
