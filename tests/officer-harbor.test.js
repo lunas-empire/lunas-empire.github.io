@@ -148,3 +148,29 @@ test('Search → player → Back restores focus and query. Logout removes privat
  assert.equal(q('.oc-workspace'),null);assert.doesNotMatch(mount.textContent,/Kapitän|Test Sonne/);
  assert.deepEqual(requests.filter(([verb])=>verb==='POST').map(x=>x[1]),['native-login','native-logout']);
 });
+
+test('Member ride counts retain both slots on a date and exclude unrelated and cancelled rows',async()=>{
+ const {memberRides,profileMeasures}=await import('../assets/officer-details.js');
+ const roster={history:[{date:day,slot:1,status:'completed',member_id:'m1'},{date:day,slot:2,status:'assigned',member_id:'m1',assignment_status:'completed'}],
+  vip_passengers:[{ride_date:day,slot:1,vip_member_id:'m1'},{ride_date:day,slot:2,vip_member_id:'m1'},
+   {ride_date:'2026-12-27',vip_member_id:'m2'}]};
+ const p={rides:[roster.history[0]],vip_rides:[{ride_date:day},{ride_date:'2026-12-27'}]};
+ const trips=memberRides(p,roster,'m1');
+ assert.deepEqual(trips.vipRides.map(v=>v.slot),[1,2]);
+ assert.deepEqual(profileMeasures(p,trips,day).map(x=>x.value),[null,null,2,2]);
+ assert.deepEqual(profileMeasures({},memberRides({},null,'m1'),day).map(x=>x.value),[null,null,null,null]);
+});
+
+test('Personal measurements honor the non-final Saturday cutoff, unknown values and corrected 0',async()=>{
+ const {memberRides,profileMeasures}=await import('../assets/officer-details.js');
+ const week='2026-W52';
+ const person={weeks:[{week,state:'final',in_game_final:false}],days:Array.from({length:6},(_,weekday)=>({week,weekday,points:0,quality:'observed'})),
+  stats:[{week,metric:'donations_weekly',quality:'corrected',value:0}]};
+ const rows=()=>profileMeasures(person,memberRides(person,null,'m'),day);
+ assert.equal(rows()[0].provisional,true);
+ assert.equal(rows()[0].value,0);
+ assert.equal(rows()[1].status,'corrected');
+ person.days.push({...person.days[0]});
+ assert.equal(rows()[0].status,'pending');
+ person.stats[0].value=null;assert.equal(rows()[1].status,'missing');
+});

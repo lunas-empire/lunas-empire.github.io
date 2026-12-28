@@ -2958,3 +2958,56 @@ html[data-theme=light] #native-officer-root .cc-workspace .cc-ride :is(b,em,.cc-
  html[data-officer-mode=true] .site-header .port-back [data-home-label]{font-size:.875rem;line-height:1.2}
  #native-officer-root .oc-workspace .native-officer-strip .oc-menu{font-size:.875rem}
 }
+
+/* Short officer details use the native modal focus boundary. Long dossiers
+   stay in the document so reading, zoom and Back keep their natural context. */
+#native-officer-root .oc-workspace .oc-profile-open :is(#native-member-list>p,#native-cohort-compare){display:none}
+#native-officer-root .oc-workspace #native-person{scroll-margin-block-start:5px}
+#native-officer-root .oc-workspace .native-profile-header{margin-block:0 .7rem;align-items:center;gap:.55rem}
+#native-officer-root .oc-workspace .native-profile-header .native-back{color:var(--color-action);min-height:44px;text-align:start}
+#native-officer-root .oc-workspace .native-profile-identity h3{margin:.15rem 0;font-size:1.35rem}
+#native-officer-root .oc-workspace .native-profile-identity p{font-size:.875rem;line-height:1.4;margin:0}
+#native-officer-root .oc-workspace .oc-measures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-block:.6rem}
+#native-officer-root .oc-workspace .oc-measures .oc-measure,#native-officer-root .oc-workspace .oc-profile-actions button,#native-officer-root .oc-workspace .oc-detail button,#native-officer-root .oc-workspace .oc-item{
+ min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;letter-spacing:normal;
+ font:600 1rem/1.35 var(--font-body);text-shadow:none;text-transform:none;text-align:start;
+ border:var(--cc-border);border-radius:.7rem;box-shadow:none;background:var(--color-panel);color:var(--color-action);padding:.6rem .7rem
+}
+#native-officer-root .oc-workspace .oc-measures .oc-measure{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.2rem;margin:0}
+#native-officer-root .oc-workspace .oc-measures .oc-measure>span:first-child{display:flex;justify-content:space-between;align-items:center;gap:.2rem}
+#native-officer-root .oc-workspace .oc-measure strong{font:700 clamp(1.05rem,3vw,1.3rem)/1.2 var(--font-body);font-variant-numeric:tabular-nums;color:var(--color-ink)}
+#native-officer-root .oc-workspace .oc-measure small,#native-officer-root .oc-workspace .oc-detail small{font-size:.875rem;font-weight:400;color:var(--color-muted)}
+#native-officer-root .oc-workspace .oc-profile-actions{display:flex;flex-flow:row wrap;gap:.45rem;margin-block:.5rem}
+#native-officer-root .oc-workspace .oc-profile-actions button{flex:1 1 auto;padding:.45rem .65rem;font-size:.925rem;text-align:center}
+#native-officer-root .oc-workspace :is(.oc-measure,.oc-profile-actions button,.oc-item):hover{border-color:var(--color-action)}
+#native-officer-root .oc-workspace dialog.oc-detail{
+ position:fixed;inset:auto 0 0;z-index:90;max-inline-size:none;inline-size:100%;margin:0;
+ background:var(--color-panel);border:0;border-top:3px solid var(--port-orange);border-radius:1.25rem 1.25rem 0 0;
+ padding:0;color:var(--color-ink);box-shadow:0 -4px 30px #0002;overflow:auto;overscroll-behavior:contain;
+ max-height:90vh;max-height:90dvh;min-height:min(56dvh,28rem);font:400 1rem/1.45 var(--font-body)
+}
+#native-officer-root .oc-workspace dialog.oc-detail:not([open]){display:none}
+#native-officer-root .oc-workspace .oc-detail::backdrop{background:rgb(6 19 36 / .57)}
+html:has(.oc-detail[open]){overflow:hidden}
+#native-officer-root .oc-workspace .oc-detail>header{
+ position:sticky;inset-block-start:0;display:flex;gap:.5rem;justify-content:space-between;align-items:center;
+ z-index:1;background:var(--color-panel);padding:.8rem 1rem;border-bottom:var(--cc-border)
+}
+#native-officer-root .oc-workspace .oc-detail>header>div{min-width:0;overflow-wrap:anywhere}
+#native-officer-root .oc-workspace .oc-detail>header h2{margin:.15rem 0;padding:0;border:0}
+#native-officer-root .oc-workspace .oc-detail [data-oc-close]{width:44px;min-width:44px;text-align:center;font-size:1.5rem;padding:0}
+#native-officer-root .oc-workspace .oc-detail-body{padding:.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom))}
+#native-officer-root .oc-workspace .oc-detail-body :is(.oc-item,.oc-period){width:100%;border-radius:0;border:0;border-bottom:var(--cc-border);padding:.8rem 0}
+#native-officer-root .oc-workspace .oc-detail-body .oc-item{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem}
+#native-officer-root .oc-workspace .oc-detail-body :is(summary,[data-oc-panel]){background:none;min-height:44px;color:var(--color-action);display:flex;align-items:center;overflow-wrap:anywhere;white-space:normal;cursor:pointer}
+#native-officer-root .oc-workspace .oc-detail-body summary:before{content:'+';margin-inline-end:.4rem}
+#native-officer-root .oc-workspace .oc-detail-body details[open]>summary:before{content:'−'}
+#native-officer-root .oc-workspace .oc-period p{margin-block:.35rem;color:var(--color-muted)}
+#native-officer-root .oc-workspace .oc-period>div{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.5rem}
+#native-officer-root .oc-workspace .oc-period>strong{font-variant-numeric:tabular-nums}
+@media(min-width:820px){
+ #native-officer-root .oc-workspace dialog.oc-detail{inset-block:0;inset-inline:auto 0;inline-size:clamp(380px,38vw,520px);border-radius:0;max-height:none;block-size:100dvh}
+}
+@media(min-width:65rem){
+ #native-officer-root .oc-workspace .oc-measures{grid-template-columns:repeat(4,minmax(0,1fr))}
+}

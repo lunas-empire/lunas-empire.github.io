@@ -60,6 +60,7 @@ test('Weekly donation value and profile history open only the exact private appr
  assert.ok(calls.includes('/api/stat-evidence/snap-a/member-a/donations_weekly/image'));
  assert.equal(app.querySelectorAll('[data-native-stat-link]').length,0,'Verified proof skips candidate selection');
  app.querySelector('[data-native-stat-close]').click();
+ await new Promise(resolve=>dom.window.addEventListener('popstate',resolve,{once:true}));
  assert.equal(app.querySelector('#native-stat-evidence-viewer'),null);
 });
 

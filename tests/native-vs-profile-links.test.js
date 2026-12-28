@@ -95,6 +95,7 @@ test('VS priority is NOT OCR review count; VS player opens real dossier, history
  await until(()=>q('#native-vs-evidence-image img'));
  assert.ok(routes.includes('/api/vs-days/2026-W41/'+id+'/0/evidence'));
  q('[data-native-vs-image-close]').click();
+ await until(()=>!q('#native-vs-evidence-viewer'));
  q('[data-native-member="'+id+'"]').click();
  await until(()=>q('.native-profile h3'));
  assert.equal(q('.native-profile h3').textContent,member.name);
@@ -117,6 +118,7 @@ test('VS priority is NOT OCR review count; VS player opens real dossier, history
  await until(()=>q('#native-vs-evidence-image img'));
  assert.ok(routes.includes('/api/vs-days/2026-W40/'+id+'/0/evidence'));
  q('[data-native-vs-image-close]').click();
+ await until(()=>!q('#native-vs-evidence-viewer'));
  q('[data-native-member-close]').click();
  await until(()=>q('.native-vs-single-insight')&&!q('.native-profile'));
  assert.ok(q('[data-native-member="'+id+'"]'),'Return to originating VS results');

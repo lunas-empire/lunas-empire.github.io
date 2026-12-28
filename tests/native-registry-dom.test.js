@@ -70,7 +70,8 @@ test('Registry preserves conflicting edits, reloads explicitly, and submits the 
  assert.equal(posts[1].revision,'b'.repeat(64));assert.equal(rank,'R3');
  assert.equal('transition' in posts[1],false);assert.equal('source' in posts[1],false,'Unchanged lifecycle needs no departure source');
  q('[data-officer-tab=members]').click();await until(()=>q('[data-native-member]'));
- assert.match(mount.textContent,/Spieler \u00f6ffnen \u2192 LW Import/);
+ assert.ok(q('#native-member-search'));
+ assert.equal(q('[data-officer-tab=lwImport]'),null,'The roster stays focused on people');
  q('[data-native-member]').click();await until(()=>q('#native-person').textContent.includes('Abweichender Import'));
  assert.match(q('#native-person').textContent,/R1/);
  assert.match(q('#native-person').textContent,/<Synthetic Officer>/);
@@ -92,7 +93,7 @@ test('Registry preserves conflicting edits, reloads explicitly, and submits the 
  assert.equal(q('[data-lw-profile]').querySelectorAll('polyline').length,0);
  assert.equal(win.document.activeElement,q('[data-lw-range]'));
 
- emptyLw=true;q('[data-native-member-close]').click();q('[data-native-member]').click();
+ emptyLw=true;q('[data-native-member-close]').click();await until(()=>!q('.native-profile')&&q('[data-native-member]'));q('[data-native-member]').click();
  await until(()=>q('[data-lw-profile] button[data-officer-tab=lwImport]'));
  assert.equal(q('.native-member-aliases').nextElementSibling,q('[data-lw-profile]'));
  assert.equal(q('[data-lw-profile]').querySelectorAll('[data-lw-kpi]').length,6);

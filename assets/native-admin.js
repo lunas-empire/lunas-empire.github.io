@@ -1,3 +1,4 @@
+import {memberRides,profileMeasures,profileTiles,profileMeasureDetail,mountOfficerDetail,vsMeasurement} from './officer-details.js';
 import {officerCopy} from './officer-copy.js';
 import {OFFICER_PANELS,localAreas,officerArea,officerNavigation,officerMenu,officerStrip,officerHub,officerIcon,createOfficerTrail,officerPosition,restoreOfficerPosition} from './officer-navigation.js';
 import {searchMarkup,bindOfficerSearch,createOfficerIndex} from './officer-search.js';
@@ -130,15 +131,75 @@ function loadOfficerIndex(query){
 
 const viewFields=['queryText','querySize','memberQuery','cohortOpen','vsView','donationView','allianceTrendWeek',
  'allianceTrendRange','weekLeaderMetric','readinessMetric','sourceReviewDefaults','rewardRange'];
+let pageKey=0;
+function detailOptions(target){
+ const doc=target.ownerDocument,lang=officerLanguage(doc);
+ const formatter=new Intl.NumberFormat(officerLocale(doc));
+ return {lang,doc,esc:e,format:value=>Number.isSafeInteger(value)?formatter.format(value):'—'};
+}
+function dismissEvidence(target){
+ statViewer.close(target);
+ target?.querySelector('#native-vs-evidence-viewer')?.remove();
+ for(const [key,url] of reviewBlobUrls)if(key.startsWith('vs:')){URL.revokeObjectURL(url);reviewBlobUrls.delete(key)}
+ delete cache.evidence;
+}
+function dismissDetails(target){
+ dismissEvidence(target);
+ const dialog=target?.querySelector('dialog.oc-detail');
+ dialog?.close?.();dialog?.remove();delete cache.detail;
+}
+function closeTopLayer(target){
+ if(activeTrail?.back())return;
+ if(cache.evidence)dismissEvidence(target);else dismissDetails(target);
+}
+async function inspectEvidence(target,proof,button){
+ if(!sessionToken||!target?.isConnected)return;
+ if(button&&!cache.evidence)activeTrail?.push(button);
+ dismissEvidence(target);
+ const host=target.querySelector('.oc-detail')||target;
+ cache.evidence=proof;
+ if(proof.kind==='stat')await statViewer.open(host,proof.key);
+ if(proof.kind==='weekly')await statViewer.openArchive(host,proof.key);
+ if(proof.kind==='vs')await openVsScreenshot(host,proof.key);
+}
+function showOfficerDetail(target,spec,button){
+ if(!sessionToken||!target?.isConnected)return;
+ const options=detailOptions(target);
+ let model;
+ if(spec.kind==='metric'){
+  const p=cache.currentProfile;
+  const item=p?.measures.find(row=>row.key===spec.key);
+  if(!item||p.member.id!==spec.id)return;
+  model=profileMeasureDetail(item,p.member,options);
+ }
+ if(!model)return;
+ if(button)activeTrail?.push(button);
+ dismissDetails(target);
+ cache.detail=spec;
+ mountOfficerDetail(target,model,options.lang,e,()=>closeTopLayer(target));
+}
+async function restoreLayers(mount,saved){
+ const target=mount.querySelector('#native-admin-content');
+ if(!target||!sessionToken)return;
+ if(cache.evidence)dismissEvidence(target);
+ if(JSON.stringify(saved.detail)!==JSON.stringify(cache.detail)){
+  dismissDetails(target);
+  if(saved.detail)showOfficerDetail(target,saved.detail);
+ }
+ if(saved.evidence)await inspectEvidence(target,saved.evidence);
+ if(target.isConnected)restoreOfficerPosition(mount,saved.position);
+}
+
 function attachTrail(mount){
  if(activeTrail?.mount===mount)return;
  activeTrail?.destroy();
  activeTrail=createOfficerTrail(mount,from=>({
    action:{...cache.route,panel},position:officerPosition(mount,from),
+   pageKey,detail:cache.detail,evidence:cache.evidence,
    fields:structuredClone(Object.fromEntries(viewFields.map(field=>[field,cache[field]]))),
    registryFilter,activityCategory,activityGroupBy,pageLimit,activityLimit,historyLimit,
    trainHistoryFilters:{...trainHistoryFilters},trainHistoryExpanded,trainView:cache.trainSheet?.trainView
- }),state=>navigateOfficer(mount,state.action,null,state));
+ }),state=>state.pageKey===pageKey?restoreLayers(mount,state):navigateOfficer(mount,state.action,null,state));
 }
 
 function revealOfficerItem(element){
@@ -214,7 +275,7 @@ async function navigateOfficer(mount,action,button=null,saved=null){
    if(panel==='donations')cache.donationView=null;
   }
  }
- if(!sameRoster)await view(mount);
+ if(!sameRoster)await view(mount);else pageKey++;
  const target=mount.querySelector('#native-admin-content');
  const live=()=>generation===sessionGeneration&&ticket===navigationTicket&&target?.isConnected;
  if(!live())return false;
@@ -225,11 +286,13 @@ async function navigateOfficer(mount,action,button=null,saved=null){
  if(!saved&&!sameRoster){scrollOfficerTop(mount);target.focus({preventScroll:true});}
  await officerDestination(target,action,!!saved);
  if(!live())return false;
- if(saved)restoreOfficerPosition(mount,saved.position);
+ if(saved)await restoreLayers(mount,saved);
  return true;
 }
 
 async function view(mount,{registrySnapshot=null}={}){
+ pageKey++;
+ dismissDetails(mount);delete cache.currentProfile;
  clearSourceImages();
  clearReviewImages();
  duelLeagueController?.destroy();duelLeagueController=null;
@@ -497,7 +560,7 @@ async function view(mount,{registrySnapshot=null}={}){
     cache.membersArchive=await formerArchiveFromTrain(trains,list);cache.archivedTrains=trains;
     cache.membersArchiveAvailable=Boolean(trains);
    target.innerHTML='<div class="native-row"><h2>Allianzmitglieder</h2><div class="native-row-actions"><button type="button" data-native-cohort-open>Gruppen vergleichen</button><input id="native-member-search" type="search" aria-label="Spieler suchen" placeholder="Spieler suchen" autocomplete="off"></div></div>'+
-    '<p class="native-muted">Nach Rang sortiert. Spieler antippen: Profil, Messwerte, Wochenverlauf, Erfolge und Zug-Historie.</p><p class="native-muted">'+(officerLanguage(target.ownerDocument)==='de'?'Spieler öffnen → LW Import.':'Open player → LW Import.')+'</p><div id="native-cohort-compare"></div><div id="native-member-list"></div>';
+    '<div id="native-cohort-compare"></div><div id="native-member-list"></div>';
    target.querySelector('#native-member-search').value=cache.memberQuery||'';
    renderMembers(target,cache.memberQuery||'');if(cache.cohortOpen)cohortView(target);
   }else if(panel==='vs'){
@@ -1223,6 +1286,10 @@ async function showPerson(target,id){
  }
  if(!live())return;
  const member=p.member||{};
+ if(member.id&&member.id!==id){
+  node.innerHTML='<p role="alert">'+statusLabel('unavailable',officerLanguage(target.ownerDocument))+'</p>';return;
+ }
+ target.classList.add('oc-profile-open');
  const weeks=(p.weeks||[]).slice().sort((a,b)=>String(b.week).localeCompare(String(a.week)));
  // The roster is still in the DOM so search state and expanded ranks survive Back.
  const roster=target.querySelector('.native-member-folds');if(roster)roster.hidden=true;
@@ -1240,15 +1307,15 @@ async function showPerson(target,id){
  const weekSummary=weeks.length?'<div class="native-profile-weeks">'+weeks.map((w,i)=>{
   const days=(p.days||[]).filter(d=>d.week===w.week);
   const older=weeks[i+1]||null;
-  const computed=derivedVsWeekTotal(days);
-  const olderComputed=older?derivedVsWeekTotal((p.days||[]).filter(d=>d.week===older.week)):null;
-  const comparable=w.state==='final'&&older?.state==='final'&&computed.complete&&olderComputed?.complete;
+  const computed=vsMeasurement(w,days);
+  const olderComputed=older?vsMeasurement(older,(p.days||[]).filter(d=>d.week===older.week)):null;
+  const comparable=!computed.provisional&&olderComputed&&!olderComputed.provisional&&computed.complete&&olderComputed.complete;
   const weeklyDelta=comparable?computed.total-olderComputed.total:null;
-  const totalLabel=computed.complete?numberText(computed.total)+' Wochenpunkte':
+  const totalLabel=computed.complete&&!computed.provisional?numberText(computed.total)+' Wochenpunkte':
    (computed.partial===null?'Keine bestätigten Tageswerte':'Teilstand '+numberText(computed.partial))+
    ' · '+computed.confirmed+'/6 bestätigt';
   return '<details class="native-profile-week"><summary><b>'+e(w.week)+'</b><span>'+e(totalLabel)+'</span>'+
-   '<small>'+e(w.state==='final'?'Finalisiert':'Vorläufig / unvollständig')+' · '+e(w.verified_goal_days??0)+'/'+e(w.verified_days??0)+' bestätigte Zieltage'+
+   '<small>'+e(!computed.provisional&&computed.complete?'Finalisiert':'Vorläufig / unvollständig')+' · '+e(w.verified_goal_days??0)+'/'+e(w.verified_days??0)+' bestätigte Zieltage'+
    (w.uncertain_days?' · '+e(w.uncertain_days)+' unklar':'')+'</small>'+
    (weeklyDelta!==null?'<small class="native-week-change">'+(weeklyDelta>0?'+':'')+numberText(weeklyDelta)+' zum '+e(older.week)+'</small>':'')+'</summary>'+
    '<div class="native-profile-timeline"><div class="native-vs-weekly-proof"><span>'+
@@ -1259,15 +1326,14 @@ async function showPerson(target,id){
     '</b><small>'+e(day.quality||'nicht gelesen')+' · Bild ansehen</small></button></div>').join('')+'</div></details>';
  }).join('')+'</div>':
   '<p class="native-muted">Noch kein VS-Wochenverlauf vorhanden.</p>';
- const rides=(p.rides||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
+ const journeys=memberRides(p,cache.archivedTrains,id,vipTrackingDate);
+ const {rides,vipKnown,vipRides}=journeys;
  const dice=(p.dice_wins||[]).slice().sort((a,b)=>b.ride_date.localeCompare(a.ride_date));
- const rosterVips=cache.archivedTrains?.vip_passengers;
- const vipKnown=Array.isArray(p.vip_rides)||Array.isArray(rosterVips);
- const vipDates=new Map((p.vip_rides||[]).map(v=>[v.ride_date,v]));
- for(const v of rosterVips||[])if(v.vip_member_id===id)vipDates.set(v.ride_date,v);
- const vipRides=[...vipDates.values()].filter(x=>vipTrackingDate(x.ride_date)).slice().sort((a,b)=>b.ride_date.localeCompare(a.ride_date));
+ const measures=profileMeasures(p,journeys,now);
+ cache.currentProfile={member:{...member,id},measures};
+ const copy=officerCopy(officerLanguage(target.ownerDocument));
  const t=(de,en)=>officerLanguage(target.ownerDocument)==='de'?de:en;
- const rewards=rewardDays({history:p.rides?.map(x=>({...x,member_id:x.member_id??id})),
+ const rewards=rewardDays({history:journeys.ridesKnown?rides.map(x=>({...x,member_id:x.member_id??id})):null,
   vips:vipKnown?vipRides.map(x=>({...x,vip_member_id:x.vip_member_id??id,vip_status:x.vip_status??'selected'})):null,
   dice:p.dice_wins?.map(x=>({...x,winner_id:x.winner_id??id})),until:now})(id);
  const rewardNames={train:t('Zug','Train'),vip:'VIP',dice:'Dice'};
@@ -1276,27 +1342,28 @@ async function showPerson(target,id){
   rewards.events.map(([date,kinds])=>'<p><time>'+e(date)+'</time> · '+[...kinds].map(k=>rewardNames[k]).join(' + ')+'</p>').join('')+'</details>';
  const achievements=p.achievements||[];
  const line=(date,detail,sub)=>'<div><time>'+e(date)+'</time><b>'+e(detail)+'</b><small>'+e(sub||'')+'</small></div>';
- const vipCard='<details class="native-profile-metric-card" data-native-profile-vip><summary><small>VIP-Fahrgast</small><strong>'+(vipKnown?vipRides.length:'—')+'</strong><span>VIP-Fahrten · getrennt von Fahrer & 1. Platz</span></summary><div class="native-profile-timeline">'+(vipRides.length?vipRides.map(x=>line(x.ride_date,'VIP-Fahrgast','Erfassung ab 11.11.2026')).join(''):vipKnown?'<p>Keine bestätigte VIP-Fahrt</p>':'<p>VIP-Verlauf unbekannt / nicht verfügbar.</p>')+'</div></details>';
+ const vipCard='<details class="native-profile-metric-card" data-native-profile-vip><summary><small>VIP-Fahrgast</small><strong>'+(vipKnown?vipRides.length:'—')+'</strong><span>VIP-Fahrten · getrennt von Fahrer & 1. Platz</span></summary><div class="native-profile-timeline">'+(vipRides.length?vipRides.map(x=>line(x.ride_date,'VIP-Fahrgast · '+(x.slot||1),'Erfassung ab 11.11.2026')).join(''):vipKnown?'<p>Keine bestätigte VIP-Fahrt</p>':'<p>VIP-Verlauf unbekannt / nicht verfügbar.</p>')+'</div></details>';
  const historyCards='<div class="native-profile-metrics native-player-history-cards">'+
-  '<details class="native-profile-metric-card"><summary><small>Zugfahrten</small><strong>'+rides.filter(x=>x.status==='completed').length+'</strong><span>Bestätigte Fahrten</span><em>Alle '+rides.length+' Einträge ansehen ›</em></summary>'+
+  '<details class="native-profile-metric-card"><summary><small>Zugfahrten</small><strong>'+(measures[2].value??'—')+'</strong><span>Bestätigte Fahrten</span><em>Alle '+rides.length+' Einträge ansehen ›</em></summary>'+
    '<div class="native-profile-timeline">'+(rides.length?rides.map(x=>line(x.date,x.type||'Zug',x.status||'')).join(''):'<p>Keine zugeordneten Fahrten</p>')+'</div></details>'+
-  '<details class="native-profile-metric-card"><summary><small>Dice Game</small><strong>'+dice.length+'</strong><span>Gewonnene Ziehungen</span><em>Gewinne anzeigen ›</em></summary>'+
+  '<details class="native-profile-metric-card"><summary><small>Dice Game</small><strong>'+(Array.isArray(p.dice_wins)?dice.length:'—')+'</strong><span>Gewonnene Ziehungen</span><em>Gewinne anzeigen ›</em></summary>'+
    '<div class="native-profile-timeline">'+(dice.length?dice.map(x=>line(x.ride_date,'Dice Game gewonnen',x.roll_value===null?'Wurf unbekannt':'Wurf: '+x.roll_value)).join(''):'<p>Noch kein bestätigter Gewinn</p>')+'</div></details>'+vipCard+'</div>';
  const achievementHtml=achievements.length?'<details class="native-fold"><summary>Erfolge & Meilensteine · '+achievements.length+'</summary>'+
   '<div class="native-profile-timeline native-fold-body">'+achievements.map(a=>line(String(a.date).slice(0,10),a.title,
    a.delta!==null&&a.delta!==undefined?deltaLabel(a.delta):'Bestätigte VS-Leistung')).join('')+'</div></details>':
   '<p class="native-muted">Noch keine nachweisbaren Meilensteine (+100.000 Kills, +1 Mio. Stärke oder 6/6 VS).</p>';
  node.innerHTML='<section class="native-profile"><div class="native-profile-header">'+
-  '<button type="button" class="native-back" data-native-member-close>← Alle Spieler</button>'+
+  '<button type="button" class="native-back" data-native-member-close data-native-no-translate><span class="oc-arrow" aria-hidden="true">‹</span> '+copy('back')+'</button>'+
   '<span class="native-profile-rank" aria-label="Allianzrang">'+e(member.rank||'?')+'</span>'+
   '<div class="native-profile-identity"><span class="native-kicker">SPIELERAKTE · '+e(member.status==='active'?'AKTIV':member.status==='former'?'ARCHIV':'STATUS UNGEKLÄRT')+'</span>'+
   '<h3>'+e(member.name||'Unbekannt')+'</h3><p>'+e(member.state_source==='registry'?'Verwalteter Rang':'Letzter importierter Rang')+
   (member.blacklisted?' · Manuell gesperrt':'')+'</p></div></div>'+
-  '<div class="cc-rewards">'+[
-   ['Zug',rides.find(x=>x.status==='completed'&&x.date<=now)?.date],
-   ['VIP',vipRides.find(x=>x.ride_date<=now)?.ride_date],
-   ['Dice',dice.find(x=>x.ride_date<=now)?.ride_date]
-  ].map(([label,date])=>'<div>'+e(label==='Zug'&&officerLanguage(target.ownerDocument)!=='de'?'Train':label)+'<b>'+e(date||'—')+'</b></div>').join('')+'</div>'+
+  profileTiles(measures,detailOptions(target))+
+  '<div class="oc-profile-actions" data-native-no-translate>'+
+   '<button type="button" data-native-add-absence="'+e(id)+'">+ '+copy('absence')+'</button>'+
+   '<button type="button" data-native-manage="'+e(id)+'">'+copy('administration')+' ›</button>'+
+   '<button type="button" data-oc-history>'+copy('history')+' ›</button></div>'+
+  '<div id="native-person-absence-form"></div><div id="registry-form"></div>'+
   rewardLog+
   '<section class="cc-player-trends"><h4>'+t('Entwicklung','Progress')+'</h4><div class="cc-switch">'+
    '<select data-cc-metric aria-label="'+t('Messwert','Metric')+'"><option value="power">'+t('Stärke','Power')+'</option><option value="kills">Kills</option><option value="vs">VS</option><option value="donations_weekly">'+t('Wochenspenden','Weekly donations')+'</option></select>'+
@@ -1320,20 +1387,20 @@ async function showPerson(target,id){
   '<h4 class="native-section-heading">Züge & Dice Game</h4>'+historyCards+
   '<h4 class="native-section-heading">Persönliche Erfolge</h4>'+achievementHtml+
   '<section class="native-person-absence"><div class="native-inline-heading"><h4>Abwesenheit</h4>'+
-   '<button type="button" data-native-add-absence="'+e(id)+'">+ Eintragen</button></div>'+
+   '</div>'+
    (attendance.length?'<div class="native-person-absence-list">'+attendance.map(a=>
      '<p><b>'+e(a.start_date)+' – '+e(a.end_date)+'</b>'+
      (a.note?' · '+e(a.note):'')+'</p>').join('')+'</div>':
      '<p class="native-muted">Keine Abwesenheit eingetragen.</p>')+
-   '<div id="native-person-absence-form"></div></section>'+
+   '</section>'+
   '<details class="native-fold" data-native-member-history><summary>Verwaltung & Protokoll</summary>'+
    '<div class="native-fold-body"><div class="native-profile-actions">'+
-    '<button type="button" data-native-manage="'+e(id)+'">Rang & Status bearbeiten</button>'+
+
     '<button type="button" data-native-member-log="'+e(id)+'">Änderungen anzeigen</button></div>'+
-    renderMembershipEvents(p.events||[])+ '<div id="native-person-log" role="status" aria-live="polite">Verwaltungsprotokoll wird beim \u00f6ffnen geladen.</div><div id="registry-form"></div></div></details></section>';
+    renderMembershipEvents(p.events||[])+ '<div id="native-person-log" role="status" aria-live="polite">Verwaltungsprotokoll wird beim \u00f6ffnen geladen.</div></div></details></section>';
  populatePlayerTrends(node.querySelector('.cc-player-trends'),id,p,now,active.length>0);
  node.querySelector('[data-native-member-history]').addEventListener('toggle',event=>{if(event.target.open&&!event.target.dataset.loaded){event.target.dataset.loaded='true';loadMemberActivity(node.querySelector('#native-person-log'),id)}});
- node.scrollIntoView({behavior:'smooth',block:'nearest'});
+ node.scrollIntoView?.({behavior:'auto',block:'start'});
  const lwHost=node.querySelector('[data-lw-profile]');
  let selectedPointDate=null;
  const selectLwPoint=(pointDate)=>{
@@ -3389,8 +3456,22 @@ export function initNativeAdmin(mount){
  },true);
  mount.lang=officerLanguage(mount.ownerDocument);
  mount.dir=mount.lang==='ar'?'rtl':'ltr';
+ mount.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&(cache.evidence||cache.detail)){
+   event.preventDefault();event.stopPropagation();closeTopLayer(mount.querySelector('#native-admin-content'));
+  }
+ });
  mount.addEventListener('click',async event=>{
-
+  const control=event.target.closest?.('[data-oc-metric],[data-oc-history],[data-oc-panel],[data-oc-ride]');
+  if(control){
+   if(!sessionToken)return;
+   const content=mount.querySelector('#native-admin-content');
+   if(control.dataset.ocMetric)showOfficerDetail(content,{kind:'metric',id:cache.currentProfile?.member.id,key:control.dataset.ocMetric},control);
+   else if(control.hasAttribute('data-oc-history'))revealOfficerItem(content.querySelector('[data-native-member-history]'));
+   else if(control.dataset.ocPanel)await navigateOfficer(mount,{panel:control.dataset.ocPanel,week:control.dataset.ocWeek},control);
+   else if(control.dataset.ocRide)await navigateOfficer(mount,{panel:'train',date:control.dataset.ocRide,slot:Number(control.dataset.ocSlot)||1},control);
+   return;
+  }
   const cmd=event.target.closest?.('[data-duty-move],[data-duty-preview],[data-duty-export],[data-duty-plan-copy],[data-duty-share],[data-duty-sheet]');
   if(cmd){
    const state=cache.trainSheet,m=state?.model,board=cmd.closest('[data-native-train-timetable]');
@@ -3743,17 +3824,17 @@ export function initNativeAdmin(mount){
   }
   const weeklyProof=event.target.closest?.('[data-native-weekly-evidence]');
   if(weeklyProof){
-   await statViewer.openArchive(mount.querySelector('#native-admin-content'),{
+   await inspectEvidence(mount.querySelector('#native-admin-content'),{kind:'weekly',key:{
     capture_id:weeklyProof.dataset.nativeWeeklyEvidence,sha256:weeklyProof.dataset.nativeWeeklySha,
     weekly_rank:weeklyProof.dataset.nativeWeeklyRank,batch_id:weeklyProof.dataset.nativeWeeklyBatch,
     source_row:Number(weeklyProof.dataset.nativeWeeklySourceRow),source_row_y:Number(weeklyProof.dataset.nativeWeeklyY),
-    state:weeklyProof.dataset.nativeWeeklyState});return;
+    state:weeklyProof.dataset.nativeWeeklyState}},weeklyProof);return;
   }
   const proof=event.target.closest?.('[data-native-stat-evidence],[data-native-stat-close],[data-native-stat-prev],[data-native-stat-next],[data-native-stat-link],[data-native-stat-browse]');
   if(proof){
    const area=mount.querySelector('#native-admin-content');
-   if(proof.dataset.nativeStatEvidence)await statViewer.open(area,proof.dataset.nativeStatEvidence);
-   else if(proof.hasAttribute('data-native-stat-close'))statViewer.close(area);
+   if(proof.dataset.nativeStatEvidence)await inspectEvidence(area,{kind:'stat',key:proof.dataset.nativeStatEvidence},proof);
+   else if(proof.hasAttribute('data-native-stat-close')){if(cache.evidence)closeTopLayer(area);else statViewer.close(area);}
    else if(proof.hasAttribute('data-native-stat-browse'))await statViewer.step(0);
    else if(proof.hasAttribute('data-native-stat-prev'))await statViewer.step(-1);
    else if(proof.hasAttribute('data-native-stat-next'))await statViewer.step(1);
@@ -3917,11 +3998,9 @@ export function initNativeAdmin(mount){
    return;
   }
   if(button.hasAttribute('data-native-vs-image-close')){
-   const modal=target.querySelector('#native-vs-evidence-viewer');modal?.remove();
-   for(const [key,url] of reviewBlobUrls)if(key.startsWith('vs:')){URL.revokeObjectURL(url);reviewBlobUrls.delete(key)}
-   return;
+   if(cache.evidence)closeTopLayer(target);else dismissEvidence(target);return;
   }
-  if(button.dataset.nativeVsImage){await openVsScreenshot(target,button.dataset.nativeVsImage);return}
+  if(button.dataset.nativeVsImage){await inspectEvidence(target,{kind:'vs',key:button.dataset.nativeVsImage},button);return}
   if(button.dataset.nativeRegistryFilter){
    registryFilter=button.dataset.nativeRegistryFilter;
    target.querySelectorAll('[data-native-registry-filter]').forEach(item=>
@@ -4006,6 +4085,7 @@ export function initNativeAdmin(mount){
   }
   if(button.hasAttribute('data-native-member-close')){
    if(activeTrail?.back())return;
+   target.classList.remove('oc-profile-open');
    const node=target.querySelector('#native-person');if(node){delete node.dataset.loadingId;node.innerHTML='';}
    const roster=target.querySelector('.native-member-folds');if(roster)roster.hidden=false;
    const header=target.querySelector('.native-row');if(header)header.hidden=false;
@@ -4021,6 +4101,7 @@ export function initNativeAdmin(mount){
     const registry=await request('/api/member-registry');if(!live())return;
     cache.registry=registry;
     editRegistry(target,button.dataset.nativeManage);
+    revealOfficerItem(holder);
    }catch(err){if(live())holder.textContent='Mitgliederverwaltung nicht verfügbar: '+err.message}
    return;
   }

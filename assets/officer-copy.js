@@ -17,6 +17,8 @@ const labels={
   shortcuts:'Schnellzugriff', noDriver:'Fahrer offen', plan:'Zugplanung', absence:'Abwesenheit', settings:'Einstellungen',
 };
 const rows={
+  original:'Originalbeleg|Original evidence|Оригінал|元の記録|Justificatif original|Prova originale|Bukti asli|الدليل الأصلي|원본 자료|Originalunderlag|Comprovativo original|Origineel bewijs|หลักฐานต้นฉบับ|ភស្តុតាងដើម|Orihinal na katibayan',
+  administration:'Rang & Status|Rank & status|Ранг і статус|ランクと状態|Rang et statut|Grado e stato|Pangkat dan status|الرتبة والحالة|등급 및 상태|Rang och status|Classificação e estado|Rang en status|อันดับและสถานะ|ថ្នាក់ និងស្ថានភាព|Ranggo at katayuan',
   owner:'Website-Eigentümerin|Site owner|Власник сайту|サイト所有者|Propriétaire du site|Proprietario del sito|Pemilik situs|مالك الموقع|사이트 소유자|Webbplatsägare|Proprietário do site|Site-eigenaar|เจ้าของเว็บไซต์|ម្ចាស់គេហទំព័រ|May-ari ng site',
   expired:'Sitzung abgelaufen. Bitte erneut anmelden.|Session expired. Sign in again.|Сеанс завершився. Увійдіть знову.|セッションが切れました。もう一度ログインしてください。|Session expirée. Reconnectez-vous.|Sessione scaduta. Accedi di nuovo.|Sesi berakhir. Masuk lagi.|انتهت الجلسة. سجّل الدخول مجددًا.|세션이 만료되었습니다. 다시 로그인하세요.|Sessionen har gått ut. Logga in igen.|Sessão expirada. Entre novamente.|Sessie verlopen. Meld je opnieuw aan.|เซสชันหมดอายุ เข้าสู่ระบบอีกครั้ง|សម័យបានផុតកំណត់។ សូមចូលម្ដងទៀត។|Nag-expire ang session. Mag-sign in muli.',
   army_power:'Armeestärke|Army power|Сила армії|軍隊戦力|Puissance de l’armée|Potenza esercito|Kekuatan pasukan|قوة الجيش|군대 전투력|Arméstyrka|Poder do exército|Legersterkte|พลังของกองทัพ|កម្លាំងកងទ័ព|Lakas ng hukbo',
