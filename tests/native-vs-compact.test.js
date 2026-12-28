@@ -31,11 +31,10 @@ test('VS data starts compact with under-target and day breakdown collapsed, whil
  await until(()=>q('.native-dashboard'));
  assert.equal(q('.native-dashboard .native-shortcuts'),null,'duplicate quick actions should be absent');
  assert.equal(q('.native-dashboard-stat-fold'),null,'empty and redundant metrics panel is removed');
- assert.ok(q('.native-command-today'),'today duties are shown in one compact panel');
- assert.equal(q('.native-command-tasks'),null,'no empty task cards when no open tasks');
- assert.equal(mount.querySelectorAll('.native-dashboard-mini-tile').length,2,'two small signal tiles replace big duplicate cards');
+ assert.ok(q('.oc-priorities'),'today priorities are shown in one compact section');
+ assert.equal(mount.querySelectorAll('.oc-shortcuts button').length,4);
  q('[data-officer-tab=more]').click();
- assert.equal(mount.querySelectorAll('.native-hub-tile[data-officer-tab]').length,14,'all officer destinations including protected planning and settings remain reachable from the dedicated More page');
+ assert.equal(mount.querySelectorAll('.native-hub-tile[data-officer-tab]').length,6);
  q('[data-officer-tab=vs]').click();
  await until(()=>q('.native-vs-single-results'));
  assert.equal(mount.querySelectorAll('.native-vs-single-group').length,1,'one filterable result queue replaces separate long groups');

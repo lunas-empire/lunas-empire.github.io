@@ -80,7 +80,7 @@ export function officerPlan(ops,officer,day,history=[]){
    const blocked=existing&&(existing.id===a.member_id||(ops.absences||[]).some(b=>b.member_id===existing.id&&overlap(b.start_date,b.end_date)));
    const suggestion=existing&&!blocked?null:officers.filter(available).sort((a,b)=>load(a)-load(b)||a.name.localeCompare(b.name))[0];
    if(suggestion)selected.push({id:suggestion.id,from,until});
-   return {name:officers.find(m=>m.id===a.member_id).name,from,until,existing:existing?.name,blocked,suggestion:suggestion?.name};
+   return {...(a.id?{id:a.id}:{}),name:officers.find(m=>m.id===a.member_id).name,from,until,existing:existing?.name,blocked,suggestion:suggestion?.name};
   });
  return {id,tasks,conflicts};
 }
@@ -99,4 +99,23 @@ export function visitChanges(storage,id,current){
   storage.setItem(key,JSON.stringify(prev));
   return deltas;
  }catch{return []}
+}
+
+// One actionable row per concern. A missing response is never a measured zero.
+export function officerPriorities({day,plan,summary,alerts,rides=[]}){
+ const rows=[];
+ const trip=rides.find(row=>row.issue);
+ if(trip)rows.push({key:'train-today',label:trip.issue,context:day+' · T'+trip.slot,date:day,slot:trip.slot});
+ const due=plan.tasks.filter(task=>task.id&&task.due_date&&task.due_date<=day&&(task.mine||task.backup))
+   .sort((a,b)=>a.due_date.localeCompare(b.due_date))[0];
+ if(due)rows.push({key:'tasks-open',label:'tasks',context:[due.due_date,due.title].filter(Boolean).join(' · '),record:due.id});
+ const positive=n=>Number.isSafeInteger(n)&&n>0;
+ if(positive(summary?.reviews))rows.push({key:'review-open',label:'reviews',context:summary.reviews});
+ const cover=plan.conflicts.find(a=>!a.existing||a.blocked);
+ if(cover)rows.push({key:'absences-open',label:'absence',context:cover.name+' · '+cover.from,record:cover.id});
+ if(positive(alerts?.vs?.confirmed_repeated_low))
+   rows.push({key:'vs-open',label:'vsLow',context:'VS · '+alerts.vs.confirmed_repeated_low,week:alerts.vs.week,category:'low'});
+ if(positive(alerts?.donations?.confirmed_below))
+   rows.push({key:'donations-open',label:'giftsLow',context:alerts.donations.confirmed_below,week:alerts.donations.week,category:'below'});
+ return rows.slice(0,3);
 }

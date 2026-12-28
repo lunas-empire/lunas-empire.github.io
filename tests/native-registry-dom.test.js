@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {initNativeAdmin,renderNativeAdmin,clearOfficer,verifyRegistryReadback} from '../assets/native-admin.js';
-async function openMore(mount) {
+async function openMembers(mount) {
  for(let i=0;i<160;i++){
-  const more=mount.querySelector('[data-officer-tab=more]');
+  const more=mount.querySelector('[data-officer-tab=members]');
   if(more){more.click();return}
   await new Promise(resolve=>setTimeout(resolve,6));
  }
- throw Error('More page did not become available');
+ throw Error('members page did not become available');
 }
 
 
@@ -43,7 +43,7 @@ test('Registry preserves conflicting edits, reloads explicitly, and submits the 
  const submit=form=>form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
  initNativeAdmin(mount);await renderNativeAdmin(mount);
  q('[name=code]').value='synthetic';submit(q('form'));
- await openMore(mount);
+ await openMembers(mount);
  await until(()=>q('[data-officer-tab=registry]'));q('[data-officer-tab=registry]').click();
  await until(()=>q('[data-registry-edit]'));q('[data-registry-edit]').click();
  let form=q('#registry-save');
@@ -107,7 +107,7 @@ test('Registry preserves conflicting edits, reloads explicitly, and submits the 
  assert.doesNotMatch(q('[data-lw-profile]').textContent,/98|100/);
  q('[data-lw-profile] button[data-officer-tab=lwImport]').click();
  await until(()=>importReads===1);await until(()=>!q('#native-person'));
- await openMore(mount);
+ await openMembers(mount);
  lifecycle='unverified';rank=null;q('[data-officer-tab=registry]').click();
  await until(()=>q('[data-registry-edit]'));q('[data-registry-edit]').click();
  form=q('#registry-save');assert.equal(form.elements.namedItem('rank').value,'');
@@ -157,7 +157,7 @@ for(const outcome of ['success','success-officer','protected-officer','403','409
  const until=async pred=>{for(let i=0;i<160;i++){if(pred())return;await new Promise(r=>setTimeout(r,5))}assert.ok(pred(),'UI did not settle')};
  const submit=form=>form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';submit(q('form'));
- await openMore(mount);q('[data-officer-tab=registry]').click();await until(()=>q('[data-registry-edit]'));q('[data-registry-edit]').click();
+ await openMembers(mount);q('[data-officer-tab=registry]').click();await until(()=>q('[data-registry-edit]'));q('[data-registry-edit]').click();
  if(outcome==='protected-officer'){
   assert.equal(q('#registry-save'),null);assert.match(q('#registry-form').textContent,/nur durch R5/);assert.equal(posts.length,0);return;
  }
@@ -232,7 +232,7 @@ async function registryFixture(t,{active=0,lifecycle='active',hook=()=>null}={})
  const until=async predicate=>{for(let i=0;i<150;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,5))}assert.ok(predicate(),'UI did not settle: '+mount.textContent)};
  const submit=form=>form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='fixture';submit(q('form'));
- await openMore(mount);q('[data-officer-tab=registry]').click();await until(()=>q('[data-registry-edit]'));
+ await openMembers(mount);q('[data-officer-tab=registry]').click();await until(()=>q('[data-registry-edit]'));
  if(lifecycle==='former')q('[data-native-registry-filter=former]').click();
  const edit=()=>{[...mount.querySelectorAll('[data-registry-edit]')].find(button=>button.dataset.registryEdit===member.id).click();return q('#registry-save')};
  const form=edit();

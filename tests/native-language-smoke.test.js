@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {officerArea} from '../assets/officer-navigation.js';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {initNativeAdmin,renderNativeAdmin,clearOfficer} from '../assets/native-admin.js';
@@ -43,8 +44,8 @@ test('Audit visible German leftovers in all officer section renderers with synth
  const suspicious=/\b(?:Quellen|Wochensnapshots|Spielerakte|erledigt|Offiziers|Bestätigt|Keine |Noch |Fehlt |Eingetragen|Bisher |Abwesenheiten|Aufgaben|Spieler mit|gespeichert|überprüf|bestätig|Rang ungeklärt|Tagesziel|Zugfahrer|Ausgewählt|Prüfung|Spieler suchen|vergleichen)\b/u;
  for(const panel of panels){
   if(!['overview','members','vs','train'].includes(panel)){
-   mount.querySelector('[data-officer-tab=more]').click();
-   await wait(()=>mount.querySelector('.native-hub-tile[data-officer-tab='+panel+']'));
+   mount.querySelector('[data-officer-tab='+officerArea(panel)+']').click();
+   await wait(()=>mount.querySelector('[data-officer-tab='+panel+']'));
   }
   mount.querySelector('[data-officer-tab='+panel+']').click();
   await wait(()=>mount.querySelector('#native-admin-content')?.children.length>0);

@@ -36,26 +36,29 @@ async function setup(t,role){
  const mount=dom.window.document.querySelector('#mount'),q=selector=>mount.querySelector(selector);
  initNativeAdmin(mount);await renderNativeAdmin(mount);
  q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+ if(role==='R3'){
+  await until(()=>q('#native-login-status')?.textContent.includes('R4'));
+  return {q,state};
+ }
  await until(()=>q('[data-officer-tab=members]'));
  q('[data-officer-tab=members]').click();await until(()=>q('[data-native-member]'));
  q('[data-native-member]').click();await until(()=>q('[data-native-alias-count]')?.textContent==='1');
  return {dom,mount,q,state,submit:form=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}))};
 }
 
-test('R3 can read exact aliases but cannot submit even through a synthetic form',async t=>{
- const {q,state,submit}=await setup(t,'R3');
+test('R3 cannot enter the officer workspace or read or edit private aliases',async t=>{
+ const {q,state}=await setup(t,'R3');
+ assert.equal(q('.oc-workspace'),null);
  assert.equal(q('[data-native-alias-open]'),null);
- assert.equal(q('[data-native-alias-list] li').textContent,'Old <b>One</b>');
- assert.equal(q('[data-native-alias-list] b'),null);
- const form=q('.native-member-aliases').ownerDocument.createElement('form');
- form.setAttribute('data-native-alias-form','');q('.native-member-aliases').append(form);submit(form);
- assert.match(q('[data-native-alias-status]').textContent,/R4\/R5/);
+ assert.equal(q('[data-native-alias-list]'),null);
  assert.equal(state.posts.length,0);
 });
 
 for(const role of ['R4','R5'])test(`${role} confirms an exact historical name only after server success; Cancel clears draft`,async t=>{
  const {q,state,submit}=await setup(t,role);
  assert.equal(q('.native-member-aliases').open,false);
+ assert.equal(q('[data-native-alias-list] li').textContent,'Old <b>One</b>');
+ assert.equal(q('[data-native-alias-list] b'),null);
  q('.native-member-aliases').open=true;
  q('[data-native-alias-open]').click();
  let form=q('[data-native-alias-form]');

@@ -118,9 +118,8 @@ test('VS priority is NOT OCR review count; VS player opens real dossier, history
  assert.ok(routes.includes('/api/vs-days/2026-W40/'+id+'/0/evidence'));
  q('[data-native-vs-image-close]').click();
  q('[data-native-member-close]').click();
- await until(()=>q('#native-member-list')&&!q('.native-profile'));
- assert.ok(q('.native-rank-group').open);
- assert.ok(q('[data-native-member="'+id+'"]'));
+ await until(()=>q('.native-vs-single-insight')&&!q('.native-profile'));
+ assert.ok(q('[data-native-member="'+id+'"]'),'Return to originating VS results');
 });
 
 test('Unavailable player dossier displays useful retry without making roster disappear',async t=>{
@@ -187,7 +186,7 @@ test('R5 can choose eligible officers and create a member; codes appear once, wi
  await until(()=>q('#native-credential-output'));
  assert.equal(q('#native-credential-output').value,resultCode);
  assert.ok(posts.some(([path,method])=>path==='/api/officer-access/issue'&&method==='POST'));
- await openMore(mount);
+ q('[data-officer-tab=members]').click();
  q('[data-officer-tab=registry]').click();await until(()=>q('[data-native-member-create]'));
  assert.equal(q('#native-credential-output'),null,'One-time code hidden after leaving access tab');
  q('[data-native-member-create]').click();
@@ -229,7 +228,7 @@ test('R4 can rotate own code but not issue or reset other accounts',async t=>{
  assert.equal(q('[data-native-access-mode=reset]'),null);
  q('[data-native-access-mode=self]').click();
  assert.ok(q('#native-access-save [name=current_code]'));
- await openMore(mount);
+ q('[data-officer-tab=members]').click();
  q('[data-officer-tab=registry]').click();await until(()=>q('[data-native-member-create]'));
  q('[data-native-member-create]').click();
  const options=[...q('#native-member-create-save [name=rank]').options].map(x=>x.value);
@@ -328,7 +327,7 @@ test('Site owner Luna remains R4 in-game but sees and uses all R5-only managemen
  assert.ok(q('[data-native-access-mode=reset]'));
  assert.ok(q('[data-native-access-link=officer-other]'));
  assert.equal(q('[data-native-access-disable=officer-luna]'),null);
- await openMore(mount);
+ q('[data-officer-tab=members]').click();
  q('[data-officer-tab=registry]').click();
  await until(()=>q('[data-native-member-create]'));
  q('[data-native-member-create]').click();
@@ -363,7 +362,8 @@ test('A late 401 from an old session cannot revoke a newer owner login',async t=
  clearOfficer();await renderNativeAdmin(mount);
  login();await until(()=>overviewCalls===2&&q('.native-dashboard'));
  resolveOldOverview(Response.json({error:'Old session expired'},{status:401}));
- await until(()=>oldTarget?.textContent.includes('Old session expired'));
+ await until(()=>!oldTarget?.isConnected&&q('.native-dashboard'));
+ assert.ok(!q('.native-dashboard').textContent.includes('Old session expired'));
  assert.equal(hasOfficer(),true);
  assert.match(q('.native-officer-badge').textContent,/R4 · Luna · Website-Eigentümerin/);
  q('[data-officer-tab=access]').click();

@@ -23,7 +23,7 @@ test('Alliance events load insights and filter locally without another API read'
  const mount=dom.window.document.querySelector('#mount'),q=selector=>mount.querySelector(selector);
  const until=async predicate=>{for(let i=0;i<160;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,5))}assert.ok(predicate(),'render timeout: '+mount.textContent)};
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- await until(()=>q('.native-primary-tab[data-officer-tab="more"]'));q('.native-primary-tab[data-officer-tab="more"]').click();await until(()=>q('.native-hub-tile[data-officer-tab="events"]'));
+ await until(()=>q('.native-primary-tab[data-officer-tab="alliance"]'));q('.native-primary-tab[data-officer-tab="alliance"]').click();await until(()=>q('.native-hub-tile[data-officer-tab="events"]'));
  q('.native-hub-tile[data-officer-tab="events"]').click();await until(()=>q('.native-event-insights'));assert.equal(insightCalls,1);assert.equal(q('.native-event-insight-runs').children.length,2);
  q('#native-event-insight-type').value='zombie_siege';q('#native-event-insight-type').dispatchEvent(new dom.window.Event('change',{bubbles:true}));
  assert.equal(insightCalls,1);assert.equal(q('.native-event-insight-runs').children.length,1);assert.match(q('.native-event-insight-runs').textContent,/zombie_siege/);

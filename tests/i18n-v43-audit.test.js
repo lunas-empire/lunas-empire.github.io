@@ -90,7 +90,13 @@ test('Actual English-authored dashboard labels localize in all non-English offic
  const pairs=[...source.matchAll(/word\('([^']+)','([^']+)'\)/gu)]
   .map(([,german,english])=>({german,english}))
   .filter(({english})=>english!=='Daily alliance chat draft');
- assert.ok(pairs.length>=20,'dashboard source labels extracted');
+ const {officerCopy}=await import('../assets/officer-copy.js');
+ const direct=['overview','members','vs','train','alliance','reports','more','profile','trainVip','donations','focus','partial','vsLow','giftsLow','reviews','noPriority'];
+ assert.ok(pairs.length+direct.length>=20,'all dashboard labels extracted including the officer dictionary');
+ for(const lang of languages)for(const key of direct){
+  const caption=officerCopy(lang)(key);
+  assert.ok(caption&&caption!==key,lang+' '+key);
+ }
  for(const lang of languages.filter(lang=>lang!=='de'&&lang!=='en')){
   const dom=new JSDOM('<!doctype html><html lang="'+lang+'"><body><main></main></body></html>');
   const root=dom.window.document.querySelector('main');

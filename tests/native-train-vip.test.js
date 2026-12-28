@@ -102,7 +102,12 @@ test('Dice conflict refreshes winner and VIP revisions without retrying POST',as
  const {q,calls,submit}=await setup(t,{error:409});q('[data-native-dice-date="2026-11-11"]').click();await until(()=>q('#native-dice-save'));const f=q('#native-dice-save');f.elements.winner_id.value=A;f.elements.vip_member_id.value=B;submit(f);await until(()=>q('#native-dice-save')&&q('#native-dice-save')!==f);await until(()=>/409/.test(q('[data-native-train-status]').textContent));assert.equal(calls.filter(c=>c.path==='/api/train-dice'&&c.body).length,1);assert.ok(calls.filter(c=>c.path==='/api/train-dice'&&!c.body).length>=2);
 });
 test('expired session reports visible error and cannot save again',async t=>{
- const {q,submit,calls}=await setup(t,{error:401});q('[data-native-vip-date="2026-11-11"]').click();await until(()=>q('#native-vip-save'));const f=q('#native-vip-save');f.elements.member_id.value=B;submit(f);await until(()=>/Sitzung abgelaufen/.test(q('[data-native-train-status]').textContent));submit(f);assert.equal(calls.filter(c=>c.path==='/api/train-vip'&&c.body).length,1);
+ const {q,submit,calls}=await setup(t,{error:401});
+ q('[data-native-vip-date="2026-11-11"]').click();await until(()=>q('#native-vip-save'));
+ const f=q('#native-vip-save');f.elements.member_id.value=B;submit(f);
+ await until(()=>q('#native-officer-login')&&q('#native-login-status')?.textContent);
+ assert.equal(q('#native-train-body'),null);submit(f);
+ assert.equal(calls.filter(c=>c.path==='/api/train-vip'&&c.body).length,1);
 });
 test('stale VIP response cannot replace driver editor or populate after logout',async t=>{
  const {q,calls}=await setup(t);const fetch=globalThis.fetch;let release;globalThis.fetch=async(url,opts)=>{if(new URL(url).pathname==='/api/train-vip')await new Promise(r=>{release=r});return fetch(url,opts)};

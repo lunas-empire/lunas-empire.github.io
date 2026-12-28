@@ -13,7 +13,7 @@ test('mobile commander keeps navigation reachable, wraps operational rows and pr
  assert.match(css,/\.native-admin \.native-requirement-check input\{width:24px;height:24px\}/);
  assert.match(css,/@media\(max-width:59\.99rem\)\{[\s\S]*?\.native-admin \.native-admin-nav\{position:sticky;top:0;z-index:60\}/);
  assert.match(css,/\.native-admin input:not\(\[type=checkbox\]\):not\(\[type=radio\]\),\.native-admin select,\.native-admin textarea\{font-size:16px\}/);
- assert.equal(js.split('scrollOfficerTop(mount);').length-1,2,'tab and shortcut both reset scrolling');
+ assert.equal(js.split('scrollOfficerTop(mount);').length-1,1,'tab and shortcut share the same navigation handler');
  assert.match(js,/win\.scrollTo\(\{top:0,behavior:'instant'\}\)/);
  assert.match(js,/mount\.scrollIntoView\?\.\(\{block:'start',behavior:'auto'\}\)/);
 });

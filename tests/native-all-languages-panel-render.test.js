@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {officerArea} from '../assets/officer-navigation.js';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {initNativeAdmin,renderNativeAdmin,clearOfficer} from '../assets/native-admin.js';
@@ -45,8 +46,8 @@ for(const locale of Object.keys(LANGUAGES)){
   await until(()=>q('[data-officer-tab=more]'));
   for(const panel of ['overview','members','vs','train','registry','watch','diplomacy','tasks','absences','events','activity','reviews','access','requirements']){
    if(!['overview','members','vs','train'].includes(panel)){
-    q('[data-officer-tab=more]').click();
-    await until(()=>q('.native-hub-tile[data-officer-tab='+panel+']'));
+    q('[data-officer-tab='+officerArea(panel)+']').click();
+    await until(()=>q('[data-officer-tab='+panel+']'));
    }
    q('[data-officer-tab='+panel+']').click();
    await until(()=>q('#native-admin-content')?.children.length>0);

@@ -191,7 +191,7 @@ for(const mode of ['success','unresolved','archive','stale','bad-readback'])test
  };
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s),submit=form=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';submit(q('form'));
- await wait(()=>q('[data-officer-tab=members]'));q('[data-officer-tab=members]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
+ await wait(()=>q('[data-officer-tab=more]'));q('[data-officer-tab=more]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
  await wait(()=>q('[data-lw-batch-id]'));q('[data-lw-batch-id]').click();await wait(()=>q('[data-lw-roster-load]'));q('[data-lw-roster-load]').click();await wait(()=>q('[data-lw-current-roster]'));
  const form=q('[data-lw-current-roster]');assert.match(q('[data-lw-roster-preview]').textContent,/Synthetic old.*Synthetic current/);
  submit(form);assert.equal(posted,null);
@@ -237,7 +237,7 @@ for(const mode of ['success','keep-ranks','wrong-rank','wrong-archive-status','m
  };
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s),submit=form=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';submit(q('form'));
- await wait(()=>q('[data-officer-tab=members]'));q('[data-officer-tab=members]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
+ await wait(()=>q('[data-officer-tab=more]'));q('[data-officer-tab=more]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
  await wait(()=>q('[data-lw-batch-id]'));q('[data-lw-batch-id]').click();await wait(()=>q('[data-lw-roster-load]'));q('[data-lw-roster-load]').click();await wait(()=>q('[data-lw-current-roster]'));
  const form=q('[data-lw-current-roster]');assert.equal(form.querySelector('button').disabled,false);
  assert.match(q('[data-lw-roster-preview]').textContent,/absent-id.*Absent R4.*R4/);assert.match(q('[data-lw-roster-preview]').textContent,/return-id.*Returning/);
@@ -279,7 +279,7 @@ for(const sourceCount of [0,102])test('native CSV upload sends immutable raw byt
  };
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s),submit=form=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';submit(q('form'));
- await wait(()=>q('[data-officer-tab=members]'));q('[data-officer-tab=members]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();await wait(()=>q('[data-lw-upload]'));
+ await wait(()=>q('[data-officer-tab=more]'));q('[data-officer-tab=more]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();await wait(()=>q('[data-lw-upload]'));
  const form=q('[data-lw-upload]');form.elements.report_date.value='2026-11-04';
  Object.defineProperty(form.elements.csv,'files',{value:[{name:'private-original.csv',size:bytes.byteLength,arrayBuffer:async()=>bytes}]});
  submit(form);await wait(()=>uploaded);await wait(()=>q('[data-lw-status]').textContent.includes('privat hinterlegt'));
@@ -317,7 +317,7 @@ for(const mode of ['success','wrong-rank','wrong-post-rank','override-rank','sel
  };
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s),submit=form=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';submit(q('form'));
- await wait(()=>q('[data-officer-tab=members]'));q('[data-officer-tab=members]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
+ await wait(()=>q('[data-officer-tab=more]'));q('[data-officer-tab=more]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
  await wait(()=>q('[data-lw-batch-id]'));q('[data-lw-batch-id]').click();await wait(()=>q('[data-lw-roster-load]'));
  assert.equal(rosterReads,0);assert.equal(q('[data-lw-roster]').open,false);q('[data-lw-roster]').open=true;q('[data-lw-roster-load]').click();
  if(mode==='unauthenticated'){await wait(()=>q('[data-lw-roster-result]').textContent.includes('session required'));assert.equal(posted,null);assert.equal(q('[data-lw-manual-create]'),null);return}
@@ -403,7 +403,7 @@ test('inline import picker uses current identity API, searches archived IDs and 
  };
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s);
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- await wait(()=>q('[data-officer-tab=members]'));q('[data-officer-tab=members]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
+ await wait(()=>q('[data-officer-tab=more]'));q('[data-officer-tab=more]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
  await wait(()=>q('[data-lw-batch-id]'));q('[data-lw-batch-id]').click();await wait(()=>q('[data-lw-group]'));
  assert.equal(q('[data-lw-group]').open,false);assert.equal(q('[data-lw-apply]').closest('details').open,false);
  q('[data-lw-search]').value='absent';q('[data-lw-search]').dispatchEvent(new dom.window.Event('input'));assert.equal(q('[data-lw-empty]').hidden,false);
@@ -443,7 +443,7 @@ for(const mode of ['success','bad-ack','bad-reread'])test('matched selection is 
  };
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s);
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- await wait(()=>q('[data-officer-tab=members]'));q('[data-officer-tab=members]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
+ await wait(()=>q('[data-officer-tab=more]'));q('[data-officer-tab=more]').click();await wait(()=>q('[data-officer-tab=lwImport]'));q('[data-officer-tab=lwImport]').click();
  await wait(()=>q('[data-lw-batch-id]'));q('[data-lw-batch-id]').click();await wait(()=>q('[data-lw-apply]'));
  const form=q('[data-lw-apply]'),submit=()=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  assert.equal(form.closest('details').open,false);assert.equal(form.querySelectorAll('[name=row]:checked').length,0);

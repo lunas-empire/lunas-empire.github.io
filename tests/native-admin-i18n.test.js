@@ -71,15 +71,15 @@ test('All 15 languages localize the login, fifth tab, fourteen tile labels, sett
    q('[name=code]').value='synthetic';
    q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
    await wait(()=>q('[data-officer-tab=more]'));
-   await wait(()=>q('[data-officer-tab=more]').textContent===translateOfficerText('Mehr',lang));
+   await wait(()=>q('[data-officer-tab=more]').textContent===translateOfficerText('Verwaltung',lang));
    q('[data-officer-tab=more]').click();
-   await wait(()=>q('.native-hub-section h3'));
-   await wait(()=>q('.native-hub-section h3').textContent===translateOfficerText('Mitglieder & Kontrolle',lang));
+   await wait(()=>q('.native-hub-section h2'));
+   await wait(()=>q('.native-hub-section h2').textContent===translateOfficerText('Verwaltung',lang));
    assert.equal(q('.native-hub-heading'),null,'More hub header must not exist');
-   assert.equal(mount.querySelectorAll('.native-hub-tile').length,14,lang);
+   assert.equal(mount.querySelectorAll('.native-hub-tile').length,6,lang);
    assert.equal(mount.querySelectorAll('.native-hub-tile-gold').length,0,lang);
-   assert.equal(q('.native-hub-section h3').textContent,translateOfficerText('Mitglieder & Kontrolle',lang));
-   assert.equal(q('[data-officer-tab=tasks].native-hub-tile strong').textContent,translateOfficerText('Aufgaben',lang));
+   assert.equal(q('.native-hub-section h2').textContent,translateOfficerText('Verwaltung',lang));
+   assert.equal(q('[data-officer-tab=activity].native-hub-tile strong').textContent,translateOfficerText('Änderungsprotokoll',lang));
    q('.native-hub-tile[data-officer-tab=requirements]').click();
    await wait(()=>q('#native-requirements-save'));
    await wait(()=>q('#native-requirements-save button[type=submit]').textContent===
@@ -87,7 +87,7 @@ test('All 15 languages localize the login, fifth tab, fourteen tile labels, sett
    assert.equal(q('[name=vs_daily_minimum]').value,'3600000');
    assert.equal(q('[name=donation_weekly_minimum]').value,'20000');
    q('.native-hub-return [data-officer-tab=more]').click();
-   await wait(()=>q('.native-hub-section h3'));
+   await wait(()=>q('.native-hub-section h2'));
   }finally{
    clearOfficer();globalThis.window=oldWindow;globalThis.fetch=oldFetch;dom.window.close();
   }

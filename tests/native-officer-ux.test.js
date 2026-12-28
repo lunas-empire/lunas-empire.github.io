@@ -41,22 +41,24 @@ test('Four destinations drive real cockpit, train and player dossier workflows',
  const submit=form=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  initNativeAdmin(mount);await renderNativeAdmin(mount);
  q('[name=code]').value='synthetic';submit(q('form'));
- await until(()=>q('.native-dashboard-v39'));
- assert.equal(mount.querySelectorAll('.native-primary-tab').length,5);
+ await until(()=>q('.oc-dashboard'));
+ assert.equal(mount.querySelectorAll('.native-primary-tab').length,7);
  assert.equal(mount.querySelectorAll('.native-admin-top').length,0,'Nested branded header must not return');
  assert.equal(mount.querySelectorAll('.native-command-emblem').length,0,'Second RZSN emblem must not be rendered');
  assert.equal(mount.querySelectorAll('.native-officer-strip').length,1,'One compact officer session bar');
  assert.equal(q('.native-return-link')?.getAttribute('href'),'#home','Return to member hub remains obvious');
  assert.equal(mount.querySelectorAll('h1').length,1,'Accessible admin title exists but is not a second hero');
  assert.equal(mount.querySelectorAll('.native-mission').length,0,'oversized action cards removed');
- assert.equal(mount.querySelectorAll('.native-dashboard-mini-tile').length,2,'VS and donation summaries compact');
- assert.ok(q('.native-command-today'),'one important-today panel remains');
+ assert.deepEqual([...mount.querySelectorAll('.oc-shortcuts button')].map(b=>b.dataset.nativeAction),
+  ['member-find','train-today','vs-open','donations-open']);
+ assert.ok(q('.oc-priorities'));
  assert.equal(q('.native-command-daily-report'),null,'unapproved daily message draft removed');
  assert.equal(q('.native-report-panel'),null,'no chat or mail draft is displayed');
- assert.equal(q('.native-dashboard-microstats').textContent.includes('Aufgaben'),false,'task count is not repeated in the microstat header');
+ assert.equal(q('.oc-heading').textContent.includes('Aufgaben'),false);
 
+ q('[data-officer-tab=members]').click();
+ assert.ok(q('[data-officer-tab=registry]'),'Roster archive is one step away');
  q('[data-officer-tab=more]').click();
- assert.ok(q('[data-officer-tab=registry]'),'Roster archive is one tile away');
  assert.ok(q('[data-officer-tab=reviews]'),'Review workflow is one tile away');
  q('[data-officer-tab=overview]').click();
  await until(()=>q('.native-dashboard'));
@@ -145,7 +147,7 @@ test('Officer workspace keeps valid sources, both VIPs and section context durin
  initNativeAdmin(mount);await renderNativeAdmin(mount);
  q('[name=code]').value='test1234';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  await until(()=>q('.cc-notice'));
- assert.match(q('.native-dashboard-microstats').textContent,/91/);
+ assert.match(q('.oc-heading').textContent,/91/);
  assert.equal(q('.cc-ride'),null);
  assert.equal(q('.native-impact-warnings'),null);
  fail='operations';q('.cc-notice button').click();
@@ -154,11 +156,11 @@ test('Officer workspace keeps valid sources, both VIPs and section context durin
  assert.ok(q('.cc-notice'));
  q('.cc-collapse').click();assert.ok(q('.cc-compact'));
  q('[data-officer-tab=members]').click();await until(()=>q('#native-member-search'));
- q('[data-officer-tab=diplomacy]').click();
- assert.ok(q('.native-admin-nav [data-officer-tab=members][aria-current]'));
+ q('[data-officer-tab=alliance]').click();q('[data-officer-tab=diplomacy]').click();
+ assert.ok(q('.native-admin-nav [data-officer-tab=alliance][aria-current]'));
  fail='event-insights';q('[data-officer-tab=vs]').click();await until(()=>q('#native-vs-body'));
  assert.equal(q('[data-officer-tab=weeklyReport]'),null);
- q('[data-officer-tab=more]').click();q('.cc-archive summary').click();
+ q('[data-officer-tab=reports]').click();
  q('[data-officer-tab=weeklyReport]').click();await until(()=>q('#native-weekly-report-text'));
  assert.match(q('#native-weekly-report-text').textContent,/Events/);
  q('[data-officer-tab=more]').click();q('[data-officer-tab=reviews]').click();

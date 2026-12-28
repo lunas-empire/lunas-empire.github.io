@@ -1,4 +1,9 @@
 const PATHS=Object.freeze({
+  search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+  anchor:'<circle cx="12" cy="5" r="2"/><path d="M12 7v14M8 11h8M3 15q1 6 9 6t9-6M3 18v-3h3m12 0h3v3"/>',
+  reports:'<path d="M4 3v17h17M8 15v-4m5 4V5m5 10V8"/>',
+  settings:'<path d="M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10"/><circle cx="9" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="19" r="2"/>',
   today:'<path d="M7 3.5h10v2H7zM6 5.5h12v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/>',
   tasks:'<path d="M9 6h10M9 12h10M9 18h10"/><path d="m4.5 6 1.2 1.2L8 4.8M4.5 12l1.2 1.2L8 10.8M4.5 18l1.2 1.2L8 16.8"/>',
   vs:'<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',

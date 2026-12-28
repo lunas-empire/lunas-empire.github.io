@@ -25,9 +25,9 @@ test('Real member reconciliation UI is entirely English for archive rules and wa
  const form=mount.querySelector('#native-officer-login');
  form.querySelector('input[name=code]').value='synthetic';
  form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- await wait(()=>mount.querySelector('[data-officer-tab=more]'));
- mount.querySelector('[data-officer-tab=more]').click();
- await wait(()=>mount.querySelector('.native-hub-tile[data-officer-tab=watch]'));
+ await wait(()=>mount.querySelector('[data-officer-tab=members]'));
+ mount.querySelector('[data-officer-tab=members]').click();
+ await wait(()=>mount.querySelector('[data-officer-tab=watch]'));
  mount.querySelector('[data-officer-tab=watch]').click();
  await wait(()=>mount.querySelector('#native-watch-list .native-evidence-note'));
  await wait(()=>mount.querySelector('#native-watch-list').textContent.includes('verified complete current member roster'));

@@ -47,7 +47,7 @@ test('Former section in member archive shows source-only records and never modif
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s);
  const submit=form=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';submit(q('form'));
- await until(()=>q('[data-officer-tab=more]'));q('[data-officer-tab=more]').click();
+ await until(()=>q('[data-officer-tab=members]'));q('[data-officer-tab=members]').click();
  await until(()=>q('[data-officer-tab=registry]'));q('[data-officer-tab=registry]').click();
  await until(()=>q('#registry-list'));
  assert.equal(q('.native-registry-archive-row')?.textContent.includes('Retired One'),true);

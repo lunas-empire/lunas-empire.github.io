@@ -36,13 +36,23 @@ async function setup(t,{writes=true,role='R4',postError=false,refreshError=false
  };
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s);
  initNativeAdmin(mount);await renderNativeAdmin(mount);q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- await until(()=>q('[data-officer-tab=more]'));q('[data-officer-tab=more]').click();await until(()=>q('[data-officer-tab=reviews]'));q('[data-officer-tab=reviews]').click();
+ if(!['R4','R5'].includes(role)){
+  await until(()=>q('#native-login-status')?.textContent.includes('R4'));
+  return {dom,mount,q,calls};
+ }
+ await until(()=>q('[data-officer-tab=more]'));q('[data-officer-tab=more]').click();q('[data-officer-tab=reviews]').click();
  await until(()=>q('[data-pending-queues] button'));
  return {dom,mount,q,calls,item,release,sha};
 }
 
 for(const config of [{writes:false},{writes:true,role:'R3'},{writes:true,role:'R1'}])test('pending source inspection remains available without write authorization '+JSON.stringify(config),async t=>{
  const {q,mount,calls}=await setup(t,config);
+ if(config.role){
+  assert.equal(q('.oc-workspace'),null);
+  assert.equal(q('[data-pending-inspect]'),null);
+  assert.ok(calls.every(c=>c.path==='/api/native-login'));
+  return;
+ }
  const inspect=q('[data-pending-inspect]');assert.ok(inspect);inspect.click();
  assert.ok(q('[data-pending-item]').open);assert.match(q('[data-pending-item]').textContent,/source_row.*7/s);
  assert.match(q('[data-pending-item]').textContent,/R4\/R5|Backend|backend/);

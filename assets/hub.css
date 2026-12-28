@@ -1,6 +1,6 @@
 /* Shared foundation for the member site and the protected officer workspace.
    Harbor pages and the article reader load their own rules in overview.css. */
-@import url('./tokens.css?v=2026.12.27-harbor.11');
+@import url('./tokens.css?v=2026.12.28-harbor.12');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}
@@ -2500,7 +2500,7 @@ html[data-officer-mode=true]:has(.cc-workspace) .site-footer{display:none}
 html[data-officer-mode=true]:has(.cc-workspace) #main{padding:0;margin:0 auto;width:min(100%,1500px);max-width:1500px}
 #native-officer-root .cc-workspace{
  --cc-border:1px solid var(--color-rule-soft);
- display:grid;grid-template-columns:12rem minmax(0,1fr);grid-template-rows:auto auto 1fr;
+ display:grid;grid-template-columns:clamp(13rem,18vw,15rem) minmax(0,1fr);grid-template-rows:auto auto auto auto;
  column-gap:1.2rem;align-items:start;max-width:none;width:100%;margin:0;padding:12px 18px;
  color:var(--color-ink);background:var(--color-paper);box-shadow:none;border:0;overflow:visible
 }
@@ -2576,12 +2576,11 @@ html[data-officer-mode=true]:has(.cc-workspace) #main{padding:0;margin:0 auto;wi
  #native-officer-root .cc-workspace .native-officer-strip .cc-find{margin:auto}
  .cc-workspace .cc-find svg{display:none}
  #native-officer-root .cc-workspace .native-admin-nav{
-  position:fixed;inset:auto 0 0;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;
-  padding:5px max(4px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
-  border-radius:14px 14px 0 0;box-shadow:0 -4px 20px #0002;z-index:25
+  position:static;inset:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
+  padding:4px;box-shadow:none
  }
  #native-officer-root .cc-workspace .native-admin-nav .native-primary-tab{
-  flex-direction:column;gap:4px;justify-content:center;min-height:54px;padding:4px 1px;font-size:clamp(.72rem,3.2vw,.86rem)
+  flex-direction:row;gap:6px;justify-content:flex-start;min-height:48px;padding:8px;font-size:.94rem
  }
  #native-officer-root .cc-workspace .native-admin-nav .native-primary-tab span{font-size:inherit;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
  #native-officer-root .cc-workspace .native-admin-subnav{flex-wrap:nowrap;overflow-x:auto;margin-bottom:6px;max-width:100%;scrollbar-width:none;scroll-snap-type:x proximity}
@@ -2826,3 +2825,136 @@ html[data-theme=light] #native-officer-root .cc-workspace .cc-ride :is(b,em,.cc-
 
 #native-officer-root .cc-workspace .native-command-task-list .cc-task-link{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;width:100%;min-height:44px;background:var(--color-paper);color:var(--color-ink);text-shadow:none;box-shadow:none;border:var(--cc-border);border-radius:8px;white-space:normal;text-align:start;padding:9px}
 #native-officer-root .cc-workspace .native-command-task-list .cc-task-link span{color:var(--color-muted)}
+
+/* Harbor · officer routes. On phones the six destinations form the directory. */
+#native-officer-root .oc-workspace{font:400 1rem/1.45 var(--font-body)}
+#native-officer-root .oc-workspace [hidden]{display:none!important}
+#native-officer-root .oc-workspace :is(button,input,summary,select,a):focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
+#native-officer-root .oc-workspace .native-officer-strip :is(.oc-start,.oc-menu,.cc-find){
+ display:inline-flex;align-items:center;justify-content:center;gap:.45rem;width:auto;min-width:44px;min-height:44px;
+ font:600 .94rem/1.15 var(--font-body);letter-spacing:normal;color:var(--port-white);
+ background:var(--port-shadow);text-shadow:none;box-shadow:none;border:0;border-radius:.5rem;
+ padding:.5rem .7rem;white-space:normal;overflow-wrap:anywhere;text-transform:none
+}
+#native-officer-root .oc-workspace .native-officer-strip svg{width:20px;height:20px;flex-shrink:0}
+#native-officer-root .oc-workspace .cc-account summary bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#native-officer-root .oc-workspace .cc-account{margin-inline-start:auto}
+#native-officer-root .oc-workspace .native-officer-strip .oc-menu,#native-officer-root .oc-workspace[data-panel=overview] .native-officer-strip :is(.cc-find,.oc-start){display:none}
+#native-officer-root .oc-workspace .native-admin-content{min-width:0;overflow-wrap:anywhere}
+#native-officer-root .oc-workspace .native-admin-content :is(h2,h3){text-transform:none;letter-spacing:normal;line-height:1.2}
+#native-officer-root .oc-workspace .native-admin-content h2{font:700 clamp(1.44rem,2.4vw,1.625rem)/1.2 var(--font-body);margin-block:.45rem;color:var(--color-ink)}
+#native-officer-root .oc-workspace .native-admin-content h3{font-size:1.0625rem;margin-block:.6rem}
+#native-officer-root .oc-workspace .native-admin-content :is(details,button,summary,[tabindex]){scroll-margin-block:1rem}
+#native-officer-root .oc-workspace :is(.oc-heading,.oc-shortcuts,.oc-hub-list,.oc-indicators,.oc-priorities,#oc-search) :is(button,small,strong,span,time,bdi){
+ min-width:0;white-space:normal;overflow-wrap:anywhere;letter-spacing:normal;text-align:start;text-transform:none
+}
+#native-officer-root .oc-workspace :is(.oc-dashboard,.oc-hub,.oc-search) button{
+ font:600 1rem/1.3 var(--font-body);min-height:44px;box-shadow:none;text-shadow:none;color:var(--color-action);
+ background:var(--color-panel);padding:.65rem .8rem;border:var(--cc-border);border-radius:.7rem;white-space:normal
+}
+#native-officer-root .oc-workspace :is(.oc-dashboard,.oc-hub,.oc-search) button:is(:hover,:focus-visible){
+ border-color:var(--color-action);background:color-mix(in srgb,var(--color-accent) 9%,var(--color-panel))
+}
+#native-officer-root .oc-workspace :is(.oc-shortcuts,.oc-hub-list,#oc-search) svg{width:24px;height:24px;flex:none;color:var(--color-action)}
+#native-officer-root .oc-workspace .oc-arrow{display:inline-block;font-size:1.4rem;line-height:1;color:var(--color-action)}
+#native-officer-root .oc-workspace:dir(rtl) .oc-arrow{transform:scaleX(-1)}
+#native-officer-root .oc-workspace #oc-search{grid-column:2;min-width:0;margin-block:0 .6rem}
+#native-officer-root .oc-workspace #oc-search .oc-search-line{
+ display:flex;align-items:center;gap:.6rem;padding-inline:.8rem .25rem;background:var(--color-panel);border:1px solid var(--color-rule);
+ border-radius:.8rem;color:var(--color-ink)
+}
+#native-officer-root .oc-workspace #oc-search input{flex:1;min-width:0;margin:0;padding:0;min-height:48px;color:inherit;font:inherit;background:none;border:0;box-shadow:none}
+#native-officer-root .oc-workspace #oc-search input::-webkit-search-cancel-button{appearance:none}
+#native-officer-root .oc-workspace #oc-search .oc-search-line:focus-within{outline:3px solid var(--color-focus);outline-offset:2px}
+#native-officer-root .oc-workspace #oc-search .oc-search-line input:focus{outline:none}
+#native-officer-root .oc-workspace #oc-search [data-oc-clear]{font-size:1.5rem;line-height:1;width:44px;padding:.3rem;border:0;text-align:center}
+#native-officer-root .oc-workspace #oc-results{display:grid;gap:4px;margin-bottom:1rem}
+#native-officer-root .oc-workspace #oc-results p{margin-block:.6rem;font-size:.875rem;color:var(--color-muted)}
+#native-officer-root .oc-workspace :is(.oc-hub-list .native-hub-tile,[data-oc-result]){
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:start;
+ gap:.8rem;width:100%;min-height:58px;margin:0;overflow:visible
+}
+#native-officer-root .oc-workspace #oc-results small{display:block;color:var(--color-muted);font:400 .875rem/1.4 var(--font-body);margin-top:.1rem}
+#native-officer-root .oc-workspace .oc-hub-list{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));margin-top:1rem}
+#native-officer-root .oc-workspace .oc-hub-list .native-hub-tile strong{font:600 1rem/1.3 var(--font-body);color:var(--color-ink)}
+#native-officer-root .oc-workspace .oc-dashboard{gap:clamp(.65rem,1.3vw,1.1rem)}
+#native-officer-root .oc-workspace .oc-heading{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem;padding:0;background:none;color:var(--color-ink)}
+#native-officer-root .oc-workspace .oc-heading h2{flex:1 1 auto;margin:0}
+#native-officer-root .oc-workspace .oc-heading time{font:500 .9rem/1.2 var(--font-body);color:var(--color-muted)}
+#native-officer-root .oc-workspace .oc-heading button{font-size:.875rem;padding:.4rem;border:0;background:transparent;width:auto}
+#native-officer-root .oc-workspace .oc-heading .cc-refresh{font-size:1.35rem;min-width:44px;text-align:center}
+#native-officer-root .oc-workspace .oc-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+#native-officer-root .oc-workspace .oc-shortcuts button{
+ display:flex;gap:.65rem;align-items:center;justify-content:flex-start;min-height:62px;padding:.75rem;color:var(--color-ink)
+}
+#native-officer-root .oc-workspace .oc-shortcuts svg{width:26px;height:26px}
+#native-officer-root .oc-workspace .oc-priorities{display:grid;gap:0}
+#native-officer-root .oc-workspace .oc-priorities .oc-action{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem .65rem;align-items:center;
+ background:transparent;border:0;border-top:var(--cc-border);border-radius:0;padding:.6rem .25rem;color:var(--color-action)
+}
+#native-officer-root .oc-workspace .oc-action bdi{grid-column:1;font-size:.9rem;font-weight:400;color:var(--color-ink)}
+#native-officer-root .oc-workspace .oc-action .oc-arrow{grid-column:2;grid-row:1/3}
+#native-officer-root .oc-workspace .oc-priorities p{margin:.4rem 0;font-size:.9rem;color:var(--color-muted)}
+#native-officer-root .oc-workspace .oc-summary{margin:0;padding:0;background:none;border:0;box-shadow:none}
+#native-officer-root .oc-workspace .oc-summary>summary{display:flex;align-items:center;min-height:44px;font-weight:600;cursor:pointer;color:var(--color-action);background:none;border:0;padding:0}
+#native-officer-root .oc-workspace .oc-summary>summary:before{content:'+';margin-inline-end:.5rem}
+#native-officer-root .oc-workspace .oc-summary[open]>summary:before{content:'−'}
+#native-officer-root .oc-workspace .oc-indicators{display:flex;flex-flow:row wrap;gap:.5rem;margin-block:.65rem}
+#native-officer-root .oc-workspace .oc-status{display:inline-flex;align-items:center;gap:.3rem;color:var(--color-muted);font:500 .875rem/1.3 var(--font-body);white-space:normal}
+#native-officer-root .oc-workspace .oc-status:is([data-status=pending],[data-status=partial],[data-status=unavailable]){font-weight:700;color:var(--color-ink)}
+#native-officer-root .oc-workspace .oc-status:is([data-status=pending],[data-status=partial],[data-status=unavailable])>span{display:inline-grid;place-items:center;min-width:1.3rem;min-height:1.3rem;border-radius:50%;background:var(--port-gold);color:var(--port-shadow)}
+@media(min-width:70rem){
+ #native-officer-root .oc-workspace .oc-shortcuts{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:959px){
+ #native-officer-root .oc-workspace{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+ #native-officer-root .oc-workspace .native-admin-nav{padding:4px;border:var(--cc-border);border-radius:.75rem}
+ #native-officer-root .oc-workspace:not([data-area=overview]):not([data-menu-open]) .native-admin-nav,
+ #native-officer-root .oc-workspace[data-area=overview] .native-admin-nav [data-officer-tab=overview],
+ #native-officer-root .oc-workspace[data-area=overview][data-searching] .native-admin-nav,
+ #native-officer-root .oc-workspace:not([data-area=overview]) .native-return-link,
+ #native-officer-root .oc-workspace .native-officer-strip .cc-find span{display:none}
+ #native-officer-root .oc-workspace[data-area=overview] .native-admin-nav{order:5}
+ #native-officer-root .oc-workspace:not([data-area=overview]) .native-officer-strip .oc-menu{display:inline-flex}
+ #native-officer-root .oc-workspace .native-officer-strip :is(.cc-find,.oc-start,.cc-account summary){display:flex;padding:.4rem;font-size:.9rem;line-height:1.2}
+ #native-officer-root .oc-workspace .native-officer-strip .cc-find{margin-inline-start:auto;margin-inline-end:0}
+ #native-officer-root .oc-workspace .native-officer-strip .cc-find svg{display:block}
+ #native-officer-root .oc-workspace .native-officer-strip .cc-account summary{min-width:44px}
+ #native-officer-root .oc-workspace:not([data-area=overview]) .cc-account summary bdi{display:none}
+ #native-officer-root .oc-workspace:not([data-area=overview]) .cc-account{margin:0}
+ #native-officer-root .oc-workspace .native-admin-nav .native-primary-tab{font-weight:600;color:var(--color-ink);text-align:start}
+ #native-officer-root .oc-workspace .native-admin-nav .native-primary-tab svg{flex-shrink:0}
+ #native-officer-root .oc-workspace .native-admin-nav .native-primary-tab[aria-current]{background:var(--port-sea);color:var(--port-gold)}
+ #native-officer-root .oc-workspace .oc-shortcuts button{padding:.55rem;gap:.45rem}
+}
+@media(max-width:360px){
+ #native-officer-root .oc-workspace .oc-shortcuts button{flex-direction:column;justify-content:center;font-size:.94rem}
+ #native-officer-root .oc-workspace .oc-shortcuts button span{text-align:center}
+ #native-officer-root .oc-workspace .native-officer-strip .oc-menu svg{display:none}
+}
+
+#native-officer-root .oc-workspace .native-officer-strip .native-return-link{display:none}
+#native-officer-root .oc-workspace[data-area=overview] .native-officer-strip .oc-menu{display:none}
+#native-officer-root .oc-workspace .oc-heading h2{flex:1 0 auto}
+#native-officer-root .oc-workspace .oc-priorities .oc-action{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;min-height:50px}
+#native-officer-root .oc-workspace .oc-priorities .oc-action bdi{grid-column:2;text-align:end}
+#native-officer-root .oc-workspace .oc-priorities .oc-action .oc-arrow{grid-column:3;grid-row:auto}
+#native-officer-root .oc-workspace .oc-hub.native-hub-section{padding:0;background:none;border:0;box-shadow:none}
+#native-officer-root .oc-workspace .native-officer-strip .cc-account summary{display:flex;gap:.45rem}
+#native-officer-root .oc-workspace .oc-hub-list button{justify-self:stretch}
+#native-officer-root .oc-workspace .oc-scope{font-weight:700;color:var(--port-gold);padding-inline-start:.75rem}
+#native-officer-root .oc-workspace[data-area=overview] .native-officer-strip{
+ background:var(--port-fade),var(--port-art) 72% 54%/cover var(--port-sea);
+ border-radius:.6rem;border-bottom:2px solid var(--port-orange);color:var(--port-white);
+ padding:4px;gap:6px
+}
+#native-officer-root .oc-workspace .native-admin-nav .native-primary-tab svg{flex-shrink:0}
+@media(min-width:960px){#native-officer-root .oc-workspace .native-officer-strip .oc-start{display:none}}
+@media(max-width:420px){
+ html[data-officer-mode=true] .site-header #menu summary{font-size:0;justify-content:center;padding:0}
+ html[data-officer-mode=true] .site-header #menu summary:after{font-size:1.3rem;margin:0}
+ html[data-officer-mode=true] .site-header .header-controls{gap:4px;flex-shrink:0}
+ html[data-officer-mode=true] .site-header .port-back [data-home-label]{font-size:.875rem;line-height:1.2}
+ #native-officer-root .oc-workspace .native-officer-strip .oc-menu{font-size:.875rem}
+}
