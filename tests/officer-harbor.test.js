@@ -174,3 +174,28 @@ test('Personal measurements honor the non-final Saturday cutoff, unknown values 
  assert.equal(rows()[0].status,'pending');
  person.stats[0].value=null;assert.equal(rows()[1].status,'missing');
 });
+
+test('Donation history only compares the same ID in two comparable snapshots and never counts a missing measurement as zero',async()=>{
+ const {donationMeasure,canCompare,profileMeasures,memberRides}=await import('../assets/officer-details.js');
+ const {fixtures}=await import('./officer-fixtures.mjs');
+ const data=fixtures();
+ const weeks=data['donations-intelligence'].weeks;
+ const row=donationMeasure(weeks,'test-north','2026-W52');
+ assert.deepEqual(row.items.map(x=>x.value),[0,1000]);
+ assert.equal(canCompare(row.items[0],row.items[1],'donations'),true);
+ assert.equal(canCompare({...row.items[0],delta:null},row.items[1],'donations'),false);
+ assert.equal(donationMeasure(weeks,'test-east','2026-W52').items[0].status,'missing');
+ const p=data['member/test-north'];
+ const series=()=>profileMeasures(p,memberRides(p,null,p.member.id),day)[1].items;
+ assert.ok(canCompare(...series(),'donations'));
+ p.stats[1].captured_at='2026-12-10T02:00:00Z';
+ assert.equal(canCompare(...series(),'donations'),false);
+ weeks[0].members.push({...weeks[0].members[1]});
+ const duplicate=donationMeasure(weeks,'test-north','2026-W52').items[0];
+ assert.equal(duplicate.status,'pending');assert.equal(duplicate.value,null);
+});
+test('Donation reports represent absent counts and an explicitly disabled goal independently',async()=>{
+ const {donationReportText}=await import('../assets/officer-reports.js');
+ assert.match(donationReportText({week:'2026-W53'},{minimum:0}),/Wochenziel: 0 .*Ziel erreicht: —\/—/);
+ assert.match(donationReportText({week:'2026-W53',met:0,verified:0},{minimum:null}),/Wochenziel: — .*Ziel erreicht: 0\/0/);
+});

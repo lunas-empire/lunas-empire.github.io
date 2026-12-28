@@ -59,17 +59,17 @@ export function donationHistory(weeks){
    percent:confirmed>0&&met!==null?Math.round(100*met/confirmed):null,complete:week.is_complete===true};
  });
 }
-export function donationReportText(week,{minimum=20000,language='de'}={}){
- const en=language==='en',text=(de,english)=>en?english:de,number=value=>Number(value).toLocaleString(en?'en-US':'de-DE');
+export function donationReportText(week,{minimum=null,language='de'}={}){
+ const en=language==='en',text=(de,english)=>en?english:de,number=value=>Number.isSafeInteger(value)?value.toLocaleString(en?'en-US':'de-DE'):'—';
  const members=Array.isArray(week?.members)?week.members:[],lines=['RZSN '+text('Allianzspenden','Alliance donations')+' | '+weekLabel(week),
   text('Momentaufnahme; kein finales Wochenergebnis. Unbekannt ist nicht 0.','Point-in-time snapshot; not a final weekly result. Unknown is not zero.'),
-  text('Wochenziel','Weekly goal')+': '+number(minimum)+' | '+text('Ziel erreicht','Goal met')+': '+number(week?.met??0)+'/'+number(week?.verified??0)+
-  ' | '+text('Unter Ziel','Below goal')+': '+number(week?.below??0)+' | '+text('Unbekannt','Unknown')+': '+number(week?.unknown??0)];
+  text('Wochenziel','Weekly goal')+': '+number(minimum)+' | '+text('Ziel erreicht','Goal met')+': '+number(week?.met)+'/'+number(week?.verified)+
+  ' | '+text('Unter Ziel','Below goal')+': '+number(week?.below)+' | '+text('Unbekannt','Unknown')+': '+number(week?.unknown)];
  const append=(title,items,detail)=>{lines.push('',title+' ('+items.length+')');if(items.length)for(const item of items)lines.push(item.name+' — '+detail(item));else lines.push(text('Keine Spieler in dieser Gruppe.','No players in this group.'))};
  append(text('Unter Wochenziel','Below weekly goal'),members.filter(item=>item.status==='below'),item=>number(item.points)+' / '+number(minimum)+' ('+number(item.difference)+')');
  append(text('Nicht bestätigt','Not confirmed'),members.filter(item=>item.status==='unknown'),()=>text('Wert unbekannt','Value unknown'));
  append(text('Positive Entwicklung','Positive progress'),members.filter(item=>Number.isSafeInteger(item.delta)&&item.delta>0),item=>'+'+number(item.delta)+' '+(item.previous_week||''));
- lines.push('',text('Nur bestätigte Werte derselben member_id; keine automatische Sanktion.','Only confirmed values for the same member_id; no automatic sanctions.'));
+ lines.push('',text('Nur bestätigte Werte derselben Person. Keine automatische Sanktion.','Only verified values from the same player. No automatic sanctions.'));
  return lines.join('\n');
 }
 export function renderDonationHistory(weeks,currentWeek,{language='de',esc=String,numberText=String}={}){

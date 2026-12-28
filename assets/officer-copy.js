@@ -17,6 +17,14 @@ const labels={
   shortcuts:'Schnellzugriff', noDriver:'Fahrer offen', plan:'Zugplanung', absence:'Abwesenheit', settings:'Einstellungen',
 };
 const rows={
+  dailyGoal:"Tagesziel|Daily goal|Денна ціль|日次目標|Objectif du jour|Obiettivo giornaliero|Target harian|الهدف اليومي|일일 목표|Dagsmål|Meta diária|Dagdoel|เป้าหมายรายวัน|គោលដៅប្រចាំថ្ងៃ|Pang-araw-araw na target",
+  weeklyGoal:"Wochenziel|Weekly goal|Тижнева ціль|週間目標|Objectif hebdomadaire|Obiettivo settimanale|Target mingguan|الهدف الأسبوعي|주간 목표|Veckomål|Meta semanal|Weekdoel|เป้าหมายรายสัปดาห์|គោលដៅប្រចាំសប្តាហ៍|Lingguhang target",
+  snapshot:"Momentaufnahme|Snapshot|Знімок|記録時点|Instantané|Istantanea|Data saat dicatat|لقطة وقت التسجيل|기록 시점|Ögonblicksbild|Registo pontual|Momentopname|ข้อมูล ณ เวลาที่บันทึก|ទិន្នន័យពេលថត|Tala sa oras ng pagkuha",
+  satCutoff:"Geprüfter Samstagstand|Verified Saturday snapshot|Перевірені дані за суботу|土曜の確認済み記録|Relevé de samedi vérifié|Rilevazione di sabato verificata|Catatan Sabtu terverifikasi|سجل السبت المؤكد|토요일 확인 기록|Verifierad lördagsmätning|Registo de sábado verificado|Geverifieerde zaterdagstand|ข้อมูลวันเสาร์ที่ตรวจสอบแล้ว|កំណត់ត្រាថ្ងៃសៅរ៍បានផ្ទៀងផ្ទាត់|Naveripikang tala ng Sabado",
+  trend:"Entwicklung|Progress|Динаміка|推移|Évolution|Andamento|Perkembangan|التطور|추이|Utveckling|Evolução|Ontwikkeling|แนวโน้ม|វឌ្ឍនភាព|Pag-unlad",
+  final:"Finalisiert|Final|Завершено|確定済み|Définitif|Definitivo|Final|نهائي|최종|Slutligt|Final|Definitief|สรุปแล้ว|ចុងក្រោយ|Pinal",
+  period:"Zeitraum|Period|Період|期間|Période|Periodo|Periode|الفترة|기간|Period|Período|Periode|ระยะเวลา|រយៈពេល|Panahon",
+  recorded:"Erfasst|Recorded|Зафіксовано|記録済み|Relevé|Registrato|Tercatat|مسجّل|기록됨|Registrerat|Registado|Vastgelegd|บันทึกแล้ว|បានកត់ត្រា|Naitala",
   original:'Originalbeleg|Original evidence|Оригінал|元の記録|Justificatif original|Prova originale|Bukti asli|الدليل الأصلي|원본 자료|Originalunderlag|Comprovativo original|Origineel bewijs|หลักฐานต้นฉบับ|ភស្តុតាងដើម|Orihinal na katibayan',
   administration:'Rang & Status|Rank & status|Ранг і статус|ランクと状態|Rang et statut|Grado e stato|Pangkat dan status|الرتبة والحالة|등급 및 상태|Rang och status|Classificação e estado|Rang en status|อันดับและสถานะ|ថ្នាក់ និងស្ថានភាព|Ranggo at katayuan',
   owner:'Website-Eigentümerin|Site owner|Власник сайту|サイト所有者|Propriétaire du site|Proprietario del sito|Pemilik situs|مالك الموقع|사이트 소유자|Webbplatsägare|Proprietário do site|Site-eigenaar|เจ้าของเว็บไซต์|ម្ចាស់គេហទំព័រ|May-ari ng site',

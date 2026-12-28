@@ -244,7 +244,7 @@ export function vsDataFreshness(week,formatTime){
  const stamp=week?.captured_at ? formatTime(week.captured_at) : null;
  const imported=week?.imported_at ? formatTime(week.imported_at) : null;
  return {capture:stamp||'Nicht erfasst',imported:imported||'Unbekannt',
-  captureKnown:Boolean(stamp),isFinal:week?.state==='final',isSaturdayClosed:week?.administratively_closed===true&&week?.in_game_final===false};
+  captureKnown:Boolean(stamp),isFinal:week?.state==='final'&&week?.in_game_final!==false,isSaturdayClosed:week?.administratively_closed===true&&week?.in_game_final===false};
 }
 export function renderVsOverview(week,policy={},api={}){
  const {esc,numberText,formatTime}=api;
@@ -313,7 +313,7 @@ export function renderVsOverview(week,policy={},api={}){
 
  const meta=vsDataFreshness(week,formatTime);
  const verified=members.reduce((v,p)=>v+(Number.isSafeInteger(p.verified)?p.verified:(p.days||[]).filter(d=>d?.verified===true&&Number.isSafeInteger(d.points)).length),0);
- const developments=members.map(weeklyDelta).filter(Boolean),previousWeek=week.comparisons?.previous?.week||developments[0]?.week;
+ const developments=week.in_game_final===false?[]:members.map(weeklyDelta).filter(Boolean),previousWeek=week.comparisons?.previous?.week||developments[0]?.week;
  const trendHtml=developments.length?'<section class="native-vs-development" aria-label="Entwicklung zur Vorwoche">'+
   '<strong>Entwicklung'+(previousWeek?' zu '+e(previousWeek):'')+'</strong><span>'+
   developments.filter(item=>item.delta>0).length+' verbessert · '+developments.filter(item=>item.delta<0).length+' gesunken · '+
@@ -345,7 +345,7 @@ export function renderVsOverview(week,policy={},api={}){
   const status=selected?{low:'is-warning',unknown:'is-unknown',joined:'is-joined',met:'is-okay'}[selected.kind]:failures>=3?'is-critical':failures>0?'is-warning':unknown>0?'is-unknown':p.beforeJoin>0?'is-joined':'is-okay';
   const eligible=6-Number(p.beforeJoin||0);
   const marker=failures?failures+'/'+eligible+' unter Ziel':unknown?unknown+' unklar':p.beforeJoin?eligible+'/'+eligible+' nach Beitritt':'6/6 Ziel erreicht';
-  const computed=derivedVsWeekTotal(p.days),change=weeklyDelta(p);
+  const computed=derivedVsWeekTotal(p.days),change=week.in_game_final===false?null:weeklyDelta(p);
   const shownMarker=selected?translateOfficerText({low:'Unter Tagesziel',met:'Ziel erreicht',unknown:'Unbekannt',joined:'Vor Beitritt'}[selected.kind],language):marker;
   const weekly='<div class="native-player-weekline"><div><small>WOCHENPUNKTE</small>'+
    (computed.complete?
@@ -355,7 +355,9 @@ export function renderVsOverview(week,policy={},api={}){
     ' · '+computed.confirmed+'/6 Tage bestätigt · Wochensumme erst mit 6 bestätigten Tagen</small>')+
    '</div></div>';
   return '<details class="native-vs-player native-vs-person-compact '+status+'"><summary>'+
-   '<span class="native-vs-person-main"><strong data-native-no-translate>'+privateName(p.name)+'</strong>'+
+   '<span class="native-vs-person-main">'+
+   (p.id?'<button class="oc-name" type="button" data-native-member="'+e(p.id)+'" data-native-no-translate>':'')+
+   '<strong data-native-no-translate>'+privateName(p.name)+'</strong>'+(p.id?' ›</button>':'')+
    '<small>'+e(p.rank||'—')+' · '+(Number.isSafeInteger(active)?active:'?')+' aktive Tage</small></span>'+
    '<span class="native-vs-person-metrics">'+(selected?'<b class="native-vs-selected-day">'+days[view.day]+' · '+
     (selected.points===null?tr(selected.kind==='joined'?'Vor Beitritt':'Unbekannt'):n(selected.points))+'</b>':'')+'<b>'+e(shownMarker)+'</b>'+
@@ -367,7 +369,7 @@ export function renderVsOverview(week,policy={},api={}){
    weekly+'<p class="native-vs-week-development">'+(change?'Wochenpunkte '+(change.delta>0?'+':'')+n(change.delta)+' zu '+e(change.week):'Kein Vergleich: vollständige Wochenpunkte fehlen')+'</p>'+
    '<div class="native-vs-person-daygrid">'+days.map((day,i)=>{
     const item=(p.days||[]).find(x=>x.weekday===i);
-    const valid=item?.verified&&Number.isSafeInteger(item.points),beforeJoin=item?.quality==='before_join';
+    const valid=item?.verified&&Number.isSafeInteger(item.points)&&item.points>=0,beforeJoin=item?.quality==='before_join';
     const label=valid?n(item.points):beforeJoin?'Vor Beitritt':'Unbekannt';
     return '<div class="native-vs-person-day '+(beforeJoin?'is-before-join':!valid?'is-unknown':item.passed?'is-good':'is-bad')+'">'+
      '<span>'+day+'</span>'+(beforeJoin?'<span class="native-muted">'+label+'</span>':
@@ -375,7 +377,7 @@ export function renderVsOverview(week,policy={},api={}){
      e(week.week+'|'+p.id+'|'+i)+'" aria-label="VS-Beleg '+day+' für '+privateName(p.name)+'">'+
      label+' ↗</button>')+'</div>';
    }).join('')+'</div>'+
-   '<button type="button" class="native-vs-open-person" data-native-member="'+e(p.id)+'">Spielerakte & Entwicklung öffnen ›</button>'+
+   (p.id?'<button type="button" class="native-vs-open-person" data-native-member="'+e(p.id)+'">Spielerakte & Entwicklung öffnen ›</button>':'')+
    '</div></details>';
  };
  const activeCategory=['all','low','met','unknown','joined'].includes(view.category)?view.category:'all';
@@ -424,11 +426,13 @@ export function enrichVsWeeks(data){
    const original=p.days||[];
    p.days=Array.from({length:6},(_,weekday)=>{
     const rows=original.filter(d=>d.weekday===weekday),d=rows.length===1?rows[0]:null;
-    const verified=Boolean(d&&d.verified===true&&Number.isSafeInteger(d.points)&&d.points>=0);
+    const verified=Boolean(d&&(d.verified===true||d.verified!==false&&['observed','corrected'].includes(d.quality))&&Number.isSafeInteger(d.points)&&d.points>=0);
     return {...(d||{}),weekday,verified,points:verified?d.points:null,passed:verified?(Number.isSafeInteger(w.threshold)?d.points>=w.threshold:d.passed):null};
    });
    const total=derivedVsWeekTotal(p.days);p.weekly_points=total.total;p.partial_week_points=total.partial;p.verified=total.confirmed;
    p.passed=p.days.filter(d=>d.verified&&d.passed===true).length;
+   if(!Number.isSafeInteger(p.failed))p.failed=p.days.filter(d=>d.verified&&d.passed===false).length;
+   if(!Number.isSafeInteger(p.unknown))p.unknown=p.days.filter(d=>d.quality!=='before_join'&&(!d.verified||typeof d.passed!=='boolean')).length;
   }
   w.dayTotals=(w.dayTotals?.length?w.dayTotals:Array.from({length:6},(_,weekday)=>({weekday,passed:w.members.filter(p=>p.days[weekday].verified&&p.days[weekday].passed===true).length,failed:w.members.filter(p=>p.days[weekday].verified&&p.days[weekday].passed===false).length})));
   w.verifiedDays=w.members.reduce((n,p)=>n+p.verified,0);

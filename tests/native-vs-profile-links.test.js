@@ -86,7 +86,7 @@ test('VS priority is NOT OCR review count; VS player opens real dossier, history
  await until(()=>q('[data-officer-tab=vs]'));
  q('[data-officer-tab=vs]').click();await until(()=>q('.native-vs-single-insight'));
  assert.match(q('.native-vs-single-insight').textContent,/29/);
- assert.match(q('[data-native-action=review-open]').textContent,/OCR 0/);
+ assert.match(q('[data-native-action=review-open]').textContent,/Prüffälle · 0/);
  assert.doesNotMatch(q('[data-native-action=review-open]').textContent,/29/);
  q('.native-vs-group summary').click();
  await until(()=>q('[data-native-member="'+id+'"]'));

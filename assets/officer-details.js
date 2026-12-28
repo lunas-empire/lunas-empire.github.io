@@ -44,6 +44,29 @@ export function vsMeasurement(week,days){
  return {...computed,status,provisional,period:week?.week,days};
 }
 
+// Donation snapshots must be comparable in time as well as belong to one member.
+// The intelligence endpoint provides its checked delta. Member snapshots carry
+// only the capture date, so use the existing seven-day window with DST tolerance.
+export function canCompare(item,old,key){
+ if(!old||item.provisional||old.provisional||!seen(item.status)||!seen(old.status))return false;
+ if(key==='vs')return item.complete&&old.complete;
+ if(Object.hasOwn(item,'delta'))return Number.isSafeInteger(item.delta)&&item.previous_week===old.period&&item.value-old.value===item.delta;
+ const elapsed=Date.parse(item.captured_at)-Date.parse(old.captured_at);
+ return Number.isFinite(elapsed)&&Math.abs(elapsed-7*86400000)<=2*3600000;
+}
+export function donationMeasure(weeks,id,period){
+ const items=list(weeks).filter(w=>w.week<=period).sort(byDate('week')).flatMap(week=>{
+  const matches=list(week.members).filter(m=>m.id===id);
+  if(!matches.length)return [];
+  const row=matches[0];
+  const value=matches.length===1&&row.status!=='unknown'&&number(row.points)?row.points:null;
+  return [{period:week.week,value,delta:row.delta??null,previous_week:row.previous_week,
+   captured_at:week.captured_at,snapshot_id:matches.length===1&&(row.snapshot_id||week.snapshot_id),
+   status:officerStatus(value,{...row,confirmed:value!==null,conflict:matches.length!==1||row.conflict})}];
+ });
+ return {key:'donations',items,period};
+}
+
 export function profileMeasures(person,journeys,day){
  const vs=list(person.weeks).slice().sort(byDate('week')).map(week=>vsMeasurement(week,list(person.days).filter(d=>d.week===week.week)));
  const gifts=list(person.stats).filter(x=>x.metric==='donations_weekly').slice().sort(byDate('captured_at')).map(row=>{
@@ -95,7 +118,7 @@ export function profileMeasureDetail(item,member,{lang,doc,esc,format}){
   const old=item.items.slice(i+1).find(x=>x.period!==row.period);
   const vs=item.key==='vs';
   const value=vs?row.partial:row.value,prior=vs?old?.total:old?.value;
-  const comparable=number(value)&&number(prior)&&!row.provisional&&!old?.provisional&&seen(row.status)&&seen(old?.status);
+  const comparable=number(value)&&number(prior)&&canCompare(row,old,item.key);
   const date=String(row.captured_at||'').slice(0,10);
   const source=vs?list(row.days).map(day=>{
    const date=day.played_on||String(Number(day.weekday)+1)+'/6';
@@ -108,7 +131,7 @@ export function profileMeasureDetail(item,member,{lang,doc,esc,format}){
     <div>${statusLabel(row.status,lang)} ${row.provisional?statusLabel('provisional',lang):''}</div>
     ${comparable?'<p>Δ '+esc(old.period)+' · '+(value>prior?'+':'')+format(value-prior)+'</p>':''}
     ${source||date?'<details><summary>'+t('source')+(date?' · '+esc(formatPeriod(date,doc)):'')+'</summary>'+source+'</details>':''}
-    ${row.period&&/^\d{4}-W\d\d$/.test(row.period)?'<button type="button" data-oc-panel="'+item.key+'" data-oc-week="'+esc(row.period)+'">'+label+' · '+esc(row.period)+' ›</button>':''}
+    ${row.period&&(!item.inline||i>0)&&/^\d{4}-W\d\d$/.test(row.period)?'<button type="button" data-oc-panel="'+item.key+'" data-oc-week="'+esc(row.period)+'">'+label+' · '+esc(row.period)+' ›</button>':''}
    </section>`;
  }).join('');
  return {title:label,subtitle:member.name,body:body||statusLabel(item.value===0?'confirmed':item.status,lang)+(item.value===0?' · 0':'')};

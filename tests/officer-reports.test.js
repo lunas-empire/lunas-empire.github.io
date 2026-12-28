@@ -41,7 +41,7 @@ test('Donation history and copyable report preserve snapshots, zero and unknown 
   {id:'zero',name:'Zero',status:'below',points:0,difference:-20000},
   {id:'unknown',name:'Unknown',status:'unknown',points:null},
   {id:'better',name:'Better',status:'met',points:25000,delta:2000,previous_week:'2026-W40'}
- ]});
+ ]},{minimum:20000});
  assert.match(report,/Zero — 0 \/ 20\.000 \(-20\.000\)/);assert.match(report,/Unknown — Wert unbekannt/);
  assert.match(report,/Better — \+2\.000 2026-W40/);assert.match(report,/Momentaufnahme; kein finales Wochenergebnis/);
  assert.match(donationReportText({week:'2026-W41',members:[]},{language:'en'}),/Point-in-time snapshot; not a final weekly result/);

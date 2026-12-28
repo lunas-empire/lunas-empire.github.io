@@ -1,4 +1,4 @@
-import {memberRides,profileMeasures,profileTiles,profileMeasureDetail,mountOfficerDetail,vsMeasurement} from './officer-details.js';
+import {memberRides,donationMeasure,profileMeasures,profileTiles,profileMeasureDetail,mountOfficerDetail,vsMeasurement} from './officer-details.js';
 import {officerCopy} from './officer-copy.js';
 import {OFFICER_PANELS,localAreas,officerArea,officerNavigation,officerMenu,officerStrip,officerHub,officerIcon,createOfficerTrail,officerPosition,restoreOfficerPosition} from './officer-navigation.js';
 import {searchMarkup,bindOfficerSearch,createOfficerIndex} from './officer-search.js';
@@ -172,6 +172,14 @@ function showOfficerDetail(target,spec,button){
   if(!item||p.member.id!==spec.id)return;
   model=profileMeasureDetail(item,p.member,options);
  }
+ if(spec.kind==='donations'){
+  const weeks=cache.donations?.weeks||[];
+  const member=weeks.find(w=>w.week===spec.week)?.members?.find(m=>m.id===spec.id);
+  if(member){
+   const item=donationMeasure(weeks,member.id,spec.week);
+   model=profileMeasureDetail({...item,inline:true},member,options);
+  }
+ }
  if(!model)return;
  if(button)activeTrail?.push(button);
  dismissDetails(target);
@@ -230,7 +238,7 @@ async function officerDestination(target,action,restoring=false){
  }
  if(action.category&&!restoring){
   if(panel==='donations'&&cache.donationView){cache.donationView.category=action.category;renderDonations(target,'');}
-  if(panel==='vs'&&cache.vsView){cache.vsView.category=action.category;renderVs(target);}
+  if(panel==='vs'&&cache.vsView){cache.vsView.category=action.category;cache.vsView.openGroups=[action.category];renderVs(target);}
  }
  if(panel==='reviews'&&review&&find('#review-list-native')){
   renderReviews(target,'',review);
@@ -580,7 +588,7 @@ async function view(mount,{registrySnapshot=null}={}){
    const [data,summary,operations,gifts]=source.values;cache.ops=operations;cache.vsGifts=gifts;
    if(!data){target.innerHTML=source.notice;return}
    cache.vs=enrichVsWeeks(data);cache.overview=summary;
-   target.innerHTML='<div class="native-vs-week-toolbar"><label>'+(officerLanguage(target.ownerDocument)==='de'?'Woche':'Week')+
+   target.innerHTML='<div class="native-vs-week-toolbar"><h2>VS</h2><label>'+(officerLanguage(target.ownerDocument)==='de'?'Woche':'Week')+
     ' <select id="native-vs-week">'+data.weeks.map(w=>'<option value="'+e(w.week)+'">'+e(w.week)+'</option>').join('')+'</select></label></div>'+
     '<input type="search" id="native-vs-search" aria-label="Spieler suchen" placeholder="Spieler suchen" autocomplete="off"><div id="native-vs-body"></div>';
    if(data.weeks.some(w=>w.week===cache.vsView?.week)){
@@ -616,7 +624,7 @@ async function view(mount,{registrySnapshot=null}={}){
    await controller.load();
   }else if(panel==='donations'){
    cache.donations=await request('/api/donations-intelligence');
-   target.innerHTML='<div class="native-row native-data-heading"><div><h2>Allianzspenden</h2><p class="native-muted">Wöchentliches Forschungsziel · mindestens 20.000 pro Mitglied</p></div>'+
+   target.innerHTML='<div class="native-row native-data-heading"><div><h2>Allianzspenden</h2></div>'+
     '<label>Aufnahmewoche<select id="native-donation-week">'+(cache.donations.weeks||[]).map(w=>'<option value="'+e(w.week)+'">'+e(w.week)+'</option>').join('')+'</select></label></div>'+
     '<div id="native-donations-body"></div>';
    if(cache.donations.weeks?.some(w=>w.week===cache.donationView?.week))target.querySelector('#native-donation-week').value=cache.donationView.week;
@@ -1583,7 +1591,7 @@ function editProfileAbsence(target,id){
  host.querySelector('[name=start_date]')?.focus();
 }
 
-const donationStatus={met:'Ziel erreicht',below:'Unter 20.000',unknown:'Wert unbekannt'};
+
 
 function renderRequirements(target){
  const cfg=cache.requirements;if(!cfg)return;
@@ -1594,7 +1602,7 @@ function renderRequirements(target){
   '<h2>Allianzregeln & Mindestwerte</h2><p>Werte für das private Command Center. Keine automatische Bestrafung oder Änderung historischer Rohdaten.</p></div>'+
   '<form id="native-requirements-save" class="native-requirements-form" data-revision="'+e(cfg.revision)+'">'+
   '<section class="native-requirement-section"><h3>Verpflichtende Mindestpunkte</h3><div class="native-requirement-grid">'+
-   numeric('VS-Duell · pro Tag',cfg.vs_daily_minimum,0,100000000,'vs_daily_minimum','Montag–Samstag · derzeit 3,6 Millionen Punkte')+
+   numeric('VS-Duell · pro Tag',cfg.vs_daily_minimum,0,100000000,'vs_daily_minimum','Montag–Samstag')+
    numeric('Allianzspenden · pro Woche',cfg.donation_weekly_minimum,0,1000000,'donation_weekly_minimum','Nur bestätigte wöchentliche Spenden; nicht täglich')+
   '</div></section>'+
   '<section class="native-requirement-section"><h3>Aktivitäts-Hinweise</h3><div class="native-requirement-grid">'+
@@ -1624,7 +1632,9 @@ function renderDonations(target,query=null,focusSelector=''){
  if(cache.donationView?.week!==week.week)cache.donationView={week:week.week,category:'all',sort:'priority',query:'',limits:{},openGroups:['below']};
  const view=cache.donationView;
  if(query!==null){view.query=String(query);view.limits={}}
- const minimum=cache.donations?.minimum||20000;
+ const minimum=asCount(cache.donations?.minimum);
+ const {lang,format}=detailOptions(target);
+ const t=officerCopy(lang);
  const search=String(view.query||'').trim().toLocaleLowerCase('de-DE');
  const category=['all','below','unknown','met','verified'].includes(view.category)?view.category:'all';
  const groups=[['below','Unter Wochenziel'],['unknown','Wert nicht bestätigt'],['met','Wochenziel erreicht']];
@@ -1632,14 +1642,14 @@ function renderDonations(target,query=null,focusSelector=''){
  const allMembers=(week.members||[]).filter(m=>String(m.name||'').toLocaleLowerCase('de-DE').includes(search));
  const members=allMembers.filter(m=>visibleStates.includes(m.status));
  const previousAvailable=weeks.some(w=>w.week!==week.week&&w.week<week.week);
- const rate=week.verified>0?Math.round(100*week.met/week.verified):null;
+ const rate=asCount(week.verified)>0&&asCount(week.met)!==null&&week.met<=week.verified?Math.round(100*week.met/week.verified):null;
  const compared=(week.members||[]).filter(m=>Number.isSafeInteger(m.delta));
  const previousWeek=compared[0]?.previous_week||null;
  const developmentHtml=compared.length?'<div class="native-donation-development" role="status">'+
   '<strong>Entwicklung'+(previousWeek?' zu '+e(previousWeek):'')+'</strong><span>'+
   compared.filter(m=>m.delta>0).length+' verbessert · '+compared.filter(m=>m.delta<0).length+' gesunken · '+
   compared.filter(m=>m.delta===0).length+' unverändert</span><small>Nur bestätigte Werte derselben ID</small></div>':'';
- const counts={all:(week.members||[]).length,below:week.below||0,unknown:week.unknown||0,met:week.met||0,verified:week.verified||0};
+ const counts={all:Array.isArray(week.members)?week.members.length:'—',below:week.below??'—',unknown:week.unknown??'—',met:week.met??'—',verified:week.verified??'—'};
  const sortPlayers=list=>[...list].sort((a,b)=>{
   if(view.sort==='improvement'){
    const av=Number.isSafeInteger(a.delta)?a.delta:null,bv=Number.isSafeInteger(b.delta)?b.delta:null;
@@ -1654,32 +1664,40 @@ function renderDonations(target,query=null,focusSelector=''){
  });
  const tile=(label,value,extra,state,bad=false)=>'<button type="button" class="native-vs-kpi native-donation-tile '+(state==='unknown'?'unknown':bad?'low':'perfect')+'" data-native-donation-category="'+state+'" aria-pressed="'+(category===state)+'" aria-controls="native-donation-results">'+
   '<span>'+e(label)+'</span><strong>'+e(value)+'</strong><small>'+e(extra)+'</small></button>';
- const person=m=>'<article class="native-donation-person native-donation-person-'+(['below','unknown','met'].includes(m.status)?m.status:'unknown')+'"><div class="native-donation-person-head">'+
-  '<strong>'+e(m.name)+'</strong><small>'+e(m.rank||'?')+'</small><b>'+
-  (m.points===null?'Unbekannt':statValueButton(m.points,m.snapshot_id||week.snapshot_id,m.id,'donations_weekly',m.name))+'</b></div>'+
-  (m.points===null?'<p class="native-muted">Unbekannte Spenden sind keine 0.</p>':
-  '<div class="native-donation-progress" role="progressbar" aria-label="Anteil zum Wochenziel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.min(100,Math.round(m.points/minimum*100))+'">'+
-  '<span style="width:'+Math.min(100,Math.round(m.points/minimum*100))+'%"></span></div>'+
-  '<p class="native-donation-delta">'+(m.difference>=0?'+':'')+numberText(m.difference)+' zum Wochenminimum'+
-  (m.delta!==null?' · '+(m.delta>0?'+':'')+numberText(m.delta)+' zu '+e(m.previous_week):
-  ' · Kein verifizierter Vorwochenvergleich')+'</p>')+
-  '<button type="button" data-native-member="'+e(m.id)+'">Spielerakte & Spendenverlauf ansehen ›</button></article>';
+ const person=m=>{
+  const points=m.status==='unknown'?null:asCount(m.points);
+  const proof=statEvidenceKey(m.snapshot_id||week.snapshot_id,m.id,'donations_weekly');
+  const status=measurementStatus(points,{...m,confirmed:points!==null},lang);
+  const amount=points===null?'—':format(points);
+  const delta=Number.isSafeInteger(m.delta)&&m.previous_week&&points!==null?
+   '<span>Δ '+e(m.previous_week)+' · '+(m.delta>0?'+':'')+format(m.delta)+'</span>':'';
+  const difference=points!==null&&Number.isSafeInteger(m.difference)?
+   '<span>'+t('weeklyGoal')+' · '+(m.difference>0?'+':'')+format(m.difference)+'</span>':'';
+  return '<article class="native-donation-person native-donation-person-'+(['below','unknown','met'].includes(m.status)?m.status:'unknown')+'" data-native-no-translate>'+
+   '<div class="native-donation-person-head">'+
+    (m.id?'<button type="button" class="oc-name" data-native-member="'+e(m.id)+'"><strong><bdi>'+e(m.name)+'</bdi></strong> ›</button>':'<strong>'+e(m.name)+'</strong>')+
+    '<small>'+e(m.rank||'?')+(m.former?' · '+t('archive'):'')+'</small>'+
+    (m.id?'<button type="button" class="oc-amount" data-oc-donation="'+e(m.id)+'" aria-haspopup="dialog" aria-label="'+e(t('donations')+' · '+m.name+' · '+amount)+'">'+amount+' ›</button>':amount)+'</div>'+
+    '<div class="oc-row-notes">'+status+difference+delta+
+     (proof&&m.snapshot_id!==false&&points!==null?'<button type="button" class="native-stat-value-link" data-native-stat-evidence="'+e(proof)+'">'+t('source')+' ↗</button>':'')+
+    '</div></article>';
+ };
  const sortedMembers=sortPlayers(members),resultLimit=Math.max(10,Number(view.limits?.[category])||10),shownMembers=sortedMembers.slice(0,resultLimit);
  const existingSearch=target.querySelector('#native-donation-search');
  const focused=existingSearch===target.ownerDocument?.activeElement;
  const position=focused?existingSearch.selectionStart:null;
  const resultTitle={all:'Spieler nach Ergebnis',below:'Unter Wochenziel',unknown:'Wert nicht bestätigt',met:'Wochenziel erreicht',verified:'Bestätigte Werte'}[category];
- host.innerHTML='<section class="native-vs-brief native-donation-summary" aria-label="Allianzspenden Wochenauswertung">'+
+ const capture=
   '<div class="native-capture-banner '+(week.captured_at?'is-dated':'is-undated')+'">'+
    '<div class="native-capture-banner-main"><small>DATENSTAND · SPENDEN '+e(week.week)+'</small>'+
     '<strong>'+(week.captured_at?'Screenshot-Aufnahme: '+e(formatOfficerTime(week.captured_at)):'Screenshot-Uhrzeit nicht erfasst')+'</strong>'+
     '<span>'+e(week.is_complete?'Vollständige Mitgliederaufnahme':'Teilaufnahme')+
     ' · Der Wert gilt nur zum Aufnahmezeitpunkt</span></div>'+
    '<span class="native-capture-state '+(week.is_complete?'is-final':'is-preliminary')+'">'+
-    (week.is_complete?'Vollständig':'Teilaufnahme')+'</span></div>'+
-  '<div class="native-vs-heading"><div><h3>Wochenauswertung '+e(week.week)+'</h3>'+
-   '<p class="native-muted">Alle Spendenwerte beziehen sich auf diesen Datenstand.</p></div>'+
-   '<span class="native-donation-goal">Ziel '+numberText(minimum)+'</span></div>'+
+    (week.is_complete?'Vollständig':'Teilaufnahme')+'</span></div>';
+ host.innerHTML='<section class="native-vs-brief native-donation-summary" aria-label="Allianzspenden Wochenauswertung">'+
+  '<div class="oc-scoreline" data-native-no-translate><span>'+t('weeklyGoal')+' · <b>'+format(minimum)+'</b></span>'+
+  '<span>'+t('snapshot')+(week.is_complete===true?'':' · '+t('partial'))+'</span></div>'+
   '<div class="native-vs-kpis native-donation-tiles">'+tile('Zielquote',rate===null?'—':rate+'%','Von '+(week.verified??'—')+' bestätigten Werten','verified')+
    tile('Ziel erreicht',week.met,'Bestätigte Spieler','met')+
    tile('Unter Ziel',week.below,'Spieler anzeigen','below',true)+
@@ -1689,7 +1707,7 @@ function renderDonations(target,query=null,focusSelector=''){
   '<div class="native-vs-report-actions native-donation-report-actions"><button type="button" data-native-donation-copy-report>'+
    (officerLanguage(target.ownerDocument)==='en'?'Copy report':'Bericht kopieren')+'</button><span role="status" aria-live="polite"></span></div>'+
   '<textarea class="native-vs-report-fallback native-donation-report-fallback" readonly hidden aria-label="Berichtstext zum manuellen Kopieren"></textarea>'+
-  '<details class="native-fold native-vs-single-insight"><summary>Hinweise & Datenbasis</summary><div class="native-fold-body"><p class="native-evidence-note">Werte gelten zum Zeitpunkt des Screenshots. '+week.verified+'/'+week.active+
+  '<details class="native-fold native-vs-single-insight"><summary>Hinweise & Datenbasis</summary><div class="native-fold-body">'+capture+'<p class="native-evidence-note">Werte gelten zum Zeitpunkt des Screenshots. '+format(week.verified)+'/'+format(week.active)+
    ' aktive Spieler mit bestätigten Wochenspenden. '+(previousAvailable||compared.length?
    'Vergleiche erscheinen nur bei zwei bestätigten Messpunkten.':
    'Bisher liegt nur eine verlässliche Wochenaufnahme vor – kein erfundener Vorwochenvergleich.')+'</p></div></details>'+
@@ -1708,7 +1726,7 @@ function renderDonations(target,query=null,focusSelector=''){
     (shownMembers.length<sortedMembers.length?'<button type="button" data-native-donation-more-group="'+category+'">Weitere Spieler</button>':'')+'</div></div>'+
     (!members.length?'<p class="native-muted" data-native-donation-search-empty role="status">Keine Spieler gefunden.</p>':'')+'</div></section>'+
   '<details class="native-fold"><summary>So werden die Spenden bewertet</summary><div class="native-fold-body">'+
-   '<p>Mindestens 20.000 Spenden pro Spieler und Woche. Nur nachweislich erfasste Werte aus „Wöchentliche Spenden“ zählen. Fehlende Werte bleiben unbekannt, ein späterer Messzeitpunkt wird nicht erfunden.</p>'+
+   '<p data-native-no-translate>'+t('weeklyGoal')+' · '+format(minimum)+'</p>'+
    '<p>Die Aufnahme stellt einen Zeitpunkt innerhalb der angegebenen Woche dar; eine noch nicht abgeschlossene Woche ist keine endgültige Leistungsbewertung. Es werden bewusst keine täglichen Spendenwerte erzeugt.</p></div></details></section>';
  localizeOfficerTree(host);
  if(focused){const input=target.querySelector('#native-donation-search');input.focus();if(position!==null)input.setSelectionRange(position,position)}
@@ -1737,7 +1755,9 @@ function renderVs(target){
  const policy=cache.vs.policy||{};
  if(cache.vsView?.week!==week.week)target.querySelector('#native-vs-search').value='';
  if(cache.vsView?.week!==week.week)cache.vsView={week:week.week,day:-1,category:'all',sort:cache.vsView?.sort||'priority',query:'',limits:{},openGroups:[]};
- const enUi=officerLanguage(target.ownerDocument)!=='de';
+ const {lang,format}=detailOptions(target);
+ const t=officerCopy(lang);
+ const enUi=lang!=='de';
  const layout=renderVsOverview(week,policy,{esc:e,numberText,formatTime:formatOfficerTime,language:officerLanguage(target.ownerDocument),view:cache.vsView});
  if(week.weeklyFallback&&!layout.dayTiles&&!layout.groupsHtml){
   host.innerHTML='<section class="native-vs-brief native-vs-v39" aria-label="'+(enUi?'Alliance duel weekly top 20':'VS-Wochenrang 1–20')+'">'+layout.freshness+layout.fallbackHtml+'</section>';
@@ -1752,30 +1772,27 @@ function renderVs(target){
   participationWarnings>0?(enUi?participationWarnings+' members have too few active days with complete data.':participationWarnings+' Spieler mit zu wenigen aktiven Tagen bei vollständiger Erfassung.'):null,
   policy.shield_reminder_saturday?(enUi?'Saturday shield: remind manually; not automatically verified.':'Samstag: Schildpflicht manuell erinnern (nicht automatisch geprüft).'):null
  ].filter(Boolean);
- const met=week.metPlayerDays??0,scope=week.scopePlayerDays??0,attainment=scope>0?Math.round(100*met/scope):null;
+ const met=asCount(week.metPlayerDays),scope=asCount(week.scopePlayerDays),attainment=scope>0&&met!==null&&week.verifiedDays>0?Math.round(100*met/scope):null;
  const affected=week.affectedMembers??(week.members||[]).filter(p=>p.failed>0).length;
  const kpi=(label,value,kind,filter,detail)=>'<button type="button" class="native-vs-kpi '+kind+'" data-native-vs-kpi-filter="'+filter+'"><span>'+e(label)+'</span><strong>'+e(value)+'</strong><small>'+e(detail)+'</small></button>';
  host.innerHTML='<section class="native-vs-brief native-vs-v39" aria-label="'+(enUi?'Alliance duel weekly data':'VS-Wochendaten')+'">'+
-  layout.freshness+
-  '<div class="native-vs-compact-top">'+
-   '<span>'+(enUi?'Daily minimum':'Tagesziel')+' · <b>'+e(numberText(week.threshold))+'</b></span>'+
-   '<div class="native-vs-tools">'+
-    '<button type="button" class="native-vs-tool" data-native-action="review-open">'+
-    'OCR '+e(reviewCount??'—')+'</button>'+
-   '</div></div>'+
+  '<div class="oc-scoreline" data-native-no-translate><span>'+t('dailyGoal')+' · <b>'+format(asCount(week.threshold))+'</b></span>'+
+   '<span>'+t(week.administratively_closed===true&&week.in_game_final===false?'satCutoff':week.state==='final'&&week.in_game_final!==false?'final':'provisional')+'</span></div>'+
   '<div class="native-vs-kpis" aria-label="'+(enUi?'Weekly metrics; activate to filter players':'Wochenkennzahlen; zum Filtern aktivieren')+'">'+
-    kpi(enUi?'Goal attainment':'Zielerreichung',attainment===null?'—':attainment+'%','perfect','all',met+' / '+scope+(enUi?' player-days':' Spieler-Tage'))+
+    kpi(enUi?'Goal attainment':'Zielerreichung',attainment===null?'—':attainment+'%','perfect','all',format(met)+' / '+format(scope)+(enUi?' player-days':' Spieler-Tage'))+
     kpi(enUi?'Below goal':'Unter Ziel',week.failedDays??'—','low','low',affected+(enUi?' players · tap to filter':' Spieler · zum Filtern tippen'))+
     kpi(enUi?'Perfect 6/6':'6/6 erreicht',week.perfect??'—','perfect','met',enUi?'complete weekly results':'vollständige Wochenergebnisse')+
     kpi(enUi?'Unclear':'Unklar',week.unknownDays??'—','unknown','unknown',enUi?'unknown is not zero':'unbekannt ist nicht 0')+
   '</div>'+
+  '<div class="native-vs-tools oc-checks" data-native-no-translate>'+
+    '<button type="button" class="native-vs-tool" data-native-action="review-open">'+t('reviews')+' · '+format(asCount(reviewCount))+' ›</button></div>'+
   '<details class="native-fold native-vs-single-insight"><summary>'+(enUi?'Notes & data basis':'Hinweise & Datenbasis')+' <b>'+notices.length+'</b></summary><div class="native-fold-body">'+
-   (notices.length?'<ul>'+notices.map(note=>'<li>'+e(note)+'</li>').join('')+'</ul>':'')+
+   layout.freshness+(notices.length?'<ul>'+notices.map(note=>'<li>'+e(note)+'</li>').join('')+'</ul>':'')+
    '<p class="native-muted">'+(enUi?'One member can contribute six below-goal days. Scope: ':'Ein Spieler kann sechs Unterschreitungen beitragen. Umfang: ')+e(week.scopeMembers??'?')+(enUi?' unique IDs. Raw rows: ':' eindeutige IDs. Originalzeilen: ')+e(week.rawPlayerDays??'?')+(enUi?'; unlinked rows: ':'; davon ohne ID: ')+e(week.unresolvedPlayerDays??'?')+'</p></div></details>'+
-  layout.dayTiles+layout.fallbackHtml+
+  layout.dayTiles+layout.fallbackHtml+layout.groupsHtml+
   renderMemberSignals(cache.vs.weeks,cache.vsGifts,cache.ops,week.week,{language:officerLanguage(target.ownerDocument),esc:e,windowSize:cache.signalRange||4})+
   renderActionCenter(cache.vs.weeks.filter(w=>w.week<=week.week),cache.ops,{range:['2','4','8'].includes(cache.vsReportRange)?cache.vsReportRange:'8',language:officerLanguage(target.ownerDocument),esc:e,numberText})+renderVsHistory(cache.vs.weeks,week.week,{language:officerLanguage(target.ownerDocument),esc:e,numberText})+
-  renderVsLongTermReport(cache.vs.weeks,{...vsReportOptions(),language:officerLanguage(target.ownerDocument),esc:e,numberText,currentWeek:week})+(layout.trendHtml||'')+layout.groupsHtml+
+  renderVsLongTermReport(cache.vs.weeks,{...vsReportOptions(),language:officerLanguage(target.ownerDocument),esc:e,numberText,currentWeek:week})+(layout.trendHtml||'')+
   '<details class="native-fold native-vs-explainer"><summary>'+ (enUi?'How are results assessed?':'Wie werden die Werte bewertet?')+'</summary>'+
    '<p class="native-fold-body native-muted">'+(enUi?'Weekly totals are calculated from six confirmed daily scores. Missing or unclear values are never zero; partial sums remain marked as incomplete.':'Die Wochensumme wird aus sechs bestätigten Tageswerten berechnet. Fehlende oder unklare Tage sind nie automatisch 0; Teilstände bleiben als unvollständig gekennzeichnet.')+'</p></details>'+
   '</section>';
@@ -3472,11 +3489,12 @@ export function initNativeAdmin(mount){
   }
  });
  mount.addEventListener('click',async event=>{
-  const control=event.target.closest?.('[data-oc-metric],[data-oc-history],[data-oc-panel],[data-oc-ride]');
+  const control=event.target.closest?.('[data-oc-metric],[data-oc-donation],[data-oc-history],[data-oc-panel],[data-oc-ride]');
   if(control){
    if(!sessionToken)return;
    const content=mount.querySelector('#native-admin-content');
-   if(control.dataset.ocMetric)showOfficerDetail(content,{kind:'metric',id:cache.currentProfile?.member.id,key:control.dataset.ocMetric},control);
+   if(control.dataset.ocDonation)showOfficerDetail(content,{kind:'donations',id:control.dataset.ocDonation,week:cache.donationView?.week},control);
+   else if(control.dataset.ocMetric)showOfficerDetail(content,{kind:'metric',id:cache.currentProfile?.member.id,key:control.dataset.ocMetric},control);
    else if(control.hasAttribute('data-oc-history'))revealOfficerItem(content.querySelector('[data-native-member-history]'));
    else if(control.dataset.ocPanel)await navigateOfficer(mount,{panel:control.dataset.ocPanel,week:control.dataset.ocWeek},control);
    else if(control.dataset.ocRide)await navigateOfficer(mount,{panel:'train',date:control.dataset.ocRide,slot:Number(control.dataset.ocSlot)||1},control);
@@ -3787,7 +3805,7 @@ export function initNativeAdmin(mount){
    const target=mount.querySelector('#native-admin-content'),state=cache.donationView;
    if(donationControl.hasAttribute('data-native-donation-copy-report')){
     const section=donationControl.closest('.native-donation-summary'),language=officerLanguage(mount.ownerDocument);
-    const week=(cache.donations?.weeks||[]).find(item=>item.week===state.week),value=donationReportText(week,{minimum:cache.donations?.minimum||20000,language});
+    const week=(cache.donations?.weeks||[]).find(item=>item.week===state.week),value=donationReportText(week,{minimum:asCount(cache.donations?.minimum),language});
     try{
      if(!window.navigator?.clipboard?.writeText)throw Error('Clipboard unavailable');
      await window.navigator.clipboard.writeText(value);section.querySelector('.native-donation-report-actions [role=status]').textContent=language==='en'?'Report copied.':'Bericht kopiert.';
