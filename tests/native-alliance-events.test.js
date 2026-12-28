@@ -126,7 +126,9 @@ test('Officer can log Zombie Siege and Marshal Guard recurring runs, preserve De
  assert.equal(posts[1].event_type,'marshall_guard');
  assert.equal(Object.hasOwn(posts[1],'waves'),false,'Marshall should not submit nonexistent wave count');
  await until(()=>!q('#native-record-save'));
- q('[data-native-edit=bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb]').click();
+ q('[data-oc-record=bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb]').click();
+ assert.ok(q('.oc-detail[open]'));assert.equal(q('#native-record-save'),null);
+ q('.oc-detail [data-native-edit=bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb]').click();
  form=q('#native-record-save');
  assert.equal(form.dataset.id,'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb');
  assert.equal(form.elements.namedItem('waves').value,'19');

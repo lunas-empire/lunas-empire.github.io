@@ -3114,3 +3114,25 @@ html:has(.oc-detail[open]){overflow:hidden}
  #native-officer-root .oc-workspace .native-train-history-filters{display:grid;grid-template-columns:minmax(0,1fr)}
  #native-officer-root .oc-workspace .native-train-history-filters input{inline-size:100%}
 }
+
+/* Operations and reports */
+#native-officer-root .oc-workspace .oc-report-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin-block:.6rem 1rem}
+#native-officer-root .oc-workspace :is(.oc-report-link,.oc-upcoming,.native-event-summary button[data-oc-record]){
+ display:grid;gap:4px;padding:.7rem;text-align:start;white-space:normal;overflow-wrap:anywhere;line-height:1.4
+}
+#native-officer-root .oc-workspace .oc-report-link strong,#native-officer-root .oc-workspace .oc-upcoming{color:var(--color-action);font-size:1.0625rem}
+#native-officer-root .oc-workspace .oc-upcoming{width:100%;margin-bottom:.75rem}
+#native-officer-root .oc-workspace .oc-notes{white-space:pre-wrap;overflow-wrap:anywhere}
+#native-officer-root .oc-workspace .native-weekly-report pre{white-space:pre-wrap;overflow-wrap:anywhere;border:0;padding:.5rem}
+#native-officer-root .oc-workspace .native-weekly-report textarea[hidden]{display:none}
+#native-officer-root .oc-workspace .native-operational-item button[data-oc-record]{white-space:normal;overflow-wrap:anywhere;font-size:1rem}
+#native-officer-root .oc-workspace .native-operational-item button[data-oc-record] strong{color:var(--color-action)}
+#native-officer-root .oc-workspace :is(.native-operational-item,.native-event-summary,.native-event-history-row,.oc-upcoming) small{font-size:.875rem;line-height:1.4}
+#native-officer-root .oc-workspace .native-event-summary button[data-oc-record]{min-width:0;box-shadow:none;padding:.4rem}
+#native-officer-root .oc-workspace .native-event-panel .native-event-next{width:100%;white-space:normal;overflow-wrap:anywhere;text-align:start}
+#native-officer-root .oc-workspace .native-operational-item .native-task-check{max-width:38%;white-space:normal}
+
+#native-officer-root .oc-workspace .native-operations-calendar>summary{display:flex;flex-flow:column;align-items:flex-start;justify-content:center;gap:4px}
+#native-officer-root .oc-workspace .native-operations-calendar>summary small{font-size:.875rem;line-height:1.35}
+#native-officer-root .oc-workspace .oc-report-links+.native-row-actions{display:flex;flex-wrap:wrap;gap:8px}
+#native-officer-root .oc-workspace .native-weekly-report [role=status]:empty{display:none}

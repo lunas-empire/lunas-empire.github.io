@@ -101,6 +101,10 @@ export function searchRecords(data={},language='de'){
     if(!task.id||['done','completed','cancelled'].includes(task.status))continue;
     add('task:'+task.id,task.title,[t('tasks'),task.due_date].filter(Boolean).join(' · '),terms.tasks,{panel:'tasks',record:task.id},92);
   }
+  for(const entry of list(data.ops?.events)){
+    const label=({marshall_guard:'Marshall Guard',zombie_siege:'Zombie Siege',desert_storm:'Desert Storm'})[entry.event_type];
+    if(entry.id&&label&&validDate(entry.event_date))add('event:'+entry.id,label,entry.event_date+' · '+t('events'),terms.events,{panel:'events',record:entry.id},92);
+  }
   return items;
 }
 export function searchOfficer(records,query){

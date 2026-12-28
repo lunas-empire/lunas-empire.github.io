@@ -35,12 +35,12 @@ test('Operations calendar keeps planned observations and actual completions sepa
 test('Operations calendar links only actual train/event records and warns without inventing completion',()=>{
  const html=renderOperationsCalendar(operations,trains,{numberText:String});
  const dom=new JSDOM(html),doc=dom.window.document;
- assert.equal(doc.querySelector('[data-native-train="2026-11-18"]').textContent,'Zug öffnen');
- assert.equal(doc.querySelector('[data-native-edit="event-open"]').textContent,'Eintrag öffnen');
+ assert.equal(doc.querySelector('[data-oc-ride="2026-11-18"]').textContent,'Zug öffnen');
+ assert.equal(doc.querySelector('[data-oc-record="event-open"]').textContent,'Eintrag öffnen');
  assert.match(doc.body.textContent,/Nachweis fällig/);
  assert.match(doc.body.textContent,/Abwesenheit\(en\) ohne Ersatz/);
  assert.match(doc.body.textContent,/Beobachtung · kein Abschluss/);
- assert.equal(doc.querySelectorAll('[data-native-edit="event-done"]').length,1);
+ assert.equal(doc.querySelectorAll('[data-oc-record="event-done"]').length,1);
  assert.doesNotMatch(html,/undefined/);
  dom.window.close();
 });

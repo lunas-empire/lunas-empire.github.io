@@ -143,6 +143,41 @@ function personLink(id,name,esc){
  return id?`<button type="button" class="oc-person" data-native-member="${esc(id)}"><bdi>${esc(name)}</bdi> ›</button>`:`<bdi>${esc(name)}</bdi>`;
 }
 
+export function recordDetail(operations,{area,id},{lang,esc,doc,format}){
+ if(!['tasks','absences','events'].includes(area))return null;
+ const item=list(operations?.[area]).find(row=>row.id===id);
+ const t=officerCopy(lang);
+ if(!item)return {title:t(area),body:statusLabel('unavailable',lang)};
+ const person=key=>list(operations.members).find(row=>row.id===item[key]);
+ const date=value=>esc(formatPeriod(value,doc)||'—');
+ const field=(key,value)=>`<div class="oc-item"><small>${t(key)}</small><strong>${value}</strong></div>`;
+ const who=(label,key)=>{
+  const row=person(key);
+  return field(label,row?personLink(row.id,row.name,esc):item[key]?statusLabel('unavailable',lang):t('open'));
+ };
+ let title,body;
+ if(area==='tasks'){
+  title=item.title;
+  const state=['open','done','in_progress','blocked'].includes(item.status)?item.status:'unknown';
+  const priority=['normal','high','urgent','low'].includes(item.priority)?item.priority:'unknown';
+  body=field('tasks',t(state))+(item.due_date?field('due',date(item.due_date)):'')+
+   who('assignee','assignee_id')+field('priority',t(priority));
+ }else if(area==='absences'){
+  title=t('absence');
+  body=who('away','member_id')+field('period',date(item.start_date)+' – '+date(item.end_date));
+ }else{
+  title=({marshall_guard:'Marshall Guard',zombie_siege:'Zombie Siege',desert_storm:'Desert Storm'})[item.event_type]||t('events');
+  const state=({scheduled:'planned',completed:'finished',failed:'failed',cancelled:'cancelled'})[item.outcome]||'unconfirmed';
+  body=field(state,date(item.event_date))+who('assignee','lead_id')+
+   field('Level',format(item.level))+(item.event_type==='zombie_siege'?field('waves',format(item.waves)):'')+field('attendance',format(item.attendance));
+ }
+ body+=who('substitute','substitute_id');
+ const note=item.description||item.notes||item.note;
+ if(note)body+='<p class="oc-notes" dir="auto">'+esc(note)+'</p>';
+ body+='<div class="native-row-actions"><button type="button" class="native-game-primary" data-native-edit="'+esc(item.id)+'">'+t('edit')+'</button></div>';
+ return {title,subtitle:area==='absences'?'':t(area),body};
+}
+
 export function rideDetail(trains,sheet,{date,slot},{lang,esc,doc,absent,tracked}){
  const t=officerCopy(lang);
  if(!trains||![1,2].includes(slot))return null;
