@@ -248,7 +248,17 @@ async function officerDestination(target,action,restoring=false){
   if(control)control.click();
   else if(jump==='history')revealOfficerItem(find('.native-train-history'));
  }
- if(panel==='train'&&action.date)revealOfficerItem(find('.native-train-history'));
+ if(panel==='train'&&cache.trains&&(jump==='vip'||isIsoTrainDate(action.date))&&find('.native-train-history')){
+  const date=action.date||'';
+  trainHistoryFilters={member:'',date};
+  find('#native-train-history-date').value=date;
+  find('#native-train-history-member').value='';
+  updateTrainHistoryResults(target);
+  const slot=action.slot===2?'2':'1';
+  const matches=[...target.querySelectorAll('.native-train-legacy [data-native-train],.native-train-legacy [data-native-vip-date],.native-train-legacy [data-oc-vip-date]')];
+  const entry=date&&matches.find(el=>(el.dataset.nativeTrain||el.dataset.nativeVipDate||el.dataset.ocVipDate)===date&&(el.dataset.trainSlot||'1')===slot);
+  revealOfficerItem(entry?.closest('.native-train-item')||entry||find('.native-train-history'));
+ }
  if(jump==='compare'&&!cache.cohortOpen)find('[data-native-cohort-open]')?.click();
  const selector={former:'.native-members-archive',vsHistory:'.native-vs-longterm-fold',
    donationHistory:'.native-donation-history',insights:'#native-event-insight-body',
@@ -1901,7 +1911,7 @@ function trainTimelineButton(item,lang){
  const dateLabel=date=>isIsoTrainDate(date)?new Intl.DateTimeFormat(english?'en-GB':'de-DE',{timeZone:'Europe/Berlin',weekday:'long'}).format(new Date(date+'T12:00:00Z'))+' · '+date:String(date||translateOfficerText('Datum unbekannt',lang));
  const dice=item.kind==='dice',date=item.date,entry=item.entry;
  const vip=item.kind==='vip';
- if(vip&&entry.slot===2)return '<div class="native-train-timeline-row"><span>'+e(dateLabel(date))+'</span><span>VIP 2</span><strong data-native-no-translate>'+e(entry.vip_name||vipLabel(entry,date))+'</strong></div>';
+ if(vip&&entry.slot===2)return '<div class="native-train-timeline-row" data-oc-vip-date="'+e(date)+'" data-train-slot="2"><span>'+e(dateLabel(date))+'</span><span>VIP 2</span><strong data-native-no-translate>'+e(entry.vip_name||vipLabel(entry,date))+'</strong></div>';
  const kind=vip&&entry.slot===1?'VIP 1':vip?vipText('VIP-Fahrgast'):dice?'Dice Game':entry.slot?'Train '+entry.slot:trainWord('Zugfahrt','Train ride');
  const state=vip?vipLabel(entry,date):dice?trainWord('Gewinner','Winner'):(entry.status==='completed'?trainWord('Gefahren','Completed'):entry.status==='cancelled'?trainWord('Abgesagt','Cancelled'):entry.status==='planned'?trainWord('Geplant','Planned'):trainWord('Offen','Unresolved'));
  const name=vip?(entry.vip_name||vipLabel(entry,date)):dice?entry.winner_name:entry.driver||trainWord('Noch kein Fahrer eingetragen','No driver registered yet');
