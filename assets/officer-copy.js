@@ -17,6 +17,13 @@ const labels={
   shortcuts:'Schnellzugriff', noDriver:'Fahrer offen', plan:'Zugplanung', absence:'Abwesenheit', settings:'Einstellungen',
 };
 const rows={
+  assigned:"Vergeben|Assigned|Призначено|割り当て済み|Attribué|Assegnato|Ditugaskan|تم التعيين|배정됨|Tilldelad|Atribuído|Toegewezen|มอบหมายแล้ว|បានចាត់តាំង|Naitalaga",
+  completed:"Gefahren|Completed|Завершено|運行済み|Effectué|Completato|Selesai|اكتملت الرحلة|운행 완료|Genomförd|Concluído|Voltooid|เดินรถแล้ว|បានបញ្ចប់|Natapos",
+  cancelled:"Abgesagt|Cancelled|Скасовано|中止|Annulé|Annullato|Dibatalkan|ملغى|취소됨|Inställd|Cancelado|Geannuleerd|ยกเลิก|បានលុបចោល|Kinansela",
+  planned:"Geplant|Planned|Заплановано|予定|Prévu|Pianificato|Direncanakan|مخطط|예정|Planerad|Planeado|Gepland|วางแผนแล้ว|បានគ្រោងទុក|Nakaplano",
+  vacant:"Unbesetzt|Unassigned|Вільно|空席|Non attribué|Non assegnato|Belum diisi|غير مخصص|미배정|Ledig|Não atribuído|Onbezet|ไม่มีผู้รับ|ទំនេរ|Walang nakatalaga",
+  suggestion:"Vorschlag|Suggestion|Пропозиція|候補|Suggestion|Proposta|Saran|اقتراح|추천|Förslag|Sugestão|Voorstel|ข้อเสนอแนะ|សំណើ|Mungkahi",
+  ride:"Zugfahrt|Train ride|Поїздка|列車の運行|Trajet|Corsa|Perjalanan kereta|رحلة القطار|열차 운행|Tågresa|Viagem de comboio|Treinrit|เที่ยวรถไฟ|ជើងរថភ្លើង|Biyahe sa tren",
   dailyGoal:"Tagesziel|Daily goal|Денна ціль|日次目標|Objectif du jour|Obiettivo giornaliero|Target harian|الهدف اليومي|일일 목표|Dagsmål|Meta diária|Dagdoel|เป้าหมายรายวัน|គោលដៅប្រចាំថ្ងៃ|Pang-araw-araw na target",
   weeklyGoal:"Wochenziel|Weekly goal|Тижнева ціль|週間目標|Objectif hebdomadaire|Obiettivo settimanale|Target mingguan|الهدف الأسبوعي|주간 목표|Veckomål|Meta semanal|Weekdoel|เป้าหมายรายสัปดาห์|គោលដៅប្រចាំសប្តាហ៍|Lingguhang target",
   snapshot:"Momentaufnahme|Snapshot|Знімок|記録時点|Instantané|Istantanea|Data saat dicatat|لقطة وقت التسجيل|기록 시점|Ögonblicksbild|Registo pontual|Momentopname|ข้อมูล ณ เวลาที่บันทึก|ទិន្នន័យពេលថត|Tala sa oras ng pagkuha",

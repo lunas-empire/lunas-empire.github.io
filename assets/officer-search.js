@@ -71,7 +71,10 @@ export function searchRecords(data={},language='de'){
   const passengers=new Map(vips.map(v=>[v.ride_date+'|'+(v.slot||1),v]));
   const rides=new Map();
   const validDate=date=>/^\d{4}-\d\d-\d\d$/.test(date);
-  for(const trip of list(trains.calendar))if(validDate(trip.date))rides.set(trip.date+'|1',{...trip,...trip.entry,slot:1});
+  for(const trip of list(trains.calendar))if(validDate(trip.date)){
+    rides.set(trip.date+'|1',{...trip,...trip.entry,slot:1});
+    if(trip.second)rides.set(trip.date+'|2',{date:trip.date,type:trip.type,...trip.second,slot:2});
+  }
   for(const trip of list(trains.history))if(validDate(trip.date))rides.set(trip.date+'|'+(trip.slot||1),trip);
   for(const vip of vips)if(validDate(vip.ride_date)&&!rides.has(vip.ride_date+'|'+(vip.slot||1)))rides.set(vip.ride_date+'|'+(vip.slot||1),{date:vip.ride_date,slot:vip.slot||1});
   for(const [key,trip] of rides){

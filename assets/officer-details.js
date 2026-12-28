@@ -81,7 +81,8 @@ export function profileMeasures(person,journeys,day){
   {key:'vs',value:current?.partial??null,period:current?.period,status:current?.status||'missing',
     provisional:current?.provisional,count:current?.confirmed,items:vs},
   {key:'donations',value:gift?.value??null,period:gift?.period,status:gift?.status||'missing',items:gifts},
-  trip('train',journeys.rides.filter(row=>(row.status==='completed'||row.assignment_status==='completed')&&row.date<=day),journeys.ridesKnown,'date'),
+  {...trip('train',journeys.rides.filter(row=>row.status==='completed'&&row.linked!==false&&row.date<=day),journeys.ridesKnown,'date'),
+    items:journeys.rides.filter(row=>['completed','assigned','planned'].includes(row.status)&&row.linked!==false)},
   trip('vip',journeys.vipRides.filter(row=>row.ride_date<=day&&row.vip_status!=='cancelled'),journeys.vipKnown,'ride_date')
  ];
 }
@@ -113,7 +114,7 @@ export function profileMeasureDetail(item,member,{lang,doc,esc,format}){
    const date=row.ride_date||row.date;
    return `<button type="button" class="oc-item" data-oc-ride="${esc(date)}" data-oc-slot="${row.slot===2?2:1}">
     <time datetime="${esc(date)}">${esc(formatPeriod(date,doc))}</time>
-    <b>${item.key==='vip'?'VIP':t('driver')} · ${row.slot===2?2:1} ›</b></button>`;
+    <b>${item.key==='vip'?'VIP':t('driver')+' · '+t(row.status)} · ${row.slot===2?2:1} ›</b></button>`;
   }
   const old=item.items.slice(i+1).find(x=>x.period!==row.period);
   const vs=item.key==='vs';
@@ -135,6 +136,57 @@ export function profileMeasureDetail(item,member,{lang,doc,esc,format}){
    </section>`;
  }).join('');
  return {title:label,subtitle:member.name,body:body||statusLabel(item.value===0?'confirmed':item.status,lang)+(item.value===0?' · 0':'')};
+}
+
+function personLink(id,name,esc){
+ if(!name)return '—';
+ return id?`<button type="button" class="oc-person" data-native-member="${esc(id)}"><bdi>${esc(name)}</bdi> ›</button>`:`<bdi>${esc(name)}</bdi>`;
+}
+
+export function rideDetail(trains,sheet,{date,slot},{lang,esc,doc,absent,tracked}){
+ const t=officerCopy(lang);
+ if(!trains||![1,2].includes(slot))return null;
+ const calendar=list(trains.calendar).find(row=>row.date===date);
+ const row=list(trains.history).find(row=>row.date===date&&(row.slot||1)===slot)
+   ||(slot===2?calendar?.second:calendar?.entry);
+ const sheetRow=sheet?.model?.upcoming?.find(day=>day.date===date)?.slots?.[slot-1];
+ const vip=list(trains.vip_passengers).find(row=>row.ride_date===date&&(row.slot||1)===slot)
+   ||(slot===1&&calendar?.vip_status?calendar:row?.vip_status?row:null);
+ const allowed=slot===1||trains.train_slots===2&&date>='2026-12-09';
+ const members=list(trains.members);
+ const known=id=>members.find(m=>m.id===id);
+ const driverId=row?.linked!==false&&row?.member_id||null;
+ const driver=row?.driver||known(driverId)?.name||row?.original_name;
+ const status=row?.status;
+ const state=['assigned','cancelled','completed','planned'].includes(status)?t(status):'';
+ const conflict=row?.linked===false||sheet?.model?.upcoming?.find(d=>d.date===date)?.legacyConflicts||
+   driverId&&sheetRow?.member?.id&&driverId!==sheetRow.member.id;
+ const away=driverId&&status!=='cancelled'&&absent?.(driverId,date);
+ const proposal=sheetRow?.source||sheetRow?.expected?.name;
+ const rider=vip?.vip_status==='selected'&&vip.vip_member_id;
+ const vipSupported=tracked(date)&&(slot===1||date>='2026-12-22'&&trains.vip_slots===2);
+ const vipEdit=trains.vip_slots===2?date===trains.today&&sheet?.model&&!sheet.stale&&sheet.today===date?
+   'data-oc-vip-editor="'+slot+'"':'':slot===1?'data-native-vip-date="'+esc(date)+'"':'';
+ const title=t('ride')+' · '+slot,subtitle=formatPeriod(date,doc);
+ if(!row&&!vip&&!calendar&&!sheetRow)return {title,subtitle,body:statusLabel('unavailable',lang)};
+ const edit=(attrs,label)=>`<button type="button" ${attrs}>${label} · ${t('edit')}</button>`;
+ const body=`<section class="oc-period" data-oc-driver="${slot}">
+  <small>${t('driver')} · ${state||t('unknown')}</small>
+  <div>${driver?personLink(driverId,driver,esc):statusLabel('missing',lang)}</div>
+  ${conflict?statusLabel('pending',lang):''} ${away?'<strong class="native-timetable-warning">'+t('away')+'</strong>':''}
+  ${proposal&&proposal!==driver?'<p>'+t(sheetRow?.source?'plan':'suggestion')+' · <bdi>'+esc(proposal)+'</bdi></p>':''}
+ </section>
+ ${vipSupported||vip?'<section class="oc-period" data-oc-passenger="'+slot+'"><small>VIP '+slot+'</small><div>'+
+   (rider?personLink(rider,vip.vip_name||known(rider)?.name,esc):vip?.vip_status==='unassigned'?t('vacant'):statusLabel('missing',lang))+'</div></section>':''}
+ <div class="native-row-actions">
+  ${allowed&&members.length?edit('data-native-train="'+esc(date)+'" data-train-slot="'+slot+'"',t('driver')):''}
+  ${vipSupported&&vipEdit?edit(vipEdit,'VIP '+slot):''}
+ </div>
+ <details><summary>${t('source')}</summary><p><bdi>${esc(date)}</bdi> · ${t('ride')} ${slot}</p>
+  ${row?.original_name?'<p>'+t('original')+' · <bdi>'+esc(row.original_name)+'</bdi></p>':''}
+  ${row?.source?'<p>'+esc(row.source)+'</p>':''}
+ </details>`;
+ return {title,subtitle,body};
 }
 
 export function mountOfficerDetail(target,model,lang,esc,close){

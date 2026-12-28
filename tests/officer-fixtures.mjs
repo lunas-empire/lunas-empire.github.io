@@ -96,7 +96,15 @@ export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',
    if(typeof payload==='function')return route.fulfill(await payload(req,url));
    return route.fulfill({json:payload===undefined?{}:payload});
   }
-  if(url.origin===new URL(base).origin&&req.method()==='GET')return route.continue();
+  if(url.origin===new URL(base).origin&&req.method()==='GET'){
+   // Exclude the historical, published dice roster from synthetic UI captures.
+   if(url.pathname==='/assets/dice-winners.js'){
+    const response=await route.fetch();
+    const body=(await response.text()).replace(/export const HISTORY=\[[\s\S]*?\]\.map\(/,'export const HISTORY=[].map(');
+    return route.fulfill({response,body});
+   }
+   return route.continue();
+  }
   errors.push('Unmocked remote '+url.hostname);return route.abort();
  });
  await page.goto(base+'#admin',{waitUntil:'domcontentloaded'});

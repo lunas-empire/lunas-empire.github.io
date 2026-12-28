@@ -26,6 +26,11 @@ try{
  await p.waitForSelector('dialog.oc-detail',{state:'detached'});
  await p.click('[data-oc-metric="vip"]');await p.click('[data-oc-ride="2026-12-27"][data-oc-slot="2"]');
  await visible('.native-train-history[open]');assert.equal(await p.inputValue('#native-train-history-date'),'2026-12-27');
+ await visible('.oc-detail [data-oc-passenger="2"]');
+ assert.equal((await p.textContent('[data-oc-passenger="2"] .oc-person')).trim(),'Test Nordlicht ›');
+ await p.click('[data-oc-close]');await visible('[data-oc-metric="vip"]');
+ await p.waitForSelector('.oc-detail [data-oc-ride]');
+ await p.keyboard.press('Escape');await p.waitForSelector('.oc-detail',{state:'detached'});
  await home();await button('train-today');await visible('#native-train-body');await home();
  await button('vs-open');await visible('.native-vs-kpis');await home();await button('donations-open');await visible('.native-donation-tiles');await home();
  for(const name of ['alliance','reports','more']){await p.click('.native-primary-tab[data-officer-tab="'+name+'"]');await visible('.oc-hub');await home()}

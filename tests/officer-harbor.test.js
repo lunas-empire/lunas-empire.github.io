@@ -157,7 +157,8 @@ test('Member ride counts retain both slots on a date and exclude unrelated and c
  const p={rides:[roster.history[0]],vip_rides:[{ride_date:day},{ride_date:'2026-12-27'}]};
  const trips=memberRides(p,roster,'m1');
  assert.deepEqual(trips.vipRides.map(v=>v.slot),[1,2]);
- assert.deepEqual(profileMeasures(p,trips,day).map(x=>x.value),[null,null,2,2]);
+ assert.deepEqual(profileMeasures(p,trips,day).map(x=>x.value),[null,null,1,2],'an assignment is not proof of a completed ride');
+ assert.equal(profileMeasures(p,trips,day)[2].items.length,2,'retain the assigned ride in details');
  assert.deepEqual(profileMeasures({},memberRides({},null,'m1'),day).map(x=>x.value),[null,null,null,null]);
 });
 
@@ -198,4 +199,23 @@ test('Donation reports represent absent counts and an explicitly disabled goal i
  const {donationReportText}=await import('../assets/officer-reports.js');
  assert.match(donationReportText({week:'2026-W53'},{minimum:0}),/Wochenziel: 0 .*Ziel erreicht: —\/—/);
  assert.match(donationReportText({week:'2026-W53',met:0,verified:0},{minimum:null}),/Wochenziel: — .*Ziel erreicht: 0\/0/);
+});
+
+test('Ride details keep saved occupants, assignments, draft suggestions and VIP write paths separate',async()=>{
+ const {rideDetail}=await import('../assets/officer-details.js');
+ const rows=[1,2].map(slot=>({date:day,slot,member_id:'d'+slot,driver:'D'+slot,status:'assigned',assignment_status:'completed'}));
+ const passengers=[1,2].map(slot=>({ride_date:day,slot,vip_status:'selected',vip_member_id:'v'+slot,vip_name:'V'+slot}));
+ const trains={today:day,history:rows,train_slots:2,vip_slots:2,vip_passengers:passengers,members:[{id:'d2'}]};
+ const options={lang:'en',esc:String,tracked:()=>true,absent:id=>id==='d2'};
+ const sheet={today:day,model:{upcoming:[{date:day,slots:[{}, {expected:{name:'Suggestion'}}]}]}};
+ const detail=()=>rideDetail(trains,sheet,{date:day,slot:2},options).body;
+ assert.match(detail(),/data-native-member="d2"/);assert.match(detail(),/data-native-member="v2"/);
+ assert.doesNotMatch(detail(),/data-native-member="[dv]1"|Completed/);
+ assert.match(detail(),/Assigned/);assert.match(detail(),/Suggestion/);
+ assert.match(detail(),/data-oc-vip-editor="2"/);
+ sheet.stale=true;rows[1].linked=false;
+ assert.doesNotMatch(detail(),/data-oc-vip-editor|data-native-vip-date|data-native-member="d2"/);
+ assert.match(detail(),/data-oc-driver="2"/);
+ const missing=rideDetail(trains,sheet,{date:'2025-01-02',slot:1},options);
+ assert.doesNotMatch(missing.body,/<button/);
 });
