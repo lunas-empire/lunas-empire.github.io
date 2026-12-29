@@ -124,7 +124,7 @@ export function createOfficerTrail(mount,read,restore){
   };
 }
 
-const rememberFilters=['registry-search','native-diplomacy-search','review-search-native',
+const rememberFilters=['registry-search','oc-lw-search','oc-lw-filter','native-diplomacy-search','review-search-native',
   'review-image-native','review-batch-native','review-kind-native','activity-search',
   'native-member-search','native-train-history-member','native-train-history-date'];
 const focusables='button,a,input,select,summary,[tabindex="0"]';
@@ -142,7 +142,7 @@ export function officerPosition(mount,from){
       return el?[[id,el.value]]:[];
     }),
     folds:[...root?.querySelectorAll('details')||[]].map(d=>({
-      key:d.dataset.rank||d.dataset.reviewId||d.id||d.className,open:d.open
+      key:d.dataset.lwRow||d.dataset.lwGroup||d.dataset.rank||d.dataset.reviewId||d.id||d.className,open:d.open
     }))
   };
 }
@@ -160,7 +160,7 @@ export function restoreOfficerPosition(mount,snapshot){
   }
   root.querySelectorAll('details').forEach((el,i)=>{
     const state=snapshot.folds[i];
-    if(state?.key===(el.dataset.rank||el.dataset.reviewId||el.id||el.className))el.open=state.open;
+    if(state?.key===(el.dataset.lwRow||el.dataset.lwGroup||el.dataset.rank||el.dataset.reviewId||el.id||el.className))el.open=state.open;
   });
   const control=snapshot.result!==undefined?
     mount.querySelector('[data-oc-result="'+snapshot.result+'"]')||mount.querySelector('#oc-query'):

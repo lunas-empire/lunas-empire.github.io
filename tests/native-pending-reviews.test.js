@@ -69,8 +69,8 @@ test('pending open posts once and reveals exact case beyond filters and paginati
  assert.equal(calls.filter(c=>c.path==='/api/reviews/open').length,1);
  assert.deepEqual(JSON.parse(calls.find(c=>c.path==='/api/reviews/open').opts.body),{...item,queue:'identities'});
  const card=q('[data-review-id="case-exact"]');assert.equal(card.dataset.scrolled,'true');assert.equal(mount.ownerDocument.activeElement,card.querySelector('summary'));
- assert.match(card.querySelector('.native-review-message').textContent,/case-exact/,'success remains visible in the opened destination');
- assert.match(q('[data-pending-message]').textContent,/case-exact/);assert.equal(q('[data-pending-item]').open,false);
+ assert.match(card.querySelector('.native-review-message').textContent,/Prüffall geöffnet/,'success remains visible in the opened destination');assert.equal(card.dataset.reviewId,'case-exact');
+ assert.match(q('[data-pending-message]').textContent,/Prüffall geöffnet/);assert.doesNotMatch(q('[data-pending-message]').textContent,/case-exact/);assert.equal(q('[data-pending-item]').open,false);
  button.click();assert.equal(calls.filter(c=>c.path==='/api/reviews/open').length,1);
 });
 
@@ -147,7 +147,7 @@ test('acknowledged completion retries only independent readback and never posts 
  q('[data-native-review-resolve="dismiss"]').click();
  await until(()=>!q('[data-review-id="case-exact"]'));
  assert.equal(posts,1);assert.equal(reads,2);
- assert.match(q('#native-review-finished').textContent,/case-exact.*quittiert.*gelesen/);
+ assert.equal(q('#native-review-finished').dataset.completedReview,'case-exact');assert.match(q('#native-review-finished').textContent,/gespeichert und geprüft/);
 });
 
 for(const kind of ['identity','vs_day'])for(const wrongReadback of [false,true])test('evidence-backed manual '+kind+' requires matching saved identity/value: '+wrongReadback,async t=>{
@@ -179,7 +179,7 @@ for(const kind of ['identity','vs_day'])for(const wrongReadback of [false,true])
  await until(()=>reads===1);await new Promise(r=>setTimeout(r,15));
  assert.equal(Boolean(q('[data-review-id="case-exact"]')),wrongReadback);
  if(wrongReadback)assert.match(q('.native-review-message').textContent,/Rücklesekontrolle/);
- else assert.match(q('#native-review-finished').textContent,/case-exact.*quittiert.*gelesen/);
+ else {assert.equal(q('#native-review-finished').dataset.completedReview,'case-exact');assert.match(q('#native-review-finished').textContent,/gespeichert und geprüft/)}
 });
 
 test('logout during completion prevents readback in the next session',async t=>{

@@ -20,9 +20,12 @@ test('Data quality view links every issue to its actual workflow and preserves u
  assert.equal(doc.querySelector('[data-officer-tab="watch"]').textContent.includes('1'),true);
  assert.equal(doc.querySelector('[data-officer-tab="reviews"]').textContent.includes('4'),true);
  assert.equal(doc.querySelector('[data-officer-tab="events"]').textContent.includes('5'),true);
- assert.match(doc.body.textContent,/kein vollständiger Roster/);
+ assert.match(doc.body.textContent,/fehlen möglicherweise Mitglieder/);
  assert.match(doc.body.textContent,/100000 → 250000/);
- assert.match(doc.body.textContent,/active ↔ former/);
+ assert.match(doc.body.textContent,/Aktiv ↔ Archiv/);
+ const day=doc.querySelector('[data-officer-tab=vs]');
+ assert.equal(day.dataset.ocDay,'0');assert.equal(day.dataset.ocCategory,'unknown');assert.equal(day.dataset.ocWeek,'2026-W46');
+ assert.equal(doc.querySelector('.native-quality-sources').closest('details').open,false);
  assert.equal(doc.querySelectorAll('[data-native-member="member-1"]').length,2);
  assert.doesNotMatch(html,/undefined/);
  dom.window.close();
@@ -44,4 +47,12 @@ test('Capture coverage distinguishes zero, missing and different snapshots',asyn
  sources.profile.captured_at='b';dayTotals.pop();
  assert.doesNotMatch(render(),/98 \/ 99|588 \/ 594/);
  assert.match(render(),/Ungeklärt/);
+});
+
+test('Missing sources cannot be rendered as zero, a partial response must not clear concerns',()=>{
+ const partial=new JSDOM(renderDataQuality({coverage:{unmatched_lw:0,open_reviews:null}},null)).window.document;
+ assert.match(partial.querySelector('[data-native-action]').textContent,/Ungeklärt/);
+ assert.equal(partial.querySelector('[data-officer-tab=lwImport] strong').textContent,'0');
+ assert.doesNotMatch(partial.body.textContent,/Prüfung offen · 0|Keine Sprungwerte|undefined|null/);
+ assert.ok(partial.querySelector('[role=status]'));
 });

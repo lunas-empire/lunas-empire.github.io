@@ -59,7 +59,7 @@ test('Native alliance admin log: filter, group, search, reveal all 355 records a
  q('[data-officer-tab=activity]').click();
  await until(()=>q('[data-audit-category=all]'));
  assert.ok(requests.includes('/api/activity?limit=500'));
- assert.match(q('.native-audit-count').textContent,/355 passende Einträge/);
+ assert.match(q('.native-audit-count').textContent,/355 \/ 355/);
  assert.equal(q('[data-audit-category=ocr] small').textContent,'349');
  assert.equal(q('[data-audit-category=access] small').textContent,'1');
  assert.equal(q('.native-audit-group-access').open,true,'First category open');
@@ -68,11 +68,11 @@ test('Native alliance admin log: filter, group, search, reveal all 355 records a
  assert.doesNotMatch(mount.textContent,/NEVER_SHOW_AUTH_SECRET/);
  q('[data-audit-category=access]').click();
  assert.equal(q('[data-audit-category=access]').getAttribute('aria-pressed'),'true');
- assert.equal(q('.native-audit-count').textContent.includes('1 passende Einträge'),true);
+ assert.equal(q('.native-audit-count').textContent.includes('1 / 355'),true);
  assert.equal(q('.native-audit-entry').textContent.includes('Luna'),true);
  q('[data-audit-category=ocr]').click();
- assert.equal(q('.native-audit-count').textContent.includes('349 passende Einträge'),true);
- assert.equal(q('.native-audit-entry').textContent.includes('ocr_alert'),true);
+ assert.equal(q('.native-audit-count').textContent.includes('349 / 355'),true);
+ assert.equal(q('.native-audit-entry').textContent.includes('ocr_alert'),true);assert.doesNotMatch(q('.native-audit-entry summary').textContent,/ocr_alert/);
  assert.equal(q('.native-audit-entry').getAttribute('open'),null);
  const countBefore=mount.querySelectorAll('.native-audit-entry').length;
  assert.equal(countBefore,30);
@@ -85,10 +85,10 @@ test('Native alliance admin log: filter, group, search, reveal all 355 records a
  const search=q('#activity-search');
  search.value='nonexistent member';
  search.dispatchEvent(new win.Event('input',{bubbles:true}));
- assert.match(q('#activity-list').textContent,/Keine passenden Änderungen/);
+ assert.match(q('#activity-list').textContent,/Keine Treffer/);
  assert.equal(q('#activity-search').value,'nonexistent member');
  const restored=q('#activity-search');restored.value='ocr-7';restored.dispatchEvent(new win.Event('input',{bubbles:true}));
- assert.match(q('.native-audit-count').textContent,/passende Einträge/);
+ assert.match(q('.native-audit-count').textContent,/Änderungsprotokoll/);
  assert.ok(mount.querySelectorAll('.native-audit-entry').length>0);
 });
 

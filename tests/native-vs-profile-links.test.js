@@ -167,7 +167,7 @@ test('R5 can choose eligible officers and create a member; codes appear once, wi
   if(path==='/api/member-registry'){
    return Response.json({members:[member],counts:{active:1,former:0,blacklisted:0}});
   }
-  if(path==='/api/officer-access/issue')return Response.json({ok:true,role:'R4',ingame_name:member.name,code:resultCode});
+  if(path==='/api/officer-access/issue')return Response.json({ok:true,role:'R4',ingame_name:member.name,member_id:member.id,officer_id:'issued-synthetic',code:resultCode});
   if(path==='/api/member-registry/create')return Response.json({ok:true,member_id:'new-player'});
   throw Error('Unexpected '+path);
  };

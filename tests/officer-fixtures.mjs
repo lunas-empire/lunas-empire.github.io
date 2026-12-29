@@ -64,13 +64,18 @@ export function fixtures(role='R4'){
   'identity-options':members,'reviews/pending':{items:[],total_pending:0},
   reviews:[{id:'test-case',source_name:'Test Prüfbild',metric:'Mon',category:'vs_uncertain',kind:'vs_day',source_batch:'vs/'+week,status:'open'}],
   session:{authenticated:true,role,reviewWritesEnabled:false},'profile-captures':[],
+  'capture-publication-review':{total_pending:0,member_options:[],items:[]},
+  'capture-publication-review/decisions':{items:[]},
   activity:[{action:'rank_update',actor:'Test Kapitän',at:midnight}],
-  'data-quality':{sources:{vs:{week},profile:{week}},items:[],weeks:[]},
+  'data-quality':{sources:{vs:{week,state:'final'},profile:{week,captured_at:midnight,is_complete:0}},items:[],weeks:[],
+    coverage:{open_reviews:1,unverified_aliases:0,unmatched_lw:0,pending_protocol:0,generic_protocol:0,incomplete_days:[{weekday:0,n:1}]},
+    anomalies:[{member_id:'test-north',metric:'power',previous_value:0,current_value:150,absolute_change:150,percent_change:null}],registry_conflicts:[]},
   'alliance-trends':{weeks:[]},readiness:{batches:[]},'event-insights':{events:[],items:[]},
   'duel-league':{matches:[],snapshots:[]},'opponent-intelligence':{can_register_opponent:true,matches:[{id:'test-duel',iso_week:week,alliance_tag:'XYZ'}],snapshots:[]},
   'officer-access':{accounts:[{id:'test-account',ingame_name:crew[0].name,role,enabled:true,member_id:crew[0].id},
    {id:'test-owner-account',ingame_name:crew[5].name,role:'R5',enabled:true,is_site_owner:true,member_id:crew[5].id}]},
-  'alliance-requirements':{revision,vs_daily_minimum:3600000,donations_weekly_minimum:20000},
+  'alliance-requirements':{revision:7,updated_at:midnight,vs_daily_minimum:3600000,donation_weekly_minimum:20000,
+    min_active_vs_days:5,low_vs_day_warning_count:2,shield_reminder_saturday:true},
   diplomacy:[], 'alliance-analysis':{snapshots:[],requests:[]},'lw-import':{batches:[]}
  };
 }

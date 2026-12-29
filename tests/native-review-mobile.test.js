@@ -90,10 +90,13 @@ test('Protected review workflow requires a screenshot, searchable member and exp
  assert.equal(attached.querySelector('[data-native-review-resolve=approve]').disabled,false);
  const expand=attached.querySelector('[data-native-review-expand]');
  assert.equal(expand.tagName,'BUTTON');
- assert.equal(expand.getAttribute('aria-label'),'Originalbild ansehen');
+ assert.equal(expand.getAttribute('aria-label'),'Bild vergrößern');
  assert.equal(opened.length,0);
  expand.click();
- assert.deepEqual(opened,[['blob:synthetic-review','_blank','noopener,noreferrer']]);
+ assert.deepEqual(opened,[],'private evidence stays in this session');
+ const viewer=q('dialog.oc-evidence');assert.ok(viewer.open);assert.equal(viewer.querySelector('img').src,'blob:synthetic-review');
+ viewer.querySelector('[data-oc-zoom]').click();assert.equal(viewer.querySelector('button').getAttribute('aria-pressed'),'true');
+ viewer.querySelector('[data-oc-proof-close]').click();await wait(()=>!q('dialog.oc-evidence'));
  await wait(()=>attached.querySelector('[data-native-review-pick]'));
  const field=attached.querySelector('[data-native-review-search]');
  field.value='synthetic';
@@ -108,7 +111,7 @@ test('Protected review workflow requires a screenshot, searchable member and exp
  assert.equal(posts[0].evidence_sha,imageHash);
  assert.ok(!('corrected_value' in posts[0]));
  await wait(()=>!q('[data-review-id=case-with-image]'));
- assert.match(q('#native-review-finished').textContent,/case-with-image.*quittiert.*gelesen/);
+ assert.equal(q('#native-review-finished').dataset.completedReview,'case-with-image');assert.match(q('#native-review-finished').textContent,/gespeichert und geprüft/);
  const next=q('[data-review-id=case-no-image]');
  assert.ok(next,'Unresolved review must remain');
  assert.equal(next.open,true,'Next open review is expanded immediately after a confirmed save');
@@ -159,7 +162,7 @@ test('source image verification fails closed for absent headers, SHA tampering a
 });
 
 
-for(const scenario of ['valid','partial-decision','wrong-batch','wrong-value','applied'])test('native source reviews: '+scenario,async t=>{
+for(const scenario of ['valid','partial-decision','wrong-batch','wrong-value','wrong-stage','wrong-decision','applied'])test('native source reviews: '+scenario,async t=>{
  const dom=new JSDOM('<main id="mount"></main>',{url:'https://lunas-empire.github.io/admin/#review'});
  const previous={window:globalThis.window,fetch:globalThis.fetch,FormData:globalThis.FormData,create:URL.createObjectURL,revoke:URL.revokeObjectURL};
  globalThis.window=dom.window;globalThis.FormData=dom.window.FormData;
@@ -168,7 +171,7 @@ for(const scenario of ['valid','partial-decision','wrong-batch','wrong-value','a
  const bytes=Uint8Array.from([1,2,3]);const hash=Buffer.from(await webcrypto.subtle.digest('SHA-256',bytes)).toString('hex');
  const item={batch_id:'batch',row_key:'row',kind:'profile',week:'2026-W44',metric:'donations_weekly',image_sha256:hash,row_y:10,source_archive_id:'archive',proposed_value:null,source_name:'<Synthetic>',source_available:true};
  const members=[{id:'exact-id',name:'Existing member',rank:'R2',status:'archived'}];
- let saved=false;const calls=[];
+ let saved=false,applied=false,reads=0;const calls=[];
  globalThis.fetch=async(url,opts={})=>{
   const u=new URL(url),path=u.pathname;calls.push({path,search:u.search,opts});
   if(path==='/api/native-login')return Response.json({token:'synthetic-source-token',name:'Officer',role:'R4'});
@@ -176,17 +179,23 @@ for(const scenario of ['valid','partial-decision','wrong-batch','wrong-value','a
   if(path==='/api/session')return Response.json({});
   if(path==='/api/reviews'||path==='/api/identity-options'||path==='/api/profile-captures')return Response.json([]);
   if(path==='/api/capture-publication-review')return Response.json({items:saved?[]:Array.from({length:25},(_,i)=>({...item,row_key:i?'row-'+i:'row'})),member_options:members,total_pending:saved?24:50,reviewed_pending_application:saved?1:0});
-  if(path.endsWith('/decisions'))return Response.json({items:saved?[{batch_id:'batch',row_key:'row',chosen_member_id:'exact-id',chosen_value:0,source_sha256:hash,source_row_y:10,reason:'Original visually checked',decided_at:'2026-11-03',stage:scenario==='applied'?'APPLIED':'VERIFIED',name:'Existing member',metric:'donations_weekly'}]:[]});
+  if(path.endsWith('/decisions')){
+   if(saved)reads++;
+   const complete=(applied&&scenario!=='wrong-stage')||(scenario==='applied'&&reads>1);
+   return Response.json({items:saved?[{batch_id:'batch',row_key:'row',chosen_member_id:'exact-id',chosen_value:scenario==='wrong-decision'?9:0,week:item.week,kind:item.kind,
+    source_sha256:hash,source_row_y:10,reason:'Original visually checked',decided_at:'2026-11-03',stage:complete?'APPLIED':'verified_pending_application',
+    name:'Existing member',audit_id:complete?'audit':null,metric:'donations_weekly'}]:[]});
+  }
   if(path.endsWith('/image'))return new Response(bytes,{headers:{'Content-Type':'image/png','X-Evidence-SHA256':hash,'X-Evidence-Row-Y':'10'}});
   if(path.endsWith('/decision')){saved=true;if(scenario==='partial-decision')return Response.json({ok:true});return Response.json({ok:true,state:'verified_pending_application',applied_to_report:false,batch_id:'batch',row_key:'row',member_id:'exact-id',value:0})}
-  if(path.endsWith('/apply'))return Response.json({state:'APPLIED',applied_to_report:true,audit_id:'audit',batch_id:scenario==='wrong-batch'?'other':'batch',row_key:'row',member_id:'exact-id',value:scenario==='wrong-value'?1:0});
+  if(path.endsWith('/apply')){applied=true;return Response.json({state:'APPLIED',applied_to_report:true,audit_id:'audit',batch_id:scenario==='wrong-batch'?'other':'batch',row_key:'row',member_id:'exact-id',value:scenario==='wrong-value'?1:0})}
   throw Error('Unexpected '+path);
  };
  const mount=dom.window.document.querySelector('main');const wait=async fn=>{for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,5))}assert.ok(fn(),'Source UI did not settle')};
  initNativeAdmin(mount);await renderNativeAdmin(mount);mount.querySelector('[name=code]').value='synthetic';mount.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  await wait(()=>mount.querySelector('[data-source-list] details'));
- assert.match(mount.querySelector('[data-source-status]').textContent,/0 OCR open; 50 source reviews/);
- assert.match(mount.querySelector('[data-source-list] summary').textContent,/unbekannt/);
+ assert.match(mount.querySelector('[data-source-status]').textContent,/Prüffälle · 0.*Offene Quellbeobachtungen · 50/);
+ assert.match(mount.querySelector('[data-source-list] summary').textContent,/unbekannt/i);
  assert.equal(mount.querySelector('[data-source-list] summary').querySelector('synthetic'),null);
  mount.querySelector('[data-source-more]').click();await wait(()=>calls.some(c=>c.search.includes('offset=25')));
  await wait(()=>mount.querySelectorAll('[data-source-list] details').length===50);
@@ -203,18 +212,18 @@ for(const scenario of ['valid','partial-decision','wrong-batch','wrong-value','a
  const posted=JSON.parse(calls.find(c=>c.path.endsWith('/decision')).opts.body);assert.equal(posted.value,0);assert.equal(posted.member_id,'exact-id');
  if(scenario==='valid')assert.equal(posted.historical_presence_confirmed,true);
  else assert.ok(!Object.hasOwn(posted,'historical_presence_confirmed'),'no implicit attestation');
- if(scenario==='partial-decision'){await wait(()=>form.querySelector('button').disabled);form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await new Promise(r=>setTimeout(r,20));assert.equal(calls.filter(c=>c.path.endsWith('/decision')).length,1);assert.ok(!card.querySelector('[data-source-message]').textContent.includes('Entscheidung gespeichert'));return}
- await wait(()=>card.querySelector('[data-source-message]').textContent.includes('Entscheidung gespeichert'));
+ if(['partial-decision','wrong-decision'].includes(scenario)){await wait(()=>card.querySelector('[data-source-message]').textContent.includes('nicht vollständig')||card.querySelector('[data-source-message]').textContent.includes('Speicherung nicht bestätigt'));assert.equal(form.querySelector('button').disabled,true);form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await new Promise(r=>setTimeout(r,20));assert.equal(calls.filter(c=>c.path.endsWith('/decision')).length,1);assert.ok(!card.querySelector('[data-source-message]').textContent.includes('Entscheidung gespeichert'));return}
+ await wait(()=>card.querySelector('[data-source-message]').textContent.includes('Entscheidung gespeichert'));assert.equal(reads,1);
  mount.querySelector('[data-source-filters]').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await wait(()=>mount.querySelector('[data-source-decisions] details'));
  const appliedCard=mount.querySelector('[data-source-decisions] details'),applyForm=appliedCard.querySelector('form');
- assert.match(appliedCard.textContent,/exact-id.*Wert: 0/);
+ assert.ok(appliedCard.querySelector('[data-source-meta]').hidden);appliedCard.querySelector('[data-source-origin]').click();assert.equal(appliedCard.querySelector('[data-source-meta]').hidden,false);assert.match(appliedCard.textContent,/exact-id.*Wert: 0/);
  assert.equal(appliedCard.querySelector('select'),null);
  if(scenario==='applied'){assert.equal(applyForm,null);assert.equal(appliedCard.querySelector('[data-source-image]'),null);return}
  assert.equal(applyForm.querySelector('button').disabled,true);
  appliedCard.querySelector('[data-source-image]').click();await wait(()=>appliedCard.querySelector('img'));
  const savedImage=appliedCard.querySelector('img');Object.defineProperty(savedImage,'naturalHeight',{value:100});savedImage.dispatchEvent(new dom.window.Event('load'));
  applyForm.elements.confirmed.checked=true;if(applyForm.elements.rank_confirmed)applyForm.elements.rank_confirmed.checked=true;
- applyForm.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));if(scenario.startsWith('wrong-')){await wait(()=>calls.some(c=>c.path.endsWith('/apply')));await new Promise(r=>setTimeout(r,20));assert.ok(!appliedCard.querySelector('[data-source-message]').textContent.includes('vom Server'));assert.equal(applyForm.querySelector('button').disabled,true);applyForm.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));assert.equal(calls.filter(c=>c.path.endsWith('/apply')).length,1);return}await wait(()=>appliedCard.querySelector('[data-source-message]').textContent.includes('vom Server bestätigt'));
+ applyForm.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));if(scenario.startsWith('wrong-')){await wait(()=>calls.some(c=>c.path.endsWith('/apply')));await new Promise(r=>setTimeout(r,20));assert.ok(!appliedCard.querySelector('[data-source-message]').textContent.includes('gespeichert und geprüft'));assert.equal(applyForm.querySelector('button').disabled,true);applyForm.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));assert.equal(calls.filter(c=>c.path.endsWith('/apply')).length,1);return}await wait(()=>appliedCard.querySelector('[data-source-message]').textContent.includes('gespeichert und geprüft'));assert.equal(reads,3);
  assert.deepEqual(JSON.parse(calls.find(c=>c.path.endsWith('/apply')).opts.body),{row_key:'row'});
  clearOfficer();assert.ok(revoked>=2,'Original object URLs revoked on refresh and logout');
 });

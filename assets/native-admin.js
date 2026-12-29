@@ -51,9 +51,9 @@ async function request(path,options={}){
  const generation=sessionGeneration;
  const headers={'Accept':'application/json',...(options.body?{'Content-Type':'application/json'}:{}),...(sessionToken?{'Authorization':'Bearer '+sessionToken}:{})};
  const response=await fetch(apiBase+path,{...(options.signal?{signal:options.signal}:{}),method:options.method||'GET',headers,body:options.body?JSON.stringify(options.body):undefined,mode:'cors',credentials:'omit',cache:'no-store'});
- let result;try{result=await response.json()}catch{throw Error('Die Cloudflare-API antwortet nicht korrekt.')}
+ let result;try{result=await response.json()}catch{if(response.ok)throw Error('Die Cloudflare-API antwortet nicht korrekt.');result={}}
  if(generation!==sessionGeneration)throw Error('Sitzung abgelaufen.');
- if(!response.ok){if(response.status===401&&path!=='/api/native-login'&&generation===sessionGeneration)expireOfficer();throw Object.assign(Error(result.error||'HTTP '+response.status),{status:response.status})}
+ if(!response.ok){if(response.status===401&&path!=='/api/native-login'&&generation===sessionGeneration)expireOfficer();throw Object.assign(Error(result?.error||'HTTP '+response.status),{status:response.status})}
  return result;
 }
 async function binaryRequest(path,{method='GET',body,headers={},raw=false}={}){
@@ -130,7 +130,7 @@ function loadOfficerIndex(query){
 }
 
 const viewFields=['queryText','querySize','memberQuery','cohortOpen','vsView','donationView','allianceTrendWeek',
- 'allianceTrendRange','weekLeaderMetric','readinessMetric','sourceReviewDefaults','rewardRange'];
+ 'allianceTrendRange','weekLeaderMetric','readinessMetric','sourceReviewDefaults','rewardRange','lwBatchId'];
 let pageKey=0;
 function detailOptions(target){
  const doc=target.ownerDocument,lang=officerLanguage(doc);
@@ -139,6 +139,7 @@ function detailOptions(target){
 }
 function dismissEvidence(target){
  statViewer.close(target);
+ const review=target?.querySelector('dialog.oc-evidence');review?.close?.();review?.remove();
  target?.querySelector('#native-vs-evidence-viewer')?.remove();
  for(const [key,url] of reviewBlobUrls)if(key.startsWith('vs:')){URL.revokeObjectURL(url);reviewBlobUrls.delete(key)}
  delete cache.evidence;
@@ -152,12 +153,42 @@ function closeTopLayer(target){
  if(activeTrail?.back())return;
  if(cache.evidence)dismissEvidence(target);else dismissDetails(target);
 }
+function reviewProofUrl(key){
+ if(sourceImages.has(key))return key;
+ return reviewBlobUrls.get(key);
+}
+function openReviewProof(host,proof){
+ const url=reviewProofUrl(proof.key);
+ if(!url?.startsWith('blob:'))return;
+ const t=officerCopy(officerLanguage(host.ownerDocument)),dialog=host.ownerDocument.createElement('dialog');
+ dialog.className='oc-evidence';dialog.setAttribute('aria-label',t('original'));dialog.setAttribute('data-native-no-translate','');
+ dialog.innerHTML=`<header><button type="button" data-oc-zoom aria-pressed="false">${t('zoom')}</button>
+  <button type="button" data-oc-proof-close autofocus>${t('close')}</button></header>
+  <div class="oc-evidence-pan" tabindex="0"><figure><img alt="${t('original')}" draggable="false"></figure></div>`;
+ dialog.querySelector('img').src=url;
+ if(Number.isFinite(proof.marker)&&proof.marker>=0&&proof.marker<100){
+  const line=host.ownerDocument.createElement('span');line.className='native-source-marker';line.style.top=proof.marker+'%';
+  line.setAttribute('aria-label',t('line'));dialog.querySelector('figure').append(line);
+ }
+ const zoom=dialog.querySelector('[data-oc-zoom]'),pan=dialog.querySelector('.oc-evidence-pan');
+ zoom.onclick=()=>{
+  const enlarged=dialog.classList.toggle('oc-enlarged');
+  zoom.setAttribute('aria-pressed',String(enlarged));zoom.textContent=t(enlarged?'fit':'zoom');
+  if(enlarged&&Number.isFinite(proof.marker))pan.scrollTop=pan.querySelector('figure').offsetHeight*proof.marker/100-pan.clientHeight/2;
+ };
+ dialog.querySelector('[data-oc-proof-close]').onclick=()=>closeTopLayer(host);
+ dialog.addEventListener('cancel',event=>{event.preventDefault();closeTopLayer(host)});
+ host.append(dialog);
+ if(dialog.showModal)dialog.showModal();else dialog.open=true;
+}
 async function inspectEvidence(target,proof,button){
  if(!sessionToken||!target?.isConnected)return;
+ if(proof.kind==='review'&&!reviewProofUrl(proof.key))return;
  if(button&&!cache.evidence)activeTrail?.push(button);
  dismissEvidence(target);
  const host=target.querySelector('.oc-detail')||target;
  cache.evidence=proof;
+ if(proof.kind==='review')openReviewProof(host,proof);
  if(proof.kind==='stat')await statViewer.open(host,proof.key);
  if(proof.kind==='weekly')await statViewer.openArchive(host,proof.key);
  if(proof.kind==='vs')await openVsScreenshot(host,proof.key);
@@ -249,9 +280,12 @@ async function officerDestination(target,action,restoring=false){
    target.insertAdjacentHTML('afterbegin','<p class="cc-notice" role="status" data-native-no-translate>'+e(week)+' · '+officerCopy(officerLanguage(target.ownerDocument))('unavailable')+'</p>');
   }
  }
- if(action.category&&!restoring){
-  if(panel==='donations'&&cache.donationView){cache.donationView.category=action.category;renderDonations(target,'');}
-  if(panel==='vs'&&cache.vsView){cache.vsView.category=action.category;cache.vsView.openGroups=[action.category];renderVs(target);}
+ if(action.category&&!restoring&&(!week||find(panel==='vs'?'#native-vs-week':'#native-donation-week')?.value===week)){
+  if(panel==='donations'&&cache.donationView){cache.donationView.category=action.category;renderDonations(target,'');revealOfficerItem(find('#native-donation-results-title'));}
+  if(panel==='vs'&&cache.vsView){
+    if(Number.isInteger(action.day)&&action.day>=0&&action.day<6)cache.vsView.day=action.day;
+    cache.vsView.category=action.category;cache.vsView.openGroups=[action.category];renderVs(target);revealOfficerItem(find('#native-vs-results-title'));
+   }
  }
  if(panel==='reviews'&&review&&find('#review-list-native')){
   renderReviews(target,'',review);
@@ -307,6 +341,9 @@ async function navigateOfficer(mount,action,button=null,saved=null){
  }else{
   cache.queryText='';cache.querySize=8;
   if(action.metric)cache.readinessMetric=action.metric;
+   if(panel==='allianceTrends'&&action.week)cache.allianceTrendWeek=action.week;
+   if(panel==='lwImport')cache.lwBatchId=action.batchId;
+   if(panel==='reviews')cache.sourceReviewDefaults=action.sourceFilter;
   if(action.week||action.category){
    if(panel==='vs')cache.vsView=null;
    if(panel==='donations')cache.donationView=null;
@@ -507,22 +544,18 @@ async function view(mount,{registrySnapshot=null}={}){
      });
     }
    }else if(panel==='requirements'){
-   cache.requirements=await request('/api/alliance-requirements');
-   renderRequirements(target);
+   await loadRequirements(target);
   }else if(panel==='access'){
-   cache.access=await request('/api/officer-access');
-   cache.registry=canManageSite()?await request('/api/member-registry'):null;
-   target.innerHTML='<div class="native-row"><h2>Offizierszugänge</h2></div>'+
-    '<p class="native-muted">Nur R4 und R5 können sich anmelden. Codes werden nur einmal gezeigt und nie dauerhaft angezeigt. Bei Änderungen werden bisherige Sitzungen ungültig.</p>'+
-    '<div class="native-row"><button type="button" data-native-access-mode="self">Eigenen Code ändern</button>'+
-    (canManageSite()?'<button type="button" data-native-access-mode="issue">Neuen Admin hinzufügen</button><button type="button" data-native-access-mode="reset">Code eines Admins zurücksetzen</button>':'')+'</div>'+
-    '<div id="native-access-form"></div><div id="native-access-result" role="status"></div>'+
-    (canManageSite()&&cache.access.accounts.some(x=>x.enabled&&!x.member_id)?'<p class="native-evidence-note" role="status">'+cache.access.accounts.filter(x=>x.enabled&&!x.member_id).length+' bestehende Offizierszugänge sind noch nicht zugeordnet. R5 oder Luna als Website-Eigentümerin prüft jede Zuordnung ausdrücklich.</p>':'')+
-    '<details class="native-fold" open><summary>Offizierszugänge ('+e(cache.access.accounts.filter(x=>x.enabled).length)+' aktiv)</summary>'+
-     '<div class="native-fold-body native-list">'+cache.access.accounts.map(x=>'<div class="native-access-account"><strong>'+e(x.ingame_name)+' · '+e(x.role)+'</strong>'+
-      '<small>'+(x.enabled?(x.member_id?'Mit Mitglied verknüpft':'Nicht zugeordnet – R5-Prüfung nötig'):'Deaktiviert')+'</small>'+
-      (canManageSite()&&x.enabled?'<div class="native-row">'+(!x.member_id?'<button type="button" data-native-access-link="'+e(x.id)+'">Spieler zuordnen</button>':'')+
-       (x.ingame_name!==officer.name&&!x.is_site_owner?'<button type="button" data-native-access-disable="'+e(x.id)+'">Zugang deaktivieren</button>':'')+'</div>':'')+'</div>').join('')+'</div></details>';
+   const generation=sessionGeneration;
+   const access=await request('/api/officer-access');
+   if(!target.isConnected||panel!=='access'||generation!==sessionGeneration)return;
+   const managed=canManageSite();
+   const registry=managed?await request('/api/member-registry').catch(()=>null):null;
+   if(!target.isConnected||panel!=='access'||generation!==sessionGeneration)return;
+   cache.registry=registry;
+   if(!Array.isArray(access?.accounts))throw Error(t('unavailable'));
+   cache.access={accounts:access.accounts.filter(a=>managed||isOwnAccount(a))};
+   renderAccess(target);
   }else if(panel==='registry'){
    if(registrySnapshot)cache.registry=registrySnapshot;
    else{
@@ -559,7 +592,7 @@ async function view(mount,{registrySnapshot=null}={}){
    await initLwImport(target);
   }else if(panel==='activity'){
    cache.activity=await request('/api/activity?limit=500');
-   target.innerHTML='<div class="native-audit-head"><div><span class="native-kicker">ALLIANZ · VERWALTUNG</span><h2>Admin-Protokoll</h2><p>Nachvollziehbare Änderungen durch Offiziere</p></div>'+icon('tasks','native-audit-title-icon')+'</div>'+
+   target.innerHTML='<div class="native-audit-head"><h2 data-native-no-translate>'+t('activity')+'</h2></div>'+
     '<div id="activity-filters"></div><div id="activity-list"></div>';renderActivity(target,'');
   }else if(panel==='reviews'){
    const generation=sessionGeneration,live=()=>target.isConnected&&panel==='reviews'&&generation===sessionGeneration;
@@ -580,15 +613,15 @@ async function view(mount,{registrySnapshot=null}={}){
    const batches=[...new Set(cache.reviews.map(x=>x.source_batch).filter(Boolean))].sort();
    const withEvidence=cache.reviews.filter(x=>Boolean(x.evidence_sha)).length;
    const withoutEvidence=cache.reviews.length-withEvidence;
-   target.innerHTML='<div class="native-review-search-head"><h2>OCR-Prüfung</h2><label>Spieler oder Fall suchen<input id="review-search-native" type="search" placeholder="Spieler oder Fall suchen"></label></div>'+
-    (!cache.reviewWritesEnabled?'<p class="native-evidence-note" role="status">Private Bild- und Korrekturfunktionen werden erst nach dem Cloudflare-Backend-Update freigeschaltet. Die bestehenden Prüffälle bleiben offen.</p>':'')+
-    '<details class="native-fold native-review-filter-fold"><summary>Filter</summary><div class="native-fold-body native-row"><label>Bildstatus <select id="review-image-native"><option value="all">Alle Fälle ('+cache.reviews.length+')</option><option value="with">Mit Bild ('+withEvidence+')</option><option value="without">Ohne Bild ('+withoutEvidence+')</option></select></label>'+
+   target.innerHTML='<div class="native-review-search-head"><h2 data-native-no-translate>'+t('reviews')+'</h2><label>Spieler oder Fall suchen<input id="review-search-native" type="search" autocomplete="off"></label></div>'+
+    (!cache.reviewWritesEnabled?'<p class="native-evidence-note" role="status">'+t('reviews')+' · '+t('readOnly')+'</p>':'')+
+    '<details class="native-fold native-review-filter-fold"><summary>Filter</summary><div class="native-fold-body native-row"><label>Bildstatus <select id="review-image-native"><option value="all">Alle Fälle ('+cache.reviews.length+')</option><option value="with">'+t('imageReady')+' ('+withEvidence+')</option><option value="without">'+t('imageMissing')+' ('+withoutEvidence+')</option></select></label>'+
      '<label>Quelle <select id="review-batch-native"><option value="">Alle Wochen und Profile</option>'+batches.map(b=>'<option value="'+e(b)+'">'+e(b)+'</option>').join('')+'</select></label>'+
      '<label>Prüftyp <select id="review-kind-native"><option value="">Alle</option><option value="lw_import">LW Import</option><option value="vs_day">VS-Tageswert</option><option value="identity">Identität</option><option value="profile">Profilwert</option></select></label></div></details>'+
     '<p id="native-review-finished" role="status" aria-live="polite"></p><div id="review-list-native"></div>';renderReviews(target,'');
    const sources=mount.ownerDocument.createElement('section');sources.id='native-source-reviews';target.append(sources);
    initSourceReviews(sources);
-   const pending=mount.ownerDocument.createElement('section');target.insertBefore(pending,target.querySelector("#review-list-native"));void initPendingReviews(pending);
+   const pending=mount.ownerDocument.createElement('section');target.insertBefore(pending,sources);void initPendingReviews(pending);
   }else if(panel==='readiness'){
    cache.readiness=await request('/api/readiness');readinessView(target);
   }else if(panel==='members'){
@@ -698,7 +731,7 @@ async function view(mount,{registrySnapshot=null}={}){
    const [quality,ops,trends,vs]=sources.values;
    if(!quality){target.innerHTML=sources.notice;return}
    cache.dataQuality=quality;cache.ops=ops;
-   target.innerHTML='<div class="native-row"><h2>Datenqualität</h2><button data-native-refresh>Aktualisieren</button></div><div id="native-data-quality-body">'+sources.notice+captureStatus(quality,trends,vs,{language:officerLanguage(target.ownerDocument),esc:e})+renderDataQuality(quality,ops||{},{language:officerLanguage(target.ownerDocument),esc:e,numberText})+'</div>';
+   target.innerHTML='<div class="native-row"><h2 data-native-no-translate>'+t('dataQuality')+'</h2><button data-native-refresh>'+t('refresh')+'</button></div><div id="native-data-quality-body">'+sources.notice+renderDataQuality(quality,ops,{language,esc:e,numberText})+captureStatus(quality,trends,vs,{language,esc:e})+'</div>';
   }
  }catch(err){target.innerHTML='<p class="native-error" role="alert">'+e(err.message)+'</p><button data-native-refresh>Erneut laden</button>'}
 }
@@ -987,61 +1020,119 @@ export async function loadMemberActivity(holder,id,fetchHistory=request){
 }
 
 async function initLwImport(target){
- target.innerHTML='<section class="native-lw-import"><h2>LW Import</h2><p>CSV-Bericht prüfen (bis 150 Quellzeilen) und Spieler zuordnen. Ein bestätigter Allianzbestand darf höchstens 100 Mitglieder umfassen.</p>'+
-  '<form data-lw-upload class="native-row"><label>Berichtsdatum<input type="date" name="report_date" required></label><label class="native-lw-file">CSV auswählen<input type="file" name="csv" accept=".csv,text/csv" required></label><button>Vorschau prüfen</button></form>'+
-  '<p data-lw-status role="status" aria-live="polite"></p><div data-lw-batches></div><div data-lw-batch></div></section>';
+ const t=officerCopy(officerLanguage(target.ownerDocument));
+ target.innerHTML=`<section class="native-lw-import"><h2>LW Import</h2><p data-native-no-translate>${t('csvNote')}</p>
+  <form data-lw-upload class="native-row" data-native-no-translate><label>${t('reportDate')}<input type="date" name="report_date" required></label>
+   <label class="native-lw-file">${t('csvFile')}<input type="file" name="csv" accept=".csv,text/csv" required></label>
+   <button class="native-game-primary">${t('preview')}</button></form>
+  <p data-lw-status role="status" aria-live="polite"></p><div data-lw-batches></div><div data-lw-batch></div></section>`;
  const generation=sessionGeneration,live=()=>target.isConnected&&panel==='lwImport'&&generation===sessionGeneration;
  const status=target.querySelector('[data-lw-status]'),form=target.querySelector('[data-lw-upload]');
- const show=batch=>{if(!live())return;renderLwBatch(target.querySelector('[data-lw-batch]'),batch,live)};
+ let requestId=0;
+ const show=(batch,ticket)=>{
+  if(!live()||ticket!==requestId)return;
+  if(!batch?.id||!Array.isArray(batch.rows))throw Error(t('unavailable'));
+  cache.lwBatchId=batch.id;
+  renderLwBatch(target.querySelector('[data-lw-batch]'),batch,()=>live()&&ticket===requestId);
+ };
  form.addEventListener('submit',async event=>{
   event.preventDefault();const file=form.elements.csv.files?.[0];if(!file)return;
   if(file.size>262144){status.textContent='LW Import: Dateigrenze 256 KiB';return}
-  const date=form.elements.report_date.value,button=form.querySelector('button');button.disabled=true;status.textContent='LW Import wird serverseitig geprüft …';
+  const date=form.elements.report_date.value,button=form.querySelector('button'),ticket=++requestId;button.disabled=true;status.textContent=t('finding');
   try{
    const bytes=await file.arrayBuffer();form.elements.csv.value=''; // Do not retain or share the original filename.
    const batch=await binaryRequest('/api/lw-import?report_date='+encodeURIComponent(date),{method:'POST',body:bytes,headers:{'Content-Type':'text/csv'}});
-   if(!live())return;show(batch);status.textContent=batch.reused?'Vorhandener LW Import-Batch geladen.':'LW Import privat hinterlegt; noch keine Werte übernommen.';
+   if(!live()||ticket!==requestId)return;show(batch,ticket);status.textContent=t(batch.reused?'priorImports':'csvStored');
   }catch(error){if(live())status.textContent=error.message}finally{if(live())button.disabled=false}
  });
  try{
   const result=await request('/api/lw-import');if(!live())return;
   const host=target.querySelector('[data-lw-batches]');
-  host.innerHTML='<details class="native-fold"><summary>LW Import · Bisherige Batches</summary><div class="native-fold-body">'+result.batches.map(b=>'<button type="button" data-lw-batch-id="'+e(b.id)+'">LW Import · '+e(b.report_date)+' · '+b.row_count+' Zeilen</button>').join('')+'</div></details>';
-  host.addEventListener('click',async event=>{const button=event.target.closest('[data-lw-batch-id]');if(!button)return;button.disabled=true;try{show(await request('/api/lw-import/'+button.dataset.lwBatchId))}catch(error){if(live())status.textContent=error.message}finally{button.disabled=false}});
+  host.innerHTML=`<details class="native-fold" data-native-no-translate><summary>${t('priorImports')}</summary><div class="native-fold-body">
+   ${result.batches.map(b=>`<button type="button" data-lw-batch-id="${e(b.id)}">${e(b.report_date)} · ${t('rows')} ${e(b.row_count??b.rows?.length??'—')}</button>`).join('')||t('noResults')}</div></details>`;
+  async function load(id,button){
+   const ticket=++requestId;
+   if(button)button.disabled=true;
+   status.textContent=t('finding');
+   try{
+    const batch=await request('/api/lw-import/'+encodeURIComponent(id));
+    if(!live()||ticket!==requestId)return;
+    if(batch.id!==id)throw Error(t('unavailable'));
+    show(batch,ticket);status.textContent='';
+    if(button){host.querySelector('details').open=false;revealOfficerItem(target.querySelector('[data-lw-batch] h3'))}
+   }catch(error){if(live()&&ticket===requestId)status.textContent=error.message}
+   finally{if(button)button.disabled=false}
+  }
+  host.addEventListener('click',event=>{const button=event.target.closest('[data-lw-batch-id]');if(button)void load(button.dataset.lwBatchId,button)});
+  if(cache.lwBatchId&&!requestId)await load(cache.lwBatchId);
  }catch(error){if(live())status.textContent='LW Import: '+error.message}
 }
-export function renderLwGroups(batch){
+const lwGroups={unmatched:'personUnknown',matched:'linked',applied:'applied',blocked:'blocked'};
+export function renderLwGroups(batch,t=officerCopy('de')){
  const key=r=>r.applied_at?'applied':r.match_state==='blocked'?'blocked':r.match_state==='matched'?'matched':'unmatched';
- return [['unmatched','Unmatched / Ungeklärt'],['matched','Matched / Zugeordnet'],['applied','Applied / Übernommen'],['blocked','Blocked / Gesperrt']].map(([group,title])=>{const rows=batch.rows.filter(r=>key(r)===group).sort((a,b)=>a.source_row-b.source_row);return '<details class="native-fold native-lw-group" data-lw-group="'+group+'"><summary>'+title+' <span data-lw-visible>'+rows.length+'</span></summary><div class="native-fold-body">'+(rows.length?rows.map(r=>'<details class="native-fold" data-lw-row="'+r.source_row+'" data-search="'+e((r.source_name+' '+(r.member_id??'')).normalize('NFC').toLocaleLowerCase())+'"><summary>Zeile '+r.source_row+' / <span data-native-no-translate>'+e(r.source_name)+'</span></summary><div class="native-fold-body"><p data-native-no-translate>member_id: '+e(r.member_id??'ungeklärt')+'</p><p>'+e(r.errors.join(' / '))+'</p>'+lwSourceFields(r.source)+(!r.applied_at&&['unmatched','ambiguous'].includes(r.match_state)&&r.review_status==='open'?'<div data-lw-identity></div>':'')+'</div></details>').join(''):'<p>Keine Zeilen in dieser Gruppe.</p>')+'</div></details>'}).join('');
+ return Object.entries(lwGroups).map(([group,label])=>{
+  const rows=batch.rows.filter(r=>key(r)===group).sort((a,b)=>a.source_row-b.source_row);
+  return `<details class="native-fold native-lw-group" data-lw-group="${group}">
+   <summary>${t(label)} <span data-lw-visible>${rows.length}</span></summary>
+   <div class="native-fold-body">${rows.map(r=>`<details class="native-fold" data-lw-row="${e(r.source_row)}" data-search="${e((r.source_name+' '+(r.member_id??'')).normalize('NFC').toLowerCase())}">
+    <summary>${t('line')} ${e(r.source_row)} · <bdi data-native-no-translate>${e(r.source_name)}</bdi></summary>
+    <div class="native-fold-body">${r.errors?.length?'<p role="status">'+e(r.errors.join(' / '))+'</p>':''}
+     ${r.member_id&&['matched','applied'].includes(group)?`<button type="button" class="oc-action-link" data-native-member="${e(r.member_id)}">${t('profile')} ›</button>`:''}
+     ${lwSourceFields(r.source,t)}
+     ${r.member_id?`<details class="oc-origin"><summary>${t('evidence')}</summary><p data-native-no-translate>member_id · ${e(r.member_id)}</p></details>`:''}
+     ${!r.applied_at&&['unmatched','ambiguous'].includes(r.match_state)&&r.review_status==='open'?'<div data-lw-identity></div>':''}
+    </div></details>`).join('')||t('noResults')}</div></details>`;
+ }).join('');
 }
 function renderLwBatch(host,batch,live){
+ const t=officerCopy(officerLanguage(host.ownerDocument));
  const sourceCount=batch.row_count??batch.rows.length,overCapacity=sourceCount>100;
  const eligible=batch.rows.filter(r=>r.match_state==='matched'&&!r.applied_at);
  const counts={matched:eligible.length,unmatched:batch.rows.filter(r=>!r.applied_at&&['unmatched','ambiguous'].includes(r.match_state)).length,blocked:batch.rows.filter(r=>!r.applied_at&&r.match_state==='blocked').length,applied:batch.rows.filter(r=>r.applied_at).length};
- host.innerHTML='<h3>LW Import · '+e(batch.report_date)+'</h3><p data-native-no-translate>Batch '+e(batch.id)+'<br>SHA256 '+e(batch.sha256)+'</p>'+
-  '<p>'+sourceCount+' Quellzeilen · '+counts.unmatched+' ungekl\u00e4rt / '+counts.matched+' zugeordnet / '+counts.applied+' \u00fcbernommen / '+counts.blocked+' gesperrt</p>'+
-  (overCapacity?'<p role="status" data-lw-capacity-warning class="native-muted"><strong>Bestandsabgleich gesperrt:</strong> '+sourceCount+' Quellzeilen sind mehr als 100 mögliche Allianzmitglieder. Zugeordnete Messwerte können nach Prüfung separat übernommen werden; keine Mitglieder werden automatisch angelegt, reaktiviert oder archiviert.</p>':'')+
-  '<button type="button" data-officer-tab="reviews">Im nativen Review prüfen</button>'+
-  '<button type="button" data-lw-original>LW Import · Original-CSV</button>'+
-  '<details class="native-fold" data-lw-roster><summary>Aktuellen Mitgliederbestand abgleichen</summary><div class="native-fold-body"><p>Nur ein vollständig geprüfter aktueller Mitgliederbestand belegt fehlende Mitglieder. Leistungswerte allein reichen nicht.</p><button type="button" data-lw-roster-load'+(overCapacity?' disabled':'')+'>Geschützte Bestandsvorschau laden</button><div data-lw-roster-preview></div><p data-lw-roster-result role="status" aria-live="polite"></p></div></details>'+
-  '<label>Quellzeilen suchen<input type="search" data-lw-search placeholder="Name oder member_id"></label><label>Status filtern<select data-lw-filter><option value="">Alle Gruppen</option><option value="unmatched">Ungeklärt</option><option value="matched">Zugeordnet</option><option value="applied">Übernommen</option><option value="blocked">Gesperrt</option></select></label><p data-lw-empty hidden role="status">Keine Quellzeilen passen zur Suche.</p><div class="native-lw-rows">'+renderLwGroups(batch)+'</div>'+
-  '<details class="native-fold"><summary>Geprüfte Werte separat übernehmen</summary><form data-lw-apply><p>Nur die ausdrücklich ausgewählten, zugeordneten Zeilen übernehmen. Offene Zuordnungen bleiben im Review.</p><button type="button" data-lw-select-all>Alle zugeordneten Zeilen auswählen</button><button type="button" data-lw-deselect-all>Auswahl aufheben</button><p data-lw-selected role="status" aria-live="polite">0 Zeilen ausgewählt</p><div class="native-lw-selection">'+eligible.map(r=>'<label><input type="checkbox" name="row" value="'+r.source_row+'"> Zeile '+r.source_row+' · '+e(r.source_name)+'</label>').join('')+'</div>'+
-  '<label>R4/R5-Prüfbegründung für die Auswahl<input name="reason" required minlength="8" maxlength="500"></label><label><input type="checkbox" name="reviewed" required> Ausgewählte Quellzeilen und member_id geprüft</label><button '+(!eligible.length?'disabled':'')+'>Geprüfte Zeilen übernehmen</button></form></details><p data-lw-result role="status" aria-live="polite"></p>';
- const filter=()=>{const term=host.querySelector('[data-lw-search]').value.normalize('NFC').toLocaleLowerCase(),state=host.querySelector('[data-lw-filter]').value;host.querySelectorAll('[data-lw-group]').forEach(group=>{let count=0;group.querySelectorAll('[data-lw-row]').forEach(row=>{row.hidden=!row.dataset.search.includes(term);if(!row.hidden)count++});group.hidden=Boolean(state&&state!==group.dataset.lwGroup)||!count;group.querySelector('[data-lw-visible]').textContent=count});host.querySelector('[data-lw-empty]').hidden=[...host.querySelectorAll('[data-lw-group]')].some(g=>!g.hidden)};
+ host.innerHTML=`<h3>LW Import · ${e(batch.report_date)}</h3>
+  <p data-native-no-translate>${t('rows')} · ${e(sourceCount)} &nbsp; ${t('pending')} · ${counts.unmatched} &nbsp; ${t('linked')} · ${counts.matched} &nbsp; ${t('applied')} · ${counts.applied} &nbsp; ${t('blocked')} · ${counts.blocked}</p>
+  ${overCapacity?`<p role="status" data-lw-capacity-warning class="native-evidence-note" data-native-no-translate>${t('rows')} · ${e(sourceCount)}. ${t('overLimit')}</p>`:''}
+  <details class="native-fold"><summary>${t('evidence')}</summary><div class="native-fold-body">
+   <p data-native-no-translate>${e(batch.id)}<br>SHA256 ${e(batch.sha256)}</p>
+   <button type="button" data-lw-original>${t('original')} · CSV</button></div></details>
+  <details class="native-fold" data-lw-roster><summary>${t('rosterCheck')}</summary>
+   <div class="native-fold-body"><p>${t('rosterNote')}</p><button type="button" data-lw-roster-load${overCapacity?' disabled':''}>${t('preview')}</button>
+   <div data-lw-roster-preview></div><p data-lw-roster-result role="status" aria-live="polite"></p></div></details>
+  <div class="native-row" data-native-no-translate>
+   <label>${t('findMember')}<input type="search" data-lw-search id="oc-lw-search" autocomplete="off"></label>
+   <label>${t('filter')}<select data-lw-filter id="oc-lw-filter"><option value="">${t('all')}</option>
+    ${Object.entries(lwGroups).map(([k,label])=>`<option value="${k}">${t(label)}</option>`).join('')}</select></label>
+  </div>
+  <p data-lw-empty hidden role="status">${t('noResults')}</p>
+  <div class="native-lw-rows">${renderLwGroups(batch,t)}</div>
+  <details class="native-fold"><summary>${t('applyRows')}</summary><form data-lw-apply data-native-no-translate>
+   <button type="button" data-lw-select-all>${t('selectRows')}</button><button type="button" data-lw-deselect-all>${t('unselect')}</button>
+   <p data-lw-selected role="status" aria-live="polite">${t('selected')} · 0</p>
+   <div class="native-lw-selection">${eligible.map(r=>`<label><input type="checkbox" name="row" value="${e(r.source_row)}"> ${t('line')} ${e(r.source_row)} · <bdi>${e(r.source_name)}</bdi></label>`).join('')}</div>
+   <label>${t('reason')}<input name="reason" required minlength="8" maxlength="500"></label>
+   <label><input type="checkbox" name="reviewed" required> ${t('checkedCSV')}</label>
+   <button${!eligible.length?' disabled':''}>${t('applyRows')}</button>
+  </form></details>
+  <p data-lw-result role="status" aria-live="polite"></p>
+  <button type="button" class="oc-action-link" data-officer-tab="reviews">${t('reviews')} ›</button>`;
+ const filter=()=>{const term=host.querySelector('[data-lw-search]').value.normalize('NFC').toLowerCase(),state=host.querySelector('[data-lw-filter]').value;host.querySelectorAll('[data-lw-group]').forEach(group=>{let count=0;group.querySelectorAll('[data-lw-row]').forEach(row=>{row.hidden=!row.dataset.search.includes(term);if(!row.hidden)count++});group.hidden=Boolean(state&&state!==group.dataset.lwGroup)||!count;group.querySelector('[data-lw-visible]').textContent=count});host.querySelector('[data-lw-empty]').hidden=[...host.querySelectorAll('[data-lw-group]')].some(g=>!g.hidden)};
  host.querySelector('[data-lw-search]').addEventListener('input',filter);host.querySelector('[data-lw-filter]').addEventListener('change',filter);
  if(!overCapacity)initLwRoster(host,batch,live);
  let optionsPromise;
  host.querySelectorAll('[data-lw-row]').forEach(card=>card.addEventListener('toggle',async()=>{
   const mount=card.querySelector('[data-lw-identity]');if(!card.open||!mount||mount.dataset.loaded)return;mount.dataset.loaded='1';mount.textContent='Mitglieder werden geladen ...';
-  try{const members=await(optionsPromise??=request('/api/identity-options?include_former=1'));if(!live())return;
-   const options={members:(Array.isArray(members)?members:members.members||[]).map(m=>({...m,aliases:m.aliases||[]})),creation:{reason:'Neue Identitäten bleiben offen und müssen separat geprüft werden.'}};
+  try{
+   const [data,session]=await(optionsPromise??=Promise.all([request('/api/identity-options?include_former=1'),request('/api/session')]));
+   if(!live()||!mount.isConnected)return;
+   cache.reviewWritesEnabled=session?.reviewWritesEnabled===true&&['R4','R5'].includes(officer?.role);
+   const members=Array.isArray(data)?data:data?.members||[];
+   if(!cache.reviewWritesEnabled||!members.length){mount.textContent=t('readOnly');return}
    const row=batch.rows.find(r=>String(r.source_row)===card.dataset.lwRow);
-   mount.innerHTML='<form data-lw-inline-review><label>Bestehendes Mitglied suchen<input type="search" name="search" autocomplete="off" placeholder="Name, verifizierter Alias oder ID"></label><label>Identität auswählen<select name="member_id" required><option value="">Bitte bewusst auswählen</option>'+options.members.map(m=>'<option value="'+e(m.id)+'">'+e(m.name)+(m.status==='former'?' (Archiv)':'')+' / '+e(m.id)+(m.aliases.length?' / '+e(m.aliases.join(', ')):'')+'</option>').join('')+'</select></label><label>Prüfbegründung<input name="reason" required minlength="8" maxlength="500"></label><p data-native-no-translate>SHA256 '+e(batch.sha256)+'</p><label><input name="checked" type="checkbox" required> Originalzeile, SHA und gewählte Identität geprüft; Zuordnung ausdrücklich bestätigen</label><button>Zuordnung bestätigen</button></form><button type="button" disabled>Neues Mitglied anlegen</button><p>'+e(options.creation.reason)+'</p><p data-lw-identity-result role="status" aria-live="polite"></p>';
-   const form=mount.querySelector('form'),select=form.elements.member_id;
-   select.addEventListener('change',()=>{form.elements.checked.checked=false});
-   form.elements.search.addEventListener('input',()=>{select.value='';form.elements.checked.checked=false;const term=form.elements.search.value.normalize('NFC').toLocaleLowerCase();const matches=options.members.filter(m=>(m.name+' '+m.id+' '+m.aliases.join(' ')).normalize('NFC').toLocaleLowerCase().includes(term));select.innerHTML='<option value="">Bitte bewusst ausw\u00e4hlen</option>'+matches.map(m=>'<option value="'+e(m.id)+'">'+e(m.name)+(m.status==='former'?' (Archiv)':'')+' / '+e(m.id)+(m.aliases.length?' / '+e(m.aliases.join(', ')):'')+'</option>').join('')});
-   form.addEventListener('submit',async event=>{event.preventDefault();const button=form.querySelector('button'),message=mount.querySelector('[data-lw-identity-result]'),memberId=select.value;if(!memberId||!form.elements.checked.checked||form.elements.reason.value.trim().length<8){message.textContent='Identität, Quellprüfung und mindestens acht Zeichen Begründung erforderlich.';return}button.disabled=true;
-    try{const receipt=await request('/api/reviews/'+encodeURIComponent(row.review_id)+'/resolve',{method:'POST',body:{action:'approve',member_id:memberId,reason:form.elements.reason.value,source_checked:true,sha256:batch.sha256}});const reread=await request('/api/lw-import/'+batch.id);if(!live())return;const actual=reread.rows.find(r=>r.source_row===row.source_row);if(!receipt.ok||reread.sha256!==batch.sha256||actual?.member_id!==memberId||actual.match_state!=='matched'||actual.applied_at)throw Error('Zuordnung nicht eindeutig rückbestätigt. Batch neu laden.');renderLwBatch(host,reread,live);host.querySelector('[data-lw-result]').textContent='Zuordnung bestätigt und erneut gelesen. Keine Punkte übernommen.'}catch(error){if(live()){message.textContent=error.message;button.disabled=false}}
+   mount.innerHTML=lwIdentityForm(members,t,true)+'<p data-lw-identity-result role="status" aria-live="polite"></p>';
+   bindLwIdentity(mount.querySelector('form'),members,{id:row.review_id,batchId:batch.id,row:row.source_row,sha256:batch.sha256,date:batch.report_date},mount.querySelector('[data-lw-identity-result]'),reread=>{
+    renderLwBatch(host,reread,live);
+    const feedback=host.querySelector('[data-lw-result]');feedback.textContent=t('separateLW');
+    revealOfficerItem(feedback);
    });
   }catch(error){if(live()){mount.textContent=error.message;delete mount.dataset.loaded;optionsPromise=null}}
  }));
@@ -1057,23 +1148,29 @@ function renderLwBatch(host,batch,live){
   }catch(error){if(live())message.textContent=error.message}finally{if(live())button.disabled=false}
  });
  const applyForm=host.querySelector('[data-lw-apply]');
- const selectionStatus=()=>{host.querySelector('[data-lw-selected]').textContent=applyForm.querySelectorAll('[name=row]:checked').length+' Zeilen ausgewählt'};
+ const selectionStatus=()=>{applyForm.elements.reviewed.checked=false;host.querySelector('[data-lw-selected]').textContent=t('selected')+' · '+applyForm.querySelectorAll('[name=row]:checked').length};
  for(const [selector,checked] of [['[data-lw-select-all]',true],['[data-lw-deselect-all]',false]]){
   host.querySelector(selector).addEventListener('click',()=>{applyForm.querySelectorAll('[name=row]').forEach(input=>{input.checked=checked});selectionStatus()});
  }
- applyForm.addEventListener('change',selectionStatus);
+ applyForm.addEventListener('change',event=>{if(event.target.name==='row')selectionStatus()});
  host.querySelector('[data-lw-apply]').addEventListener('submit',async event=>{
   event.preventDefault();const form=event.target,rows=[...form.querySelectorAll('[name=row]:checked')].map(x=>Number(x.value)),message=host.querySelector('[data-lw-result]');
   if(!rows.length){message.textContent='Quellzeilen auswählen.';return}
   const body={rows,sha256:batch.sha256,revision:batch.revision,reason:form.elements.reason.value,reviewed:form.elements.reviewed.checked};
   if(!form.elements.reviewed.checked||form.elements.reason.value.trim().length<8){message.textContent='Quellprüfung und mindestens acht Zeichen Begründung erforderlich.';return}
-  const button=form.querySelector('button:not([type=button])');button.disabled=true;message.textContent='LW Import: Freigabe und Rücklesekontrolle …';
+  const button=form.querySelector('button:not([type=button])');
+  if(!live()||button.disabled||!['R4','R5'].includes(officer?.role)||rows.some(n=>!eligible.some(r=>r.member_id&&r.source_row===n))||new Set(rows).size!==rows.length)return;
+  form.querySelectorAll('input,button').forEach(el=>{el.disabled=true});message.textContent=t('finding');
   try{
    const receipt=await request('/api/lw-import/'+batch.id+'/apply',{method:'POST',body});
    const reread=await request('/api/lw-import/'+batch.id);if(!live())return;
-   if(!receipt.ok||receipt.sha256!==batch.sha256||reread.sha256!==batch.sha256||rows.some(n=>{const expected=batch.rows.find(r=>r.source_row===n),actual=reread.rows.find(r=>r.source_row===n);return !actual?.applied_at||actual.member_id!==expected.member_id}))throw Error('LW Import: Quittung oder Rücklesekontrolle unvollständig. Neu laden.');
-   renderLwBatch(host,reread,live);host.querySelector('[data-lw-result]').textContent='LW Import: '+receipt.applied_rows+' Zeilen bestätigt und erneut gelesen.';
-  }catch(error){if(live()){message.textContent=error.message;button.disabled=false}}
+   if(!receipt.ok||receipt.batch_id!==batch.id||receipt.sha256!==batch.sha256||reread.id!==batch.id||reread.report_date!==batch.report_date||reread.sha256!==batch.sha256||rows.some(n=>{const expected=batch.rows.find(r=>r.source_row===n),actual=reread.rows.find(r=>r.source_row===n);return !actual?.applied_at||actual.review_status!=='approved'||actual.member_id!==expected.member_id}))throw Error('LW Import: Quittung oder Rücklesekontrolle unvollständig. Neu laden.');
+   renderLwBatch(host,reread,live);host.querySelector('[data-lw-result]').textContent=t('verifiedWrite')+' · '+t('rows')+' '+rows.length;
+  }catch(error){if(live()){
+   message.textContent=error.message;
+   if([400,422].includes(error.status))form.querySelectorAll('input,button').forEach(el=>{el.disabled=false});
+   else message.textContent+=' '+t('unverifiedWrite');
+  }}
  });
 }
 function initLwRoster(host,batch,live){
@@ -1198,19 +1295,21 @@ function initCurrentLwRoster(host,batch,live){
 }
 async function initPendingReviews(host){
  const generation=sessionGeneration,live=()=>host.isConnected&&panel==='reviews'&&generation===sessionGeneration;
- const en=officerLanguage(host.ownerDocument)==='en',t=(de,english)=>en?english:de;
- host.innerHTML='<details class="native-fold" open><summary>'+t('Offene Quellbeobachtungen','Pending source observations')+'</summary><div class="native-fold-body"><p>'+t('Unbekannte Werte und Identitäten bleiben offen, auch wenn kein OCR-Prüffall besteht.','Unknown values and identities remain pending even when no OCR case exists.')+'</p><p data-pending-status role="status" aria-live="polite">'+t('Wird geladen …','Loading …')+'</p><div data-pending-queues></div><button type="button" data-pending-reload>'+t('Neu laden','Reload')+'</button></div></details>';
+ const c=officerCopy(officerLanguage(host.ownerDocument));
+ host.innerHTML=`<details class="native-fold" open><summary>${c('sourceCases')}</summary>
+  <div class="native-fold-body"><p data-pending-status role="status" aria-live="polite">${c('finding')}</p>
+  <div data-pending-queues></div><button type="button" data-pending-reload>${c('refresh')}</button></div></details>`;
  const status=host.querySelector('[data-pending-status]'),list=host.querySelector('[data-pending-queues]');
  const reload=host.querySelector('[data-pending-reload]');let loading=false,opening=false;
  const reveal=id=>{
   const target=host.closest('#native-admin-content');
-  if(!cache.reviews.some(item=>item.id===id))throw Error(t('Prüffall nicht in der Antwort gefunden. Liste erneut laden.','Case missing from refreshed response. Retry loading the list.'));
+  if(!cache.reviews.some(item=>item.id===id))throw Error(c('unavailable')+' · '+c('retry'));
   target.querySelector('#review-search-native').value='';
   for(const [selector,value] of [['#review-image-native','all'],['#review-kind-native',''],['#review-batch-native','']])target.querySelector(selector).value=value;
   // Bring the returned case onto the first page without rendering the entire queue.
   historyLimit=20;renderReviews(target,'',id);
   const card=[...target.querySelectorAll('[data-review-id]')].find(node=>node.dataset.reviewId===id);
-  if(!card)throw Error(t('Prüffall konnte nicht angezeigt werden. Erneut versuchen.','Case could not be displayed. Retry.'));
+  if(!card)throw Error(c('unavailable')+' · '+c('retry'));
   host.querySelectorAll('details').forEach(fold=>{fold.open=false});
   card.open=true;card.querySelector('summary').focus({preventScroll:true});card.scrollIntoView({behavior:'smooth',block:'start'});
   return card;
@@ -1219,78 +1318,167 @@ async function initPendingReviews(host){
   if(!live()||loading||opening)return;loading=true;reload.disabled=true;
   try{
    const result=await request('/api/reviews/pending');if(!live())return;
-   const titles={donations:t('Spenden unbekannt','Unknown donations'),vs_days:t('VS-Tageswerte unklar','Uncertain VS days'),identities:t('Identitäten ungeklärt','Unresolved identities'),lw_import:'LW Import'};
+   const titles={donations:c('weekGifts'),vs_days:c('playerDays'),identities:c('personUnknown'),lw_import:'LW Import'};
    list.replaceChildren();
    for(const [key,queue] of Object.entries(result.queues||{})){
     const section=host.ownerDocument.createElement('details');section.className='native-fold';
-    section.innerHTML='<summary>'+e(titles[key]||key)+' · '+(queue.available?e(queue.count):t('nicht verfügbar','unavailable'))+'</summary><div class="native-fold-body"></div>';
+    section.innerHTML='<summary>'+e(titles[key]||key)+' · '+(queue.available&&Number.isInteger(queue.count)?e(queue.count):c('unavailable'))+'</summary><div class="native-fold-body"></div>';
     const body=section.querySelector('div');
-    if(!queue.available)body.textContent=t('Quelle nicht verfügbar. Kein bestätigter Nullbestand.','Source unavailable. No confirmed zero count.');
+    if(!queue.available)body.textContent=c('source')+' · '+c('unavailable');
     for(const item of queue.items||[]){
      const card=host.ownerDocument.createElement('details');card.className='native-fold';card.setAttribute('data-pending-item','');
      const writable=queue.available&&cache.reviewWritesEnabled&&['R4','R5'].includes(officer?.role)&&['donations','vs_days','identities'].includes(key);
-     const blockedReason=!['R4','R5'].includes(officer?.role)?t('Nur R4/R5 dürfen Prüffälle öffnen.','Only R4/R5 may open review cases.'):
-      !queue.available?t('Quelle ist derzeit nicht verfügbar.','Source is currently unavailable.'):
-      !['donations','vs_days','identities'].includes(key)?t('Diese Quelle wird über die Quellenfilter geprüft.','Review this source through the source filters.'):
-      t('Das Backend hat Review-Schreibzugriff für diese Sitzung nicht freigeschaltet.','The backend has not enabled review write access for this session.');
-     card.innerHTML='<summary data-pending-inspect data-native-no-translate>'+e((item.source_name||'Unbekannt')+' · '+(item.week||'historisch')+' · '+(item.metric||'Identität'))+'</summary><div class="native-fold-body">'+lwSourceFields(item)+
-      (!writable?'<p>'+blockedReason+' '+t('Quelldetails und bestehende Reviews bleiben einsehbar.','Source details and existing reviews remain accessible.')+'</p>':'')+
-      '<div class="native-row">'+(writable?'<button type="button" data-pending-open>'+t('Prüffall öffnen','Open review case')+'</button>':'')+
-      '<button type="button" data-pending-sources>'+t('Quellenfilter und Reviews ansehen','View source filters and reviews')+'</button></div><p data-pending-message role="status" aria-live="polite"></p></div>';
+     card.innerHTML=`<summary data-pending-inspect data-native-no-translate>
+      <bdi>${e(item.source_name||c('unknown'))}</bdi> · ${e(item.week||c('history'))} · ${e(reviewMetric(item.metric,host.ownerDocument)||c('identity'))}</summary>
+      <div class="native-fold-body">
+      ${!writable?'<p>R4/R5 · '+c('readOnly')+'</p>':''}
+      <div class="native-row">${writable?`<button type="button" data-pending-open>${c('openReview')}</button>`:''}
+      <button type="button" data-pending-sources>${c('reviewSource')}</button></div>
+      <p data-pending-message role="status" aria-live="polite"></p>
+      <details class="oc-origin"><summary>${c('evidence')}</summary>${lwSourceFields(item,c)}</details></div>`;
      body.append(card);
      card.querySelector('[data-pending-sources]').addEventListener('click',()=>{
       const source=host.closest('#native-admin-content').querySelector('#native-source-reviews');
-      source.scrollIntoView({behavior:'smooth',block:'start'});source.querySelector('[data-source-filters] input').focus({preventScroll:true});
+      const filters=source.querySelector('[data-source-filters]');
+      filters.elements.week.value=item.week||'';
+      filters.elements.kind.value=key==='donations'?'profile':key==='vs_days'?'vs':'';
+      filters.elements.metric.value=item.metric||'';
+      filters.requestSubmit();
+      revealOfficerItem(filters.querySelector('input'));
      });
      const button=card.querySelector('[data-pending-open]'),message=card.querySelector('[data-pending-message]');let reviewId=null,busy=false;
      button?.addEventListener('click',async()=>{
       if(!live()||busy||opening||loading||!cache.reviewWritesEnabled||!['R4','R5'].includes(officer?.role))return;
       busy=true;opening=true;list.querySelectorAll('[data-pending-open]').forEach(control=>{control.disabled=true});reload.disabled=true;
-      message.textContent=t('Prüffall wird geöffnet …','Opening review case …');
+      message.textContent=c('finding');
       try{
        if(!reviewId){
         const result=await request('/api/reviews/open',{method:'POST',body:{...item,queue:key}});if(!live())return;
-        if(result.ok!==true||typeof result.review_id!=='string'||!result.review_id)throw Error(t('API hat keinen Prüffall bestätigt. Erneut versuchen.','API did not confirm a case. Retry.'));
+        if(result.ok!==true||typeof result.review_id!=='string'||!result.review_id)throw Error(c('unverifiedWrite'));
         reviewId=result.review_id;
        }
        const cases=await request('/api/reviews?status=open');if(!live())return;
-       if(!Array.isArray(cases))throw Error(t('Ungültige Prüffall-Liste. Erneut laden.','Invalid review list. Retry loading.'));
+       if(!Array.isArray(cases))throw Error(c('retry'));
        cache.reviews=cases;const reviewCard=reveal(reviewId);
-       message.textContent=t('Prüffall geöffnet: ','Case opened: ')+reviewId+t('. Identität oder Wert prüfen; noch keine Korrektur bestätigt.','. Inspect the identity or value; no correction has been confirmed.');
+       message.textContent=c('reviewOpened');
        reviewCard.querySelector('.native-review-message').textContent=message.textContent;
        status.textContent=message.textContent;
-       button.textContent=t('Prüffall erneut anzeigen','Show review case again');
+       button.textContent=c('openReview');
       }catch(error){if(live()){
-       message.textContent=(reviewId?t('Prüffall geöffnet: ','Case opened: ')+reviewId+t('; Anzeige fehlgeschlagen: ','; display failed: '):t('Nicht geöffnet: ','Not opened: '))+error.message;
-       status.textContent=message.textContent;button.textContent=reviewId?t('Anzeige erneut laden','Retry loading case'):t('Erneut versuchen','Retry');
+       message.textContent=c('unavailable')+' · '+error.message;
+       status.textContent=message.textContent;button.textContent=c('retry');
       }}finally{busy=false;opening=false;if(live()){list.querySelectorAll('[data-pending-open]').forEach(control=>{control.disabled=false});reload.disabled=false}}
      });
     }
     list.append(section);
+    if(cache.route?.pending===key)revealOfficerItem(section);
    }
-   status.textContent=t('Quellen einzeln gelesen. Zähler können sich überschneiden.','Sources read separately. Counts can overlap.');
-  }catch(error){if(live())status.textContent=t('Quellbeobachtungen nicht verfügbar: ','Source observations unavailable: ')+error.message}
+   status.textContent=c('independent');
+  }catch(error){if(live())status.textContent=c('unavailable')+' · '+error.message}
   finally{loading=false;if(live())reload.disabled=false}
  };
  host.querySelector('[data-pending-reload]').addEventListener('click',()=>void load());await load();
 }
-function lwSourceFields(source){
- return '<dl class="native-lw-source" data-native-no-translate>'+Object.entries(source||{}).map(([key,value])=>'<div><dt>'+e(key)+'</dt><dd>'+e(value===''?'nicht erfasst':value)+'</dd></div>').join('')+'</dl>';
+function lwSourceFields(source,t=officerCopy('de')){
+ return '<dl class="native-lw-source" data-native-no-translate>'+Object.entries(source||{}).map(([key,value])=>'<div><dt>'+e(key)+'</dt><dd>'+e(value==null||value===''?t('missing'):value)+'</dd></div>').join('')+'</dl>';
 }
-function lwReviewCard(item,writes){
+function lwMemberOptions(members,t){
+ const names=new Set(),duplicates=new Set();
+ for(const m of members){
+  const name=String(m.name||'').normalize('NFC').toLowerCase();
+  if(names.has(name))duplicates.add(name);else names.add(name);
+ }
+ return '<option value="">'+t('choose')+'</option>'+members.filter(m=>m.id&&m.name).map(m=>{
+  const label=[m.name,m.rank,m.status==='former'?t('archive'):'',...(m.aliases||[]),
+    duplicates.has(m.name.normalize('NFC').toLowerCase())?m.id:''].filter(Boolean).join(' · ');
+  return '<option data-native-no-translate value="'+e(m.id)+'">'+e(label)+'</option>';
+ }).join('');
+}
+function lwIdentityForm(members,t,inline){
+ return `<form ${inline?'data-lw-inline-review':'data-lw-review-form'} data-native-no-translate>
+  <label>${t('findMember')}<input type="search" name="search" autocomplete="off"></label>
+  <label>${t('identity')}<select name="member_id" required>${lwMemberOptions(members,t)}</select></label>
+  <label>${t('reason')}<input name="reason" required minlength="8" maxlength="500"></label>
+  <label class="native-check"><input name="checked" type="checkbox" required>${t('checkedCSV')}</label>
+  <button type="submit">${t('decision')}</button>
+ </form>`;
+}
+function bindLwIdentity(form,members,source,message,onSaved){
+ const generation=sessionGeneration,live=()=>form.isConnected&&generation===sessionGeneration;
+ const t=officerCopy(officerLanguage(form.ownerDocument)),select=form.elements.member_id,button=form.querySelector('button');
+ const {id,batchId,sha256,row,date}=source;
+ const checked=form.elements.checked;
+ let awaiting=null,busy=false;
+ select.addEventListener('change',()=>{checked.checked=false});
+ form.elements.search.addEventListener('input',()=>{
+  checked.checked=false;
+  const term=form.elements.search.value.trim().normalize('NFC').toLowerCase();
+  select.innerHTML=lwMemberOptions(members.filter(m=>[m.name,m.id,...(m.aliases||[])].join(' ').normalize('NFC').toLowerCase().includes(term)),t);
+ });
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!live()||busy||!['R4','R5'].includes(officer?.role)||cache.reviewWritesEnabled!==true||
+     !id||!batchId||!Number.isSafeInteger(row)||row<1||!/^[a-f0-9]{64}$/i.test(sha256))return;
+  const reason=form.elements.reason.value.trim();
+  if(!awaiting&&(!select.value||!members.some(m=>m.id===select.value)||!checked.checked||reason.length<8||reason.length>500)){
+   message.textContent=t('checkedCSV')+' · '+t('reason')+' ≥ 8';return;
+  }
+  busy=true;button.disabled=true;message.textContent=t('finding');
+  let posting=false;
+  try{
+   if(!awaiting){
+    awaiting=select.value;
+    for(const field of form.querySelectorAll('input,select'))field.disabled=true;
+    posting=true;
+    const receipt=await request('/api/reviews/'+encodeURIComponent(id)+'/resolve',{method:'POST',
+     body:{action:'approve',member_id:awaiting,reason,source_checked:true,sha256}});
+    if(!live())return;
+    posting=false;
+    if(receipt?.ok!==true||receipt.review_id!==id||receipt.applied!==false||receipt.status!=='approved'||receipt.kind!=='lw_import')throw Error();
+   }
+   const readback=await request('/api/lw-import/'+encodeURIComponent(batchId));
+   if(!live())return;
+   const actual=readback.rows.filter(r=>r.source_row===row);
+   if(readback.id!==batchId||readback.sha256!==sha256||readback.report_date!==date||actual.length!==1||
+    actual[0].review_id!==id||actual[0].review_status!=='approved'||actual[0].member_id!==awaiting||
+    actual[0].match_state!=='matched'||actual[0].applied_at)throw Error();
+   onSaved(readback);
+  }catch(error){
+   if(!live())return;
+   const rejected=posting&&error.status>=400&&error.status<500;
+   if(rejected){
+    awaiting=null;checked.checked=false;
+    for(const field of form.querySelectorAll('input,select'))field.disabled=false;
+   }
+   message.textContent=rejected?t('unavailable')+' · '+error.status:t('unverifiedWrite');
+   button.textContent=t(rejected?'decision':'verifyAgain');
+   button.disabled=rejected&&[403,409].includes(error.status);
+  }finally{busy=false}
+ });
+}
+function lwReviewCard(item,writes,t){
  const c=item.context||{};
- return '<details class="native-review-card native-lw-review" data-review-id="'+e(item.id)+'" data-review-kind="lw_import"><summary><strong data-native-no-translate>'+e(item.source_name)+'</strong> · LW Import · Zeile '+e(c.source_row)+' · '+e(c.match_state)+'</summary><div class="native-review-body"><p data-native-no-translate>LW Import · '+e(c.date)+'<br>Batch '+e(c.batch_id)+'<br>SHA256 '+e(c.sha256)+'</p>'+lwSourceFields(c.source)+'<p>'+e((c.errors||[]).join(' · '))+'</p>'+
-  '<form data-lw-review-form><label>Bestehende member_id<select name="member_id" required><option value="">Zuordnung wählen</option>'+(cache.reviewMembers||[]).map(m=>'<option value="'+e(m.id)+'" '+(m.id===c.member_id?'selected':'')+'>'+e(m.name)+' · '+e(m.id)+'</option>').join('')+'</select></label><label>Prüfbegründung<input name="reason" required minlength="8" maxlength="500"></label><label><input name="checked" type="checkbox" required> CSV-Quellzeile und Identität geprüft</label><button '+(!writes||c.match_state==='blocked'?'disabled':'')+'>Zuordnung bestätigen</button></form><p class="native-review-message" role="status" aria-live="polite"></p></div></details>';
+ return `<details class="native-review-card native-lw-review" data-review-id="${e(item.id)}" data-review-kind="lw_import" data-native-no-translate>
+  <summary><strong><bdi>${e(item.source_name)}</bdi></strong> · LW Import · ${t('line')} ${e(c.source_row)}
+   <small>${t(c.match_state==='blocked'?'blocked':'personUnknown')} · ${e(c.date)}</small></summary>
+  <div class="native-review-body">
+   <p>${e((c.errors||[]).join(' · '))}</p>${lwSourceFields(c.source,t)}
+   <details class="native-fold"><summary>${t('evidence')}</summary><p>${e(c.batch_id)}<br>SHA256 ${e(c.sha256)}</p></details>
+   ${writes&&c.match_state!=='blocked'&&cache.reviewMembers?.length?lwIdentityForm(cache.reviewMembers,t,false):'<p>'+t('readOnly')+'</p>'}
+   <p class="native-review-message" role="status" aria-live="polite"></p></div></details>`;
 }
-async function saveLwReview(event){
- event.preventDefault();const form=event.target,card=form.closest('[data-review-id]'),item=cache.reviews.find(r=>r.id===card.dataset.reviewId),message=card.querySelector('.native-review-message');
- const button=form.querySelector('button'),generation=sessionGeneration;button.disabled=true;message.textContent='LW Import: Zuordnung wird geprüft …';
- try{
-  const result=await request('/api/reviews/'+encodeURIComponent(item.id)+'/resolve',{method:'POST',body:{action:'approve',member_id:form.elements.member_id.value,reason:form.elements.reason.value,source_checked:form.elements.checked.checked,sha256:item.context.sha256}});
-  if(generation!==sessionGeneration||!card.isConnected)return;
-  if(result.ok!==true||result.review_id!==item.id||result.applied!==false)throw Error('LW Import: Zuordnung nicht bestätigt');
-  cache.reviews=cache.reviews.filter(r=>r.id!==item.id);card.replaceChildren();message.textContent='LW Import: Identität bestätigt. Werte im LW Import separat freigeben.';card.append(message);
- }catch(error){if(generation===sessionGeneration&&card.isConnected){message.textContent=error.message;button.disabled=false}}
+function bindLwReviewCard(card){
+ const form=card.querySelector('[data-lw-review-form]');if(!form)return;
+ const item=cache.reviews.find(r=>r.id===card.dataset.reviewId),c=item.context;
+ const message=card.querySelector('.native-review-message'),t=officerCopy(officerLanguage(card.ownerDocument));
+ bindLwIdentity(form,cache.reviewMembers,{id:item.id,batchId:c.batch_id,row:c.source_row,sha256:c.sha256,date:c.date},message,()=>{
+  cache.reviews=cache.reviews.filter(r=>r.id!==item.id);
+  const target=card.closest('#native-admin-content');
+  const feedback=target.querySelector('#native-review-finished');
+  feedback.textContent=t('separateLW');
+  renderReviews(target,target.querySelector('#review-search-native').value);
+  revealOfficerItem(feedback);
+ });
 }
 function populatePlayerTrends(host,id,profile,day,away){
  const lang=officerLanguage(host.ownerDocument),t=(de,en)=>lang==='de'?de:en;
@@ -1642,13 +1830,43 @@ function editProfileAbsence(target,id){
 
 
 
+const ruleKeys=['vs_daily_minimum','donation_weekly_minimum','min_active_vs_days','low_vs_day_warning_count','shield_reminder_saturday'];
+function completeRules(cfg){
+ return Number.isSafeInteger(cfg?.revision)&&cfg.revision>0&&cfg.revision<=1000000&&
+  ruleKeys.slice(0,4).every((key,i)=>Number.isSafeInteger(cfg[key])&&cfg[key]>=0&&cfg[key]<=[100000000,1000000,6,6][i])&&
+  typeof cfg.shield_reminder_saturday==='boolean';
+}
+async function loadRequirements(target){
+ const generation=sessionGeneration;
+ const cfg=await request('/api/alliance-requirements');
+ if(generation!==sessionGeneration||!target.isConnected||panel!=='requirements')return;
+ cache.requirements=cfg;
+ renderRequirements(target);
+}
 function renderRequirements(target){
- const cfg=cache.requirements;if(!cfg)return;
+ const cfg=cache.requirements||{};
+ const {lang,format}=detailOptions(target),t=officerCopy(lang);
+ const editable=completeRules(cfg)&&['R4','R5'].includes(officer?.role);
+ const labels=['dailyGoal','weeklyGoal','activeDays','lowDays','shieldReminder'];
+ const facts=ruleKeys.map((key,i)=>{
+  const raw=cfg[key];
+  const shown=typeof raw==='boolean'?translateOfficerText(raw?'Ja':'Nein',lang):Number.isSafeInteger(raw)?format(raw):t('missing');
+  const label=(i===0?'VS · ':i===1?t('donations')+' · ':'')+t(labels[i]);
+  return editable?`<button type="button" class="oc-rule" data-oc-rule="${key}"><span>${label}</span><b>${e(shown)}</b><span aria-hidden="true">›</span></button>`:
+    `<div class="oc-rule"><span>${label}</span><b>${e(shown)}</b></div>`;
+ }).join('');
+ const summary=`<div class="native-requirements-intro"><h2>Allianzregeln & Mindestwerte</h2>
+  <p data-native-no-translate>${t('revision')} ${Number.isSafeInteger(cfg.revision)?e(cfg.revision):'—'} · ${cfg.updated_at?e(formatOfficerTime(cfg.updated_at)):t('unknown')}</p>
+  <div data-native-no-translate>${facts}</div></div>`;
+ if(!editable){
+  target.innerHTML=summary+`<p role="status" class="cc-notice" data-native-no-translate>${t('partial')} · ${t('readOnly')}</p><button type="button" data-native-refresh>${t('retry')}</button>`;
+  return;
+ }
  const numeric=(name,value,min,max,step,help)=>'<label class="native-requirement-field"><span>'+e(name)+'</span>'+
   '<input type="number" required inputmode="numeric" name="'+e(step)+'" min="'+min+'" max="'+max+'" step="1" value="'+e(value)+'">'+
   '<small>'+e(help)+'</small></label>';
- target.innerHTML='<div class="native-requirements-intro"><span class="native-kicker">ALLIANZ · VERWALTUNG</span>'+
-  '<h2>Allianzregeln & Mindestwerte</h2><p>Werte für das private Command Center. Keine automatische Bestrafung oder Änderung historischer Rohdaten.</p></div>'+
+ target.innerHTML=summary+'<p id="native-requirements-message" role="status" aria-live="polite"></p>'+
+  '<details class="native-fold oc-rule-edit"><summary data-native-no-translate>'+t('rulesEdit')+'</summary>'+
   '<form id="native-requirements-save" class="native-requirements-form" data-revision="'+e(cfg.revision)+'">'+
   '<section class="native-requirement-section"><h3>Verpflichtende Mindestpunkte</h3><div class="native-requirement-grid">'+
    numeric('VS-Duell · pro Tag',cfg.vs_daily_minimum,0,100000000,'vs_daily_minimum','Montag–Samstag')+
@@ -1663,15 +1881,18 @@ function renderRequirements(target){
    '<textarea name="reason" rows="2" minlength="8" maxlength="300" required placeholder="Weshalb gelten die neuen Mindestwerte?"></textarea></label>'+
    '<div class="native-row"><button type="submit" class="native-game-primary">Allianzregeln speichern</button>'+
    '<button type="button" data-native-requirements-reload>Neu laden</button></div>'+
-   '<p id="native-requirements-message" role="status" aria-live="polite"></p>'+
-   '<p class="native-muted">Stand: '+e(cfg.updated_at||'unbekannt')+' · Version '+e(cfg.revision)+
-   '. Neue Grenzwerte bewerten vorhandene bestätigte Messpunkte neu, ohne Spielerwerte zu überschreiben. Abwesenheiten und unbekannte OCR-Werte benötigen weiterhin eine faire manuelle Einzelfallprüfung.</p>'+
-  '</section></form>'+
+   '<p data-rule-error role="alert"></p>'+
+   '<p class="native-muted">Werte für das private Command Center. Keine automatische Bestrafung oder Änderung historischer Rohdaten.</p>'+
+  '</section></form></details>'+
   '<details class="native-fold"><summary>Weitere sinnvolle Regeln – noch ohne automatische Bewertung</summary><div class="native-fold-body">'+
    '<p><b>Schildpflicht am Samstag:</b> sinnvoll, aber ohne echten Schild-Nachweis keine automatische Verletzung ausweisen.</p>'+
    '<p><b>Event-Teilnahme:</b> Siege, Guard und Desert Storm erst ab zuverlässig erfassten Teilnehmerlisten bewerten.</p>'+
    '<p><b>Abwesenheit:</b> vorher angekündigte Ausnahmen individuell berücksichtigen und niemals fehlendes OCR als 0 zählen.</p>'+
   '</div></details>';
+ for(const item of target.querySelectorAll('[data-oc-rule]'))item.onclick=()=>{
+  const editor=target.querySelector('.oc-rule-edit');editor.open=true;
+  revealOfficerItem(editor.querySelector('[name="'+item.dataset.ocRule+'"]'));
+ };
 }
 function renderDonations(target,query=null,focusSelector=''){
  const host=target.querySelector('#native-donations-body');if(!host)return;
@@ -2740,16 +2961,63 @@ function createMemberForm(target){
   '<button type="submit" class="native-game-primary">Mitglied protokolliert anlegen</button><p role="status" id="native-member-create-message"></p></form>';
  host.querySelector('[name=name]').focus();
 }
+// The session exposes the signed-in name and rank, never a guessed member id.
+// Server authorization is authoritative. Protect self and owner again at submit.
+function isOwnAccount(account){
+ return !!officer&&account?.ingame_name===officer.name&&account?.role===officer.role;
+}
+function changeOther(account){
+ return !!(canManageSite()&&account?.enabled&&account.ingame_name!==officer?.name&&!account.is_site_owner);
+}
+function accessCandidates(account=null){
+ const accounts=cache.access?.accounts||[];
+ return (cache.registry?.members||[]).filter(m=>m.lifecycle==='active'&&!m.blacklisted&&
+  (account?m.rank===account.role:['R4','R5'].includes(m.rank))&&
+  !accounts.some(a=>a.member_id===m.id||(!account&&a.ingame_name?.toLowerCase()===m.name?.toLowerCase())));
+}
+function renderAccess(target){
+ const t=officerCopy(officerLanguage(target.ownerDocument)),managed=canManageSite(),accounts=cache.access.accounts;
+ const current=accounts.find(isOwnAccount);
+ const active=accounts.filter(x=>x.enabled);
+ const awaiting=active.filter(x=>!x.member_id);
+ const details=x=>`<details class="native-access-account">
+  <summary><span data-native-no-translate><bdi>${e(x.ingame_name)}</bdi> · ${e(x.role)}</span>
+  <small>${!x.enabled?t('disabled'):x.member_id?t('linked'):t('personUnknown')}</small></summary>
+  ${x.is_site_owner?'<strong data-native-no-translate>'+t('owner')+'</strong>':''}
+  ${x.member_id?'<button type="button" class="oc-action-link" data-native-member="'+e(x.member_id)+'">'+t('profile')+' ›</button>':''}
+  ${x.created_at||x.last_used_at?'<p>'+t('history')+' · '+e(formatOfficerTime(x.created_at))+' → '+e(formatOfficerTime(x.last_used_at))+'</p>':''}
+  <div class="native-row">
+   ${managed&&x.enabled&&!x.member_id&&cache.registry?'<button type="button" data-native-access-link="'+e(x.id)+'">Spieler zuordnen</button>':''}
+   ${changeOther(x)?'<button type="button" data-native-access-disable="'+e(x.id)+'">Zugang deaktivieren</button>':''}
+  </div></details>`;
+ target.innerHTML=`<section class="oc-access"><h2 data-native-no-translate>${t('account')}</h2>
+  <p data-native-no-translate><bdi>${e(officer.name)}</bdi> · ${e(officer.role)}${officer.siteOwner?' · '+t('owner'):''}</p>
+  <div class="native-row"><button type="button" class="native-game-primary" data-native-access-mode="self">Eigenen Code ändern</button>
+   ${current?.member_id?'<button type="button" data-native-member="'+e(current.member_id)+'">'+t('profile')+'</button>':''}</div>
+  <div id="native-access-form"></div><div id="native-access-result" role="status"></div>
+  <p class="native-muted">Nur R4 und R5 können sich anmelden. Codes werden nur einmal gezeigt und nie dauerhaft angezeigt. Bei Änderungen werden bisherige Sitzungen ungültig.</p>
+  ${!managed?'':`<h3>Offizierszugänge</h3>
+   ${cache.registry?'':'<p role="status">'+t('registry')+' · '+t('unavailable')+'</p>'}
+   <div class="native-row">${cache.registry?'<button type="button" data-native-access-mode="issue">Neuen Admin hinzufügen</button>':''}
+    ${accounts.some(changeOther)?'<button type="button" data-native-access-mode="reset">Code eines Admins zurücksetzen</button>':''}</div>
+   <p data-native-no-translate>${t('active')} · ${active.length}</p>
+   ${awaiting.length?`<p class="native-evidence-note" role="status" data-native-no-translate>${awaiting.length} ${t(awaiting.length===1?'personUnknown':'unlinkedOfficers')}</p>`:''}
+   <div class="native-list">${[...accounts].sort((a,b)=>Number(awaiting.includes(b))-Number(awaiting.includes(a))).map(details).join('')}</div>`}
+ </section>`;
+}
 function accessForm(target,mode,accountId=''){
+ if(panel!=='access'||!['self','issue','reset','link','disable'].includes(mode)||(mode!=='self'&&!canManageSite()))return;
+ if(target.querySelector('#native-access-save [type=submit]:disabled'))return;
+ target.querySelector('#native-access-result')?.replaceChildren();
  const host=target.querySelector('#native-access-form');if(!host)return;
+ const t=officerCopy(officerLanguage(host.ownerDocument));
  if(['link','disable'].includes(mode)){
   if(!canManageSite())return;
   const account=(cache.access?.accounts||[]).find(a=>a.id===accountId&&a.enabled);
-  if(!account)return;
-  const linkedIds=new Set((cache.access?.accounts||[]).map(a=>a.member_id).filter(Boolean));
-  const eligible=(cache.registry?.members||[]).filter(m=>m.lifecycle==='active'&&!m.blacklisted&&m.rank===account.role&&!linkedIds.has(m.id));
+  if(!account||mode==='disable'&&!changeOther(account)||mode==='link'&&(account.member_id||!cache.registry))return;
+  const eligible=accessCandidates(account);
   host.innerHTML='<form id="native-access-save" class="native-form" data-mode="'+e(mode)+'" data-officer-id="'+e(account.id)+'"><h3>'+e(account.ingame_name)+' · '+e(account.role)+'</h3>'+
-   '<p class="native-muted">'+(mode==='link'?'R5 bestätigt persönlich, welcher aktive Spieler wirklich hinter diesem bestehenden Offizierskonto steht. Keine automatische Zuordnung nach Namen.':
+   '<p class="native-muted">'+(mode==='link'?t('identity')+' · '+t('active')+' · '+e(account.role):
    'Zugang deaktivieren und alle laufenden Sitzungen beenden. Das Spielerprofil und seine historischen Werte bleiben erhalten.')+'</p>'+
    (mode==='link'?'<label>Bestätigtes Mitglied auswählen<select name="member_id" required><option value="">Bitte wählen</option>'+eligible.map(m=>'<option value="'+e(m.id)+'">'+e(m.name)+' · '+e(m.rank)+'</option>').join('')+'</select></label>':'')+
    '<label>Begründung für Audit-Protokoll<input name="reason" required minlength="8" maxlength="500" placeholder="Identität bestätigt / Zugang nicht mehr berechtigt"></label>'+
@@ -2758,13 +3026,12 @@ function accessForm(target,mode,accountId=''){
   host.querySelector('[name=reason]')?.focus();return;
  }
  const reason='<label>Grund (Audit-Log)<input name="reason" required minlength="8" maxlength="500" placeholder="Warum wird der Zugang verändert?"></label>';
- const accountChoices=(cache.access?.accounts||[]).filter(a=>a.enabled&&!a.is_site_owner&&a.ingame_name!==officer?.name);
- const eligible=(cache.registry?.members||[]).filter(m=>m.lifecycle==='active'&&!m.blacklisted&&['R4','R5'].includes(m.rank)&&
-  !(cache.access?.accounts||[]).some(a=>a.member_id===m.id||a.ingame_name.toLocaleLowerCase()===m.name.toLocaleLowerCase()));
+ const accountChoices=(cache.access?.accounts||[]).filter(changeOther);
+ const eligible=accessCandidates();
  const self=mode==='self',issue=mode==='issue';
  host.innerHTML='<form id="native-access-save" class="native-form" data-mode="'+e(mode)+'"><h3>'+
   (self?'Eigenen Code ändern':issue?'Neuen Admin-Zugang erstellen':'Vergessenen Code zurücksetzen')+'</h3>'+
-  '<p class="native-muted">'+(self?'Der aktuelle Code muss bestätigt werden.':'Nur R5 darf Codes anderer Offiziere verwalten.')+
+  '<p class="native-muted">'+(self?'Der aktuelle Code muss bestätigt werden.':'R5 / '+t('owner')+' · '+t('access')+'.')+
   ' Der neue zufällige Zugangscode erscheint genau einmal; alle bisherigen Sitzungen des betroffenen Offiziers werden beendet.</p>'+
   (self?'<label>Aktueller Zugangscode<input type="password" name="current_code" required autocomplete="off"></label>':
   '<label>'+(issue?'R4/R5-Mitglied':'Offizier')+' auswählen<select name="'+(issue?'member_id':'officer_id')+'" required><option value="">Bitte auswählen</option>'+
@@ -2946,56 +3213,62 @@ export function auditCategory(entry){
  if(/task/.test(kind))return 'tasks';
  if(/absenc|event|siege|marshall|storm/.test(kind))return 'events';
  if(/diplom/.test(kind))return 'diplomacy';
- if(/member|alias|roster/.test(kind))return 'members';
+ if(/member|alias|roster/.test(kind)||/^rank_/.test(action))return 'members';
  return 'other';
 }
-const auditCategoryName=key=>activityTypes.find(([id])=>id===key)?.[1]||'Weitere';
-function activityDate(raw){
+const auditCategoryName=(key,t)=>t(({ocr:'reviews',policy:'requirements'})[key]||key);
+function activityDate(raw,doc){
  const source=String(raw||'').trim().replace(' ','T');
  const iso=/(Z|[+-]\d{2}:?\d{2})$/i.test(source)?source:source+'Z';
  const date=new Date(iso);
- return Number.isFinite(date.getTime())?new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',year:'numeric'}).format(date):'Datum unbekannt';
+ return Number.isFinite(date.getTime())?new Intl.DateTimeFormat(officerLocale(doc),{timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',year:'numeric'}).format(date):officerCopy(officerLanguage(doc))('unknown');
 }
-function auditEntryCard(x){
+function auditEntryCard(x,t,lang){
  const changes=auditChanges(x),type=auditCategory(x);
- return '<details class="native-audit-entry native-audit-'+e(type)+'"><summary>'+
-  '<span class="native-audit-entry-icon">'+icon(activityTypes.find(([id])=>id===type)?.[2]||'standard','native-audit-svg')+'</span>'+
-  '<span class="native-audit-entry-summary"><strong>'+e(x.actor||'Unbekannter Officer')+'</strong>'+
-  '<span class="native-audit-action">'+e(x.action||'Änderung')+'</span>'+
-  '<small>'+e(x.object_kind||'Objekt')+' · '+e(x.object_id||'—')+'</small></span>'+
-  '<time>'+e(formatOfficerTime(x.at))+'</time><span class="native-audit-chevron" aria-hidden="true">⌄</span></summary>'+
-  '<div class="native-audit-body">'+
-  (changes.length?'<div class="native-audit-diff">'+changes.map(d=>'<div><b>'+e(d.field)+'</b><span>'+e(d.before)+' → '+e(d.after)+'</span></div>').join('')+'</div>':
-   '<p class="native-muted">Für diese Änderung sind keine vergleichbaren Felder verfügbar.</p>')+
-  '<small class="native-audit-object">Objekt-ID: '+e(x.object_id||'—')+'</small></div></details>';
+ const canOpen=['member','member_registry'].includes(x.object_kind)&&x.object_id;
+ const label=name=>e(translateOfficerText(name,lang));
+ const brief=changes.find(d=>['Status','Rang','Blacklist','Priorität','Datum','VS-Punkte pro Tag','Spenden pro Woche'].includes(d.field));
+ const value=x=>['Ja','Nein','(Details)'].includes(x)?label(x):e(x);
+ const change=d=>'<b>'+label(d.field)+'</b> <bdi>'+value(d.before)+'</bdi> → <bdi>'+value(d.after)+'</bdi>';
+ return `<details class="native-audit-entry native-audit-${e(type)}" data-native-no-translate>
+  <summary><span class="native-audit-entry-icon">${icon(activityTypes.find(([id])=>id===type)?.[2]||'standard','native-audit-svg')}</span>
+  <span class="native-audit-entry-summary"><strong><bdi>${e(x.actor||t('unknown'))}</bdi></strong>
+   <span class="native-audit-action">${brief?change(brief):auditCategoryName(type,t)}</span></span>
+   <time>${e(x.at?formatOfficerTime(x.at):t('unknown'))}</time><span class="native-audit-chevron" aria-hidden="true">⌄</span></summary>
+  <div class="native-audit-body">
+   ${canOpen?`<button type="button" class="oc-action-link" data-native-member="${e(x.object_id)}">${t('profile')} ›</button>`:''}
+   ${changes.length?'<div class="native-audit-diff">'+changes.map(d=>'<div>'+change(d)+'</div>').join('')+'</div>':''}
+   <small class="native-audit-object">${[x.action,x.object_kind,x.object_id].filter(x=>x!=null&&x!=='').map(e).join(' · ')}</small>
+  </div></details>`;
 }
 function renderActivity(target,term=''){
  if(!target?.querySelector('#activity-list'))return;
+ const lang=officerLanguage(target.ownerDocument),t=officerCopy(lang);
  const all=Array.isArray(cache.activity)?cache.activity:[],query=String(term||'').trim().toLocaleLowerCase('de-DE');
  const counts=Object.fromEntries(activityTypes.map(([key])=>[key,key==='all'?all.length:all.filter(x=>auditCategory(x)===key).length]));
  const active=(activityTypes.some(([key])=>key===activityCategory)?activityCategory:'all');
  const eligible=all.filter(x=>(active==='all'||auditCategory(x)===active)&&
-  (!query||[x.actor,x.action,x.object_kind,x.object_id,...auditChanges(x).flatMap(c=>[c.field,c.before,c.after])]
-   .some(y=>String(y||'').toLocaleLowerCase('de-DE').includes(query))));
+  (!query||[x.actor,x.action,x.object_kind,x.object_id,auditCategoryName(auditCategory(x),t),...auditChanges(x).flatMap(c=>[c.field,c.before,c.after])]
+   .some(y=>String(y??'').toLocaleLowerCase('de-DE').includes(query))));
  const host=target.querySelector('#activity-filters');
  if(host){
   // Reuse the input while typing so iOS keyboard, caret and search focus survive.
   const previousInput=host.querySelector('#activity-search'),focused=previousInput===target.ownerDocument?.activeElement;
   const selection=focused?previousInput.selectionStart:null;
-  host.innerHTML='<div class="native-audit-types" role="group" aria-label="Protokoll nach Art filtern">'+
-   activityTypes.filter(([key])=>key==='all'||counts[key]>0).map(([key,label,art])=>
+  host.innerHTML='<div class="native-audit-types" role="group" data-native-no-translate aria-label="'+t('filter')+'">'+
+   activityTypes.filter(([key])=>key==='all'||counts[key]>0).map(([key,,art])=>
     '<button type="button" data-audit-category="'+e(key)+'" aria-pressed="'+(active===key)+'">'+
-    icon(art,'native-audit-svg')+'<span>'+e(label)+'</span><small>'+counts[key]+'</small></button>').join('')+'</div>'+
-   '<div class="native-audit-tools"><label>Gruppieren nach <select id="activity-group-by">'+
-    [['type','Art'],['date','Datum'],['actor','Officer']].map(([key,label])=>
+    icon(art,'native-audit-svg')+'<span>'+auditCategoryName(key,t)+'</span><small>'+counts[key]+'</small></button>').join('')+'</div>'+
+   '<div class="native-audit-tools" data-native-no-translate><label>'+t('groupBy')+'<select id="activity-group-by">'+
+    [['type',t('kind')],['date',t('date')],['actor',t('officer')]].map(([key,label])=>
      '<option value="'+key+'" '+(activityGroupBy===key?'selected':'')+'>'+label+'</option>').join('')+
-    '</select></label><label class="native-audit-search">Durchsuchen<input id="activity-search" type="search" autocomplete="off" value="'+e(term)+'" placeholder="Officer, Aktion oder Spieler"></label></div>';
+    '</select></label><label class="native-audit-search">'+t('search')+'<input id="activity-search" type="search" autocomplete="off" value="'+e(term)+'"></label></div>';
   if(focused){const input=host.querySelector('#activity-search');input.focus();if(selection!==null)input.setSelectionRange(selection,selection)}
  }
  const groups=new Map();
  for(const entry of eligible){
-  const group=activityGroupBy==='date'?activityDate(entry.at):activityGroupBy==='actor'?
-   String(entry.actor||'Unbekannter Officer'):auditCategory(entry);
+  const group=activityGroupBy==='date'?activityDate(entry.at,target.ownerDocument):activityGroupBy==='actor'?
+   String(entry.actor||t('unknown')):auditCategory(entry);
   if(!groups.has(group))groups.set(group,[]);
   groups.get(group).push(entry);
  }
@@ -3005,19 +3278,18 @@ function renderActivity(target,term=''){
   const slice=items.slice(0,preview?5:Math.max(0,activityLimit-shown));shown+=slice.length;
   if(!slice.length)return '';
   const type=activityGroupBy==='type'?key:'other';
-  const heading=activityGroupBy==='type'?auditCategoryName(key):key;
+  const heading=activityGroupBy==='type'?auditCategoryName(key,t):key;
   return '<details class="native-audit-group native-audit-group-'+e(type)+'" '+(i<3?'open':'')+'>'+
    '<summary>'+icon(activityTypes.find(([id])=>id===type)?.[2]||'standard','native-audit-svg')+
-   '<strong>'+e(heading)+'</strong><small>'+items.length+' Einträge</small><span class="native-audit-chevron" aria-hidden="true">⌄</span></summary>'+
-   '<div class="native-audit-items">'+slice.map(auditEntryCard).join('')+
-   (preview&&items.length>slice.length?'<button type="button" class="native-audit-open-type" data-audit-category="'+e(key)+'">Alle '+items.length+' Einträge dieser Art ansehen ›</button>':'')+
+   '<strong data-native-no-translate>'+e(heading)+'</strong><small>'+items.length+'</small><span class="native-audit-chevron" aria-hidden="true">⌄</span></summary>'+
+   '<div class="native-audit-items">'+slice.map(x=>auditEntryCard(x,t,lang)).join('')+
+   (preview&&items.length>slice.length?'<button type="button" class="native-audit-open-type" data-audit-category="'+e(key)+'">'+t('all')+' · '+items.length+' ›</button>':'')+
    '</div></details>';
  }).join('');
- target.querySelector('#activity-list').innerHTML='<p class="native-audit-count" role="status">'+
-  eligible.length+' passende Einträge'+(all.length>=500?' · Neueste 500 geladen':'')+
-  ' · Uhrzeiten Berlin · keine Zugangscodes</p>'+
-  (sections||'<p class="native-evidence-note">Keine passenden Änderungen gefunden. Anderen Filter oder Suchbegriff wählen.</p>')+
-  (!preview&&eligible.length>shown?'<button type="button" class="native-audit-load" data-native-more="activity">Weitere 30 Einträge laden</button>':'');
+ target.querySelector('#activity-list').innerHTML=`<p class="native-audit-count" role="status" data-native-no-translate>
+  ${t('activity')} · ${eligible.length} / ${all.length}${all.length>=500?' · '+t('loadedOnly'):''} · Berlin</p>
+  ${sections||'<p class="native-evidence-note">'+t('noResults')+'</p>'}
+  ${!preview&&eligible.length>shown?'<button type="button" class="native-audit-load" data-native-more="activity">'+t('moreResults')+'</button>':''}`;
 }
 // Evidence never receives a public URL. A protected Blob URL exists only for the
 // current officer's in-memory session and is revoked on navigation/logout.
@@ -3052,67 +3324,150 @@ export async function verifySourceBytes(response,item){
  if(!/^image\/(png|jpeg|webp)$/.test(response.headers.get('Content-Type')?.split(';')[0]||''))throw Error('Originalbildformat nicht unterstützt.');
  return new Blob([bytes],{type:response.headers.get('Content-Type')});
 }
+function reviewMetric(metric,doc){
+ const t=officerCopy(officerLanguage(doc));
+ if(!metric)return '';
+ if(/^vs_day_[0-5]$/.test(metric)){
+  const day=new Intl.DateTimeFormat(officerLocale(doc),{weekday:'short',timeZone:'UTC'}).format(Date.UTC(2026,0,5+Number(metric.at(-1))));
+  return 'VS · '+day;
+ }
+ if(metric==='donations_weekly')return t('weekGifts');
+ if(metric==='name')return t('player');
+ if(metric==='donations_daily')return t('donations');
+ return ['power','kills','army_power','total_troops','drone'].includes(metric)?t(metric):t('metric');
+}
 function initSourceReviews(host){
  const generation=sessionGeneration;
  let offset=0,decisionOffset=0,epoch=0;
  const live=()=>host.isConnected&&panel==='reviews'&&generation===sessionGeneration;
- host.innerHTML='<h2>Source publication reviews</h2><p>Save a decision, then apply it separately. OCR cases and unknown donation values are counted independently. Unknown never means confirmed zero.</p><form data-source-filters class="native-row"><label>Week<input name="week" type="week"></label><label>Kind<select name="kind"><option value="">All</option><option value="profile">Profile</option><option value="vs">VS</option></select></label><label>Metric<select name="metric"><option value="">All</option><option>power</option><option>kills</option><option>donations_weekly</option><option>vs_day_0</option><option>vs_day_1</option><option>vs_day_2</option><option>vs_day_3</option><option>vs_day_4</option><option>vs_day_5</option></select></label><button>Load filters</button></form><p data-source-status role="status" aria-live="polite"></p><div data-source-list></div><button type="button" data-source-more>More cases (25)</button><h3>Saved decisions</h3><div data-source-decisions></div><button type="button" data-source-decisions-more>More saved decisions (25)</button>';
- const status=host.querySelector('[data-source-status]'),form=host.querySelector('form'),defaults=cache.sourceReviewDefaults||{};
+ const t=officerCopy(officerLanguage(host.ownerDocument));
+ const metrics=['power','kills','donations_weekly',...Array.from({length:6},(_,i)=>'vs_day_'+i)];
+ host.innerHTML=`<details class="native-fold oc-source-fold" ${cache.sourceReviewDefaults?'open':''}>
+  <summary>${t('reviewSource')}</summary><div class="native-fold-body">
+  <p>${t('separateApply')}</p>
+  <form data-source-filters class="native-row" data-native-no-translate>
+   <label>${t('week')}<input name="week" type="week" placeholder="2026-W53" pattern="[0-9]{4}-W[0-9]{2}"></label>
+   <label>${t('source')}<select name="kind"><option value="">${t('all')}</option>
+    <option value="profile">${t('profile')}</option><option value="vs">VS</option></select></label>
+   <label>${t('metric')}<select name="metric"><option value="">${t('all')}</option>
+    ${metrics.map(m=>`<option value="${m}">${e(reviewMetric(m,host.ownerDocument))}</option>`).join('')}</select></label>
+   <button>${t('refresh')}</button></form>
+  <p data-source-status role="status" aria-live="polite"></p>
+  <div data-source-list></div><button type="button" data-source-more>${t('moreResults')} (25)</button>
+  <h3>${t('decisions')}</h3><div data-source-decisions></div>
+  <button type="button" data-source-decisions-more>${t('moreResults')} (25)</button></div></details>`;
+ const status=host.querySelector('[data-source-status]'),form=host.querySelector('form');
+ const defaults=cache.sourceReviewDefaults||{};
  for(const key of ['week','kind','metric'])if(defaults[key])form.elements[key].value=defaults[key];
- cache.sourceReviewDefaults=null;
- let pendingBusy=false,savedBusy=false;
- async function loadPending(append=false){
-  if(pendingBusy)return;
-  pendingBusy=true;const version=epoch;
+ const snapshot=()=>Object.fromEntries(['week','kind','metric'].map(key=>[key,form.elements[key].value]));
+ let filter=snapshot();
+ async function load(saved,append=false){
+  const version=epoch;
+  const list=host.querySelector(saved?'[data-source-decisions]':'[data-source-list]');
+  const more=host.querySelector(saved?'[data-source-decisions-more]':'[data-source-more]');
+  const params=new URLSearchParams({limit:'25',offset:String(saved?decisionOffset:offset)});
+  for(const key of ['week','kind'])if(filter[key])params.set(key,filter[key]);
+  more.disabled=true;
+  try{
+   const data=await request('/api/capture-publication-review'+(saved?'/decisions':'')+'?'+params);
+   if(!live()||version!==epoch)return;
+   if(!Array.isArray(data?.items))throw Error(t('unavailable'));
+   if(!append)list.replaceChildren();
+   if(!saved)status.textContent=t('reviews')+' · '+cache.reviews.length+' · '+t('sourceCases')+' · '+(data.total_pending??t('unknown'))+
+    (filter.metric?' · '+t('metric')+' · '+t('loadedOnly'):'');
+   list.querySelector('[data-oc-empty]')?.remove();
+   for(const item of data.items)if(!filter.metric||item.metric===filter.metric)renderSourceCard(list,item,data.member_options||[],saved,live);
+   if(saved)decisionOffset+=data.items.length;else offset+=data.items.length;
+   more.disabled=data.items.length<25||(!saved&&Number.isInteger(data.total_pending)&&offset>=data.total_pending);
+   more.hidden=more.disabled;
+   if(!list.children.length)list.innerHTML='<p data-oc-empty>'+t('noResults')+(filter.metric?' · '+t('loadedOnly'):'')+'</p>';
+  }catch(err){
+   if(!live()||version!==epoch)return;
+   if(saved)list.textContent=t('decisions')+' · '+t('unavailable');else status.textContent=t('unavailable')+' · '+err.message;
+   more.hidden=false;more.disabled=false;
+  }
+ }
+ function loadBoth(){
+  epoch++;offset=0;decisionOffset=0;clearSourceImages();filter=snapshot();
+  host.querySelector('[data-source-list]').replaceChildren();host.querySelector('[data-source-decisions]').replaceChildren();
+  status.textContent=t('finding');void load(false);void load(true);
+ }
+ form.addEventListener('submit',event=>{event.preventDefault();cache.sourceReviewDefaults=snapshot();loadBoth()});
+ host.querySelector('[data-source-more]').onclick=()=>void load(false,true);
+ host.querySelector('[data-source-decisions-more]').onclick=()=>void load(true,true);
+ loadBoth();
+}
+async function checkSavedDecision(item,body,evidence,applied,auditId,live){
+ // Published decisions move to a different position in the existing paginated list.
+ for(let offset=0;offset<=10000&&live();offset+=25){
   const params=new URLSearchParams({limit:'25',offset:String(offset)});
-  for(const key of ['week','kind'])if(form.elements[key].value)params.set(key,form.elements[key].value);
-  const more=host.querySelector('[data-source-more]');more.disabled=true;
-  try{
-   const pending=await request('/api/capture-publication-review?'+params);
-   if(!live()||version!==epoch)return;
-   if(!append)host.querySelector('[data-source-list]').replaceChildren();
-   status.textContent=(cache.reviews||[]).length+' OCR open; '+(pending.total_pending??'unbekannt')+' source reviews pending. Metric filter covers loaded pages; load more cases.';
-   for(const item of pending.items||[])if(!form.elements.metric.value||item.metric===form.elements.metric.value)renderSourceCard(host.querySelector('[data-source-list]'),item,pending.member_options||[],false,live);
-   offset+=(pending.items||[]).length;
-   more.disabled=offset>=pending.total_pending||(pending.items||[]).length===0;
-  }catch(err){if(live()&&version===epoch)status.textContent='Source reviews unavailable: '+err.message}
-  finally{pendingBusy=false}
+  for(const key of ['week','kind'])if(item[key])params.set(key,item[key]);
+  const {items}=await request('/api/capture-publication-review/decisions?'+params);
+  if(!Array.isArray(items))break;
+  const row=items.find(r=>r.batch_id===item.batch_id&&r.row_key===body.row_key);
+  if(row)return row.chosen_member_id===body.member_id&&row.chosen_value===body.value&&
+   row.source_sha256===evidence.image_sha256&&row.source_row_y===evidence.row_y&&row.metric===item.metric&&
+   row.kind===item.kind&&row.week===item.week&&
+   (applied?row.stage==='APPLIED'&&row.audit_id===auditId:row.stage==='verified_pending_application'&&row.reason===body.reason);
+  if(items.length<25||!applied&&items.at(-1)?.stage==='APPLIED')break;
  }
- async function loadSaved(append=false){
-  if(savedBusy)return;
-  savedBusy=true;const version=epoch;
-  const params=new URLSearchParams({limit:'25',offset:String(decisionOffset)});
-  for(const key of ['week','kind'])if(form.elements[key].value)params.set(key,form.elements[key].value);
-  const more=host.querySelector('[data-source-decisions-more]');more.disabled=true;
-  try{
-   const saved=await request('/api/capture-publication-review/decisions?'+params);
-   if(!live()||version!==epoch)return;
-   if(!append)host.querySelector('[data-source-decisions]').replaceChildren();
-   for(const item of saved.items||[])if(!form.elements.metric.value||item.metric===form.elements.metric.value)renderSourceCard(host.querySelector('[data-source-decisions]'),item,[],true,live);
-   decisionOffset+=(saved.items||[]).length;more.disabled=(saved.items||[]).length<25;
-  }catch(err){if(live()&&version===epoch)host.querySelector('[data-source-decisions]').textContent='Saved decisions unavailable: '+err.message}
-  finally{savedBusy=false}
- }
- form.addEventListener('submit',event=>{event.preventDefault();if(pendingBusy||savedBusy)return;epoch++;offset=0;decisionOffset=0;clearSourceImages();host.querySelector('[data-source-list]').replaceChildren();host.querySelector('[data-source-decisions]').replaceChildren();void loadPending();void loadSaved()});
- host.querySelector('[data-source-more]').onclick=()=>void loadPending(true);
- host.querySelector('[data-source-decisions-more]').onclick=()=>void loadSaved(true);
- void loadPending();void loadSaved();
+ return false;
 }
 function renderSourceCard(list,item,members,saved,live){
  const card=list.ownerDocument.createElement('details');card.className='native-source-card';
  const evidence=saved?{image_sha256:item.source_sha256,row_y:item.source_row_y}:item;
  let verified=false,busy=false,completed=false,imageVersion=0;
  const url='/api/capture-publication-review/'+encodeURIComponent(item.batch_id);
- card.innerHTML='<summary>'+e(item.source_name||item.row_key)+' / '+e(item.week)+' / '+e(item.metric)+' / '+e(item.proposed_value??'unbekannt')+'</summary><p data-native-no-translate>'+e(item.source_path)+' | SHA-256: '+e(item.image_sha256)+' | '+e(item.source_status)+'</p><button type="button" data-source-image>Originalbild prüfen / Verify source</button><div class="native-source-image"></div><form class="native-source-form"><label>Mitglied / Immutable member ID<select name="member_id" required><option value="">Bitte ausdrücklich auswählen</option>'+members.map(m=>'<option value="'+e(m.id)+'">'+e(m.name)+' / '+e(m.rank)+' / '+e(m.status)+' / '+e(m.id)+' / '+e(m.history?JSON.stringify(m.history):'Historische Berechtigung wird serverseitig geprüft')+'</option>').join('')+'</select></label><label>Exakter Wert / Exact value<input name="value" inputmode="numeric" required></label><label>Prüfgrund / Reason<input name="reason" minlength="8" maxlength="500" required></label>'+(!Number.isInteger(item.rank)||item.rank<1||item.rank>200?'<label>Tabellenplatz im Originalbild (1-200)<input type="number" name="rank" min="1" max="200" step="1" required></label><label><input type="checkbox" name="rank_confirmed"> Rang visuell bestätigt / Rank visually confirmed</label>':'<p>Quellrang: '+e(item.rank)+'</p>')+'<label class="native-source-historical-confirm"><input type="checkbox" name="historical_presence_confirmed"> Historische Anwesenheit bestätigen / Confirm historical presence: Nur auswählen, wenn genau dieser Spieler trotz späterer Profilerfassung auf dem Originalbild nachweisbar ist. Keine ähnlichen Namen zusammenführen.</label><label><input type="checkbox" name="confirmed"> Originalbild, Zeile, Mitglied und exakten Wert visuell bestätigt / Confirm</label><button type="submit" disabled>'+ (saved?'Geprüften Wert in Bericht übernehmen':'Entscheidung speichern')+'</button></form><p data-source-message role="status" aria-live="polite"></p>';
+ const t=officerCopy(officerLanguage(card.ownerDocument));
+ const number=saved?item.chosen_value:item.proposed_value;
+ const applied=saved&&item.stage==='APPLIED';
+ const present=saved?item.name:item.source_name;
+ const missingRank=!Number.isInteger(item.rank)||item.rank<1||item.rank>200;
+ const validStage=!saved||item.stage==='verified_pending_application';
+ const canRead=saved||item.source_available!==false&&item.source_archive_id;
+ const canEdit=validStage&&canRead&&['R4','R5'].includes(officer?.role);
+ card.innerHTML=`<summary data-native-no-translate>
+  <strong><bdi>${e(present||t('unknown'))}</bdi> · ${e(number??t('unknown'))}</strong>
+  <small>${e(item.week)} · ${e(reviewMetric(item.metric,card.ownerDocument))} · ${t(applied?'applied':saved?'verifiedValues':'pending')}</small></summary>
+  ${saved?`<button type="button" class="oc-action-link" data-native-member="${e(item.chosen_member_id)}">${t('profile')} ›</button><p data-native-no-translate>${e(item.reason)} · ${e(formatOfficerTime(item.decided_at))}</p>`:''}
+  <button class="oc-action-link" data-source-origin type="button" aria-expanded="false">${t('evidence')} ▾</button>
+  <div data-source-meta hidden data-native-no-translate>
+   <p>${e(item.source_path||item.batch_id)} · ${e(item.row_key)} · ${e(item.source_status||item.stage)}</p>
+   <p>SHA-256 · ${e(evidence.image_sha256)} · Y ${e(evidence.row_y)}</p>
+   <p data-source-identity>${saved?e(item.chosen_member_id)+' · '+t('value')+': '+e(item.chosen_value):''}</p></div>
+  ${!canEdit&&!applied?'<p role="status">'+t(canRead?'readOnly':'imageMissing')+'</p>':''}
+  ${applied?'':`<button type="button" data-source-image ${canRead?'':'disabled'}>${t('checkImage')}</button>
+   <div class="native-source-image"></div>
+   <form class="native-source-form" data-native-no-translate>
+    ${saved?'':`<label>${t('identity')}<select name="member_id" required>${lwMemberOptions(members,t)}</select></label>
+    <label>${t('value')}<input name="value" inputmode="numeric" required></label>
+    <label>${t('reason')}<input name="reason" minlength="8" maxlength="500" required></label>
+    ${missingRank?`<label>${t('position')} (1–200)<input type="number" name="rank" min="1" max="200" step="1" required></label>
+     <label><input type="checkbox" name="rank_confirmed"> ${t('rankChecked')}</label>`:'<p>'+t('position')+' · '+e(item.rank)+'</p>'}
+    <label class="native-source-historical-confirm"><input type="checkbox" name="historical_presence_confirmed"> ${t('historical')}</label>`}
+    <label><input type="checkbox" name="confirmed"> ${t('verifiedSource')}</label>
+    <button type="submit" class="native-game-primary" disabled>${t(saved?'apply':'decision')}</button>
+   </form>`}
+  <p data-source-message role="status" aria-live="polite"></p>`;
  list.append(card);
- if(saved){
-  card.innerHTML='<summary>Gespeicherte Entscheidung / '+e(item.name||item.chosen_member_id)+' / '+e(item.chosen_value)+'</summary><p>Mitglied: '+e(item.name||'')+' / '+e(item.chosen_member_id)+' / Wert: '+e(item.chosen_value)+'</p><p>SHA-256: '+e(item.source_sha256)+' / Y: '+e(item.source_row_y)+'</p><p>'+e(item.reason)+' / '+e(item.decided_at)+' / '+e(item.stage)+'</p>'+(item.stage==='APPLIED'?'<p>\u00dcbernahme abgeschlossen.</p>':'<button type="button" data-source-image>Originalbild pr\u00fcfen</button><div class="native-source-image"></div><form><label><input type="checkbox" name="confirmed"> Gespeicherte Entscheidung mit Originalbild und markierter Zeile gepr\u00fcft</label><button type="submit" disabled>Gepr\u00fcften Wert in Bericht \u00fcbernehmen</button></form>')+'<p data-source-message role="status" aria-live="polite"></p>';
-  if(item.stage==='APPLIED')return;
- }
+ const origin=card.querySelector('[data-source-origin]'),meta=card.querySelector('[data-source-meta]');
+ origin.onclick=()=>{meta.hidden=!meta.hidden;origin.setAttribute('aria-expanded',String(!meta.hidden))};
+ if(applied)return;
  const form=card.querySelector('form'),button=form.querySelector('button'),message=card.querySelector('[data-source-message]');
- if(!saved&&(item.source_available===false||!item.source_archive_id))card.querySelector('[data-source-image]').disabled=true;
+ if(!canEdit)form.hidden=true;
+ form.addEventListener('input',event=>{
+  if(['member_id','rank','value'].includes(event.target.name)){
+   form.elements.confirmed.checked=false;
+   if(event.target.name==='rank')form.elements.rank_confirmed.checked=false;
+   if(event.target.name==='member_id'){
+    form.elements.historical_presence_confirmed.checked=false;
+    const person=members.find(m=>m.id===event.target.value);
+    meta.querySelector('[data-source-identity]').textContent=person?[person.id,person.status,person.history?JSON.stringify(person.history):''].filter(Boolean).join(' · '):'';
+   }
+  }
+ });
  card.querySelector('[data-source-image]').onclick=async()=>{
-  if(busy||completed)return;
+  if(busy||completed||!canRead)return;
   const version=++imageVersion;
   verified=false;button.disabled=true;form.elements.confirmed.checked=false;if(form.elements.historical_presence_confirmed)form.elements.historical_presence_confirmed.checked=false;
   try{
@@ -3120,15 +3475,25 @@ function renderSourceCard(list,item,members,saved,live){
    const response=await binaryRequest(url+'/image?'+new URLSearchParams({row_key:item.row_key}),{raw:true});
    const blob=await verifySourceBytes(response,evidence);
    if(!live()||!card.isConnected||version!==imageVersion)return;
+   const frame=card.querySelector('.native-source-image');
+   const previous=frame.querySelector('img')?.src;
+   if(previous&&sourceImages.delete(previous))URL.revokeObjectURL(previous);
    const objectURL=URL.createObjectURL(blob);sourceImages.add(objectURL);
-   const frame=card.querySelector('.native-source-image');frame.replaceChildren();
-   const image=card.ownerDocument.createElement('img');image.alt='Vollständiges unverändertes Originalbild';
-   image.onload=()=>{if(!live()||!card.isConnected||version!==imageVersion)return;if(!image.naturalHeight||evidence.row_y>=image.naturalHeight){message.textContent='Zeilenposition außerhalb des Originalbildes.';return}const marker=card.ownerDocument.createElement('span');marker.className='native-source-marker';marker.textContent='Y '+evidence.row_y;marker.style.top=(100*evidence.row_y/image.naturalHeight)+'%';marker.setAttribute('aria-label','Zu prüfende Quellzeile');frame.append(marker);verified=true;button.disabled=false;message.textContent='Original-SHA und Zeilenposition verifiziert. Bitte visuell prüfen.'};
-   image.onerror=()=>{if(!live()||version!==imageVersion)return;verified=false;button.disabled=true;message.textContent='Originalbild kann nicht angezeigt werden.'};image.src=objectURL;frame.append(image);
+   frame.innerHTML=`<button type="button" data-native-review-expand aria-label="${t('zoom')}"><img alt="${t('original')}" draggable="false"></button>`;
+   const image=frame.querySelector('img');
+   image.onload=()=>{
+    if(!live()||!card.isConnected||version!==imageVersion)return;
+    if(!image.naturalHeight||evidence.row_y>=image.naturalHeight){message.textContent=t('line')+' · '+t('unavailable');return}
+    const marker=card.ownerDocument.createElement('span');marker.className='native-source-marker';marker.textContent='Y '+evidence.row_y;
+    marker.style.top=(100*evidence.row_y/image.naturalHeight)+'%';marker.setAttribute('aria-label',t('line'));
+    image.parentElement.append(marker);verified=true;button.disabled=!canEdit;message.textContent=t('checkLine');
+   };
+   image.onerror=()=>{if(!live()||version!==imageVersion)return;verified=false;button.disabled=true;message.textContent=t('imageMissing')};
+   image.src=objectURL;
   }catch(err){if(live())message.textContent=err.message}
  };
  form.onsubmit=async event=>{
-  event.preventDefault();if(busy||completed||!live()||!card.isConnected)return;
+  event.preventDefault();if(busy||completed||!canEdit||!live()||!card.isConnected)return;
   try{
    const body=saved?{row_key:item.row_key,member_id:item.chosen_member_id,value:item.chosen_value}:sourceDecisionBody(item,{member_id:form.elements.member_id.value,value:form.elements.value.value,reason:form.elements.reason.value,confirmed:form.elements.confirmed.checked,historical_presence_confirmed:form.elements.historical_presence_confirmed?.checked===true,rank:form.elements.rank?.value,rank_visually_confirmed:form.elements.rank_confirmed?.checked},verified,members);
    if(saved&&(!verified||!form.elements.confirmed.checked))throw Error('Originalbild und gespeicherte Entscheidung best\u00e4tigen.');
@@ -3137,15 +3502,22 @@ function renderSourceCard(list,item,members,saved,live){
     const result=await request(url+'/apply',{method:'POST',body:{row_key:item.row_key}});
     if(!live()||!card.isConnected)return;
     if(result.state!=='APPLIED'||result.applied_to_report!==true||(typeof result.audit_id!=='string'||!result.audit_id.trim())||result.batch_id!==item.batch_id||result.row_key!==body.row_key||result.member_id!==body.member_id||result.value!==body.value)throw Error('Übernahme nicht vollständig bestätigt. Status vor erneutem Versuch prüfen.');
+    if(!await checkSavedDecision(item,body,evidence,true,result.audit_id,live))throw Error(t('unverifiedWrite'));
+    if(!live()||!card.isConnected)return;
     completed=true;verified=false;
     cache.vs=null;cache.donations=null;cache.members=null;
-    message.textContent='Übernahme vom Server bestätigt. Bericht wird beim nächsten öffnen neu geladen.';
-    card.querySelector('[data-source-image]').disabled=true;
+    message.textContent=t('verifiedWrite')+' · '+t('applied');
+    card.querySelector('[data-source-image]').disabled=true;form.hidden=true;
    }else{
     const result=await request(url+'/decision',{method:'POST',body});
     if(!live()||!card.isConnected)return;
     if(result.ok!==true||result.state!=='verified_pending_application'||result.applied_to_report!==false||result.batch_id!==item.batch_id||result.row_key!==body.row_key||result.member_id!==body.member_id||result.value!==body.value)throw Error('Entscheidung nicht vollständig bestätigt. Vor erneutem Versuch neu laden.');
-    completed=true;verified=false;card.querySelector('[data-source-image]').disabled=true;message.textContent='Entscheidung gespeichert. Filter neu laden und unter "Gespeichert" erneut visuell prüfen, bevor der Bericht geändert wird.';
+    if(!await checkSavedDecision(item,body,evidence,false,null,live))throw Error(t('unverifiedWrite'));
+    if(!live()||!card.isConnected)return;
+    completed=true;verified=false;card.querySelector('[data-source-image]').disabled=true;message.textContent=t('savedDecision');form.hidden=true;
+    const show=card.ownerDocument.createElement('button');show.type='button';show.textContent=t('decisions');
+    show.onclick=()=>{const host=card.closest('#native-source-reviews');host.querySelector('[data-source-filters]').requestSubmit();revealOfficerItem(host.querySelector('h3'))};
+    card.append(show);
    }
   }catch(err){if(live())message.textContent=err.message;if(busy){completed=true;verified=false;card.querySelector('[data-source-image]').disabled=true}button.disabled=!verified}finally{busy=false}
  };
@@ -3171,37 +3543,39 @@ export function reviewNumericValue(raw){
 function reviewMemberOptions(card,term){
  const root=card.querySelector('.native-review-people');
  if(!root)return;
+ const t=officerCopy(officerLanguage(card.ownerDocument));
  const members=(cache.reviewMembers||[]).filter(m=>reviewMatchesMember(m,term)).slice(0,12);
  root.innerHTML=members.length?members.map(m=>
-  '<button type="button" data-native-review-pick="'+e(m.id)+'" aria-label="'+e(m.name)+' auswählen">'+
-  '<strong>'+e(m.name)+'</strong><span>'+e(m.rank||'Rang unbekannt')+'</span></button>').join(''):
-  '<p class="native-muted">Keine passenden Spieler. Versuche einen anderen Namen.</p>';
+  '<button type="button" data-native-review-pick="'+e(m.id)+'" aria-label="'+e(m.name)+' · '+t('choose')+'" data-native-no-translate>'+
+  '<strong>'+e(m.name)+'</strong><span>'+e(m.rank||t('unknown'))+'</span></button>').join(''):
+  '<p class="native-muted">'+t('noResults')+'</p>';
 }
 async function loadReviewImage(card){
  const id=card.dataset.reviewId,preview=card.querySelector('.native-review-image');
  if(!id||!preview||!card.isConnected)return;
  const found=(cache.reviews||[]).find(x=>x.id===id);
  if(!found?.evidence_sha){preview.textContent='Noch kein privat zugeordneter Beleg. Bitte Screenshot auswählen.';return}
- if(reviewBlobUrls.has(id)){preview.querySelector('img').src=reviewBlobUrls.get(id);return}
- preview.textContent='Geschütztes Belegbild wird geladen …';
+ const t=officerCopy(officerLanguage(card.ownerDocument)),generation=sessionGeneration;
+ if(preview.dataset.loading)return;
+ preview.dataset.loading='1';
  try{
-  const response=await fetch(apiBase+'/api/reviews/'+encodeURIComponent(id)+'/evidence',{
-   headers:{Authorization:'Bearer '+sessionToken},mode:'cors',credentials:'omit',cache:'no-store'});
-  if(!response.ok)throw Error('Bild nicht verfügbar ('+response.status+')');
-  const blob=await response.blob();
-  if(!['image/png','image/jpeg','image/webp'].includes(blob.type)||blob.size<50||blob.size>950000)throw Error('Ungültige Originalbilddaten');
-  if(await evidenceHash(blob)!==found.evidence_sha)throw Error('Bild-Prüfsumme stimmt nicht überein');
-  if(!card.isConnected)return;
-  const imageURL=URL.createObjectURL(blob);
-  reviewBlobUrls.set(id,imageURL);
-  preview.innerHTML='<button type="button" data-native-review-expand aria-label="Originalbild ansehen"><img alt="Privater Screenshot für diesen Prüfauftrag" loading="lazy" draggable="false"></button>';
+  let imageURL=reviewBlobUrls.get(id);
+  if(!imageURL){
+   preview.textContent=t('finding');
+   const blob=await binaryRequest('/api/reviews/'+encodeURIComponent(id)+'/evidence');
+   if(!['image/png','image/jpeg','image/webp'].includes(blob.type)||blob.size<50||blob.size>950000)throw Error('Ungültige Originalbilddaten');
+   if(await evidenceHash(blob)!==found.evidence_sha)throw Error('Bild-Prüfsumme stimmt nicht überein');
+   if(!card.isConnected||generation!==sessionGeneration||!sessionToken)return;
+   imageURL=URL.createObjectURL(blob);reviewBlobUrls.set(id,imageURL);
+  }
+  preview.innerHTML=`<button type="button" data-native-review-expand aria-label="${t('zoom')}"><img alt="${t('original')}" loading="lazy" draggable="false"></button>`;
   preview.querySelector('img').src=imageURL;
   const approve=card.querySelector('[data-native-review-resolve="approve"]');
   if(approve&&cache.reviewWritesEnabled===true&&['profile','vs_day','identity'].includes(found.kind)&&!found.context?.warning)approve.disabled=false;
  }catch(err){
   if(card.isConnected){preview.textContent='Beleg konnte nicht geladen werden: '+err.message;
    const approve=card.querySelector('[data-native-review-resolve="approve"]');if(approve)approve.disabled=true}
- }
+ }finally{delete preview.dataset.loading}
 }
 async function normalizeReviewImage(file){
  if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('PNG, JPG oder WebP auswählen');
@@ -3214,31 +3588,31 @@ async function evidenceHash(blob){
 }
 function renderReviews(target,term='',selectedId=''){
  clearReviewImages();
- const lang=officerLanguage(target.ownerDocument),label=key=>e(translateOfficerText(key,lang));
+ const lang=officerLanguage(target.ownerDocument),t=officerCopy(lang),label=key=>e(translateOfficerText(key,lang));
  const writesEnabled=cache.reviewWritesEnabled===true;
  const batch=target.querySelector('#review-batch-native')?.value||'';
  const kind=target.querySelector('#review-kind-native')?.value||'';
  const imageStatus=target.querySelector('#review-image-native')?.value||'all';
  const list=(cache.reviews||[]).filter(x=>(!batch||x.source_batch===batch)&&(!kind||x.kind===kind)&&
   (imageStatus==='all'||(imageStatus==='with')===Boolean(x.evidence_sha))&&
-  [x.source_name,x.category,x.metric,x.note,x.source_batch].some(y=>String(y||'').toLowerCase().includes(String(term).toLowerCase())))
+  [x.source_name,x.category,x.metric,x.note,x.source_batch,x.source_value,reviewMetric(x.metric,target.ownerDocument)].some(y=>String(y??'').toLowerCase().includes(String(term).toLowerCase())))
   .sort((a,b)=>Number(b.id===selectedId)-Number(a.id===selectedId)||Number(Boolean(b.evidence_sha))-Number(Boolean(a.evidence_sha)));
- const names={vs_uncertain:'VS-Tageswert',inferred:'Wert nicht sicher',unmatched_name:'Spieler zuordnen',
-  historical_identity:'Namenszuordnung',missing:'Fehlender Wert',ocr_alert:'Bild erkennen'};
+ const names={vs_uncertain:t('pending'),inferred:t('pending'),unmatched_name:t('personUnknown'),
+  historical_identity:t('personUnknown'),missing:t('missingValue'),ocr_alert:t('checkImage')};
  const card=x=>{
-  if(x.kind==='lw_import')return lwReviewCard(x,writesEnabled);
+  if(x.kind==='lw_import')return lwReviewCard(x,writesEnabled,t);
   const identity=x.kind==='identity',numeric=x.kind==='profile'||x.kind==='vs_day';
   const linked=Boolean(x.evidence_sha);
   return '<details class="native-review-card" data-evidence="'+(linked?'with':'without')+'" data-review-id="'+e(x.id)+'" data-review-kind="'+e(x.kind||'')+'">'+
-   '<summary><span class="native-review-summary"><strong>'+e(x.source_name||'Unbekannt')+'</strong>'+
-    '<small>'+e(names[x.category]||x.category)+' · '+e(x.metric||'')+
+   '<summary><span class="native-review-summary" data-native-no-translate><strong><bdi>'+e(x.source_name||t('unknown'))+'</bdi></strong>'+
+    '<small>'+e(names[x.category]||t('pending'))+' · '+e(reviewMetric(x.metric,target.ownerDocument))+
     (x.context?.date?' · '+e(x.context.date):'')+'</small></span>'+
-    '<span class="native-review-evidence-status">'+(linked?'Bild hinterlegt':'Bild fehlt')+'</span></summary>'+
-   '<div class="native-review-body"><p class="native-muted">'+e(x.note||'')+'</p>'+
+    '<span class="native-review-evidence-status">'+t(linked?'imageReady':'imageMissing')+'</span></summary>'+
+   '<div class="native-review-body"><details class="oc-origin"><summary>'+t('evidence')+'</summary><p class="native-muted">'+e(x.note||'')+'</p>'+
     '<p class="native-review-source">'+label('Quelle')+': <span data-native-no-translate>'+e(x.source_batch||translateOfficerText('unbekannt',lang))+'</span>'+
     (x.context?.date?' · '+label('Datum')+': <span data-native-no-translate>'+e(x.context.date)+'</span>':'')+
     ' · OCR: <span data-native-no-translate>'+e(x.source_value??translateOfficerText('unbekannt',lang))+'</span>'+
-    (linked?' · SHA-256: <span data-native-no-translate>'+e(x.evidence_sha)+'</span>':'')+'</p>'+
+    (linked?' · SHA-256: <span data-native-no-translate>'+e(x.evidence_sha)+'</span>':'')+'</p></details>'+
     (x.context?.warning?'<p class="native-evidence-note">'+e(x.context.warning)+'</p>':'')+
     '<div class="native-review-columns"><div class="native-review-picture">'+
      '<div class="native-review-image" role="status" aria-live="polite">Bild öffnen, um Beleg zu laden.</div>'+
@@ -3269,18 +3643,17 @@ function renderReviews(target,term='',selectedId=''){
      '<p class="native-review-message" role="status" aria-live="polite"></p></div></div></div></details>';
  };
  const host=target.querySelector('#review-list-native');if(!host)return;
- host.innerHTML='<p class="native-muted">'+list.length+' von '+(cache.reviews||[]).length+
-  ' offenen Prüffällen · '+list.filter(x=>x.evidence_sha).length+' bereits mit Beleg</p>'+
+ host.innerHTML='<p class="native-muted" data-native-no-translate>'+t('pending')+' · '+list.length+' / '+(cache.reviews||[]).length+' · '+t('imageReady')+' '+list.filter(x=>x.evidence_sha).length+'</p>'+
   '<div class="native-review-cards">'+list.slice(0,historyLimit).map(card).join('')+'</div>'+
   (list.length>historyLimit?'<button data-native-more="reviews">Weitere Fälle</button>':'');
  host.querySelectorAll('.native-review-card').forEach(card=>{
   if(card.dataset.reviewKind==='lw_import'){
-   card.querySelector('[data-lw-review-form]')?.addEventListener('submit',saveLwReview);return;
+   bindLwReviewCard(card);return;
   }
   card.addEventListener('toggle',()=>{
    if(card.open){
-    loadReviewImage(card);
-    if(card.dataset.reviewKind==='identity')reviewMemberOptions(card,'');
+    if(!selectedProfileCaptures.has(card.dataset.reviewId))loadReviewImage(card);
+    if(card.dataset.reviewKind==='identity'&&!card.querySelector('[data-native-review-member]').value)reviewMemberOptions(card,card.querySelector('[data-native-review-search]').value);
    }
   });
  });
@@ -3288,6 +3661,7 @@ function renderReviews(target,term='',selectedId=''){
 const profileCaptureUrl=(metric,id)=>'/api/profile-captures/'+encodeURIComponent(metric)+'/'+encodeURIComponent(id.slice(metric.length+1))+'/image';
 async function previewProfileCapture(card){
  const id=card.dataset.reviewId,record=(cache.reviews||[]).find(r=>r.id===id);
+ const generation=sessionGeneration;
  const selection=card.querySelector('[data-native-capture-choice]')?.value;
  const candidate=(cache.profileCaptures?.[record?.metric]||[]).find(row=>row.id===selection);
  const message=card.querySelector('.native-review-message');
@@ -3297,21 +3671,19 @@ async function previewProfileCapture(card){
  selectedProfileCaptures.delete(id);
  message.textContent='Geschützte Originalaufnahme wird geladen .';
  try{
-  const response=await fetch(apiBase+profileCaptureUrl(record.metric,candidate.id),{
-   headers:{Authorization:'Bearer '+sessionToken},mode:'cors',credentials:'omit',cache:'no-store'});
-  if(!response.ok)throw Error('Privates Bild nicht abrufbar (HTTP '+response.status+')');
-  const blob=await response.blob();
+  const blob=await binaryRequest(profileCaptureUrl(record.metric,candidate.id));
   if(blob.type!=='image/png'||blob.size<50||blob.size>950000)throw Error('Ungültige Bilddaten');
   const hash=await evidenceHash(blob);
   if(hash!==candidate.sha256)throw Error('Bild-Prüfsumme stimmt nicht überein');
-  if(card.querySelector('[data-native-capture-choice]')?.value!==candidate.id)return;
+  if(!card.isConnected||generation!==sessionGeneration||card.querySelector('[data-native-capture-choice]')?.value!==candidate.id)return;
   const old=reviewBlobUrls.get('candidate-'+id);if(old)URL.revokeObjectURL(old);
   const url=URL.createObjectURL(blob);reviewBlobUrls.set('candidate-'+id,url);
   const frame=card.querySelector('.native-review-image');
   frame.innerHTML='<button type="button" data-native-review-expand aria-label="Originalbild ansehen"><img alt="Geschützter vollständiger Original-Screenshot zur manuellen Prüfung"></button>';
   frame.querySelector('img').src=url;
   selectedProfileCaptures.set(id,{id:candidate.id,sha256:hash,blob});
-  attach.disabled=false;
+  attach.disabled=!cache.reviewWritesEnabled;
+  const approve=card.querySelector('[data-native-review-resolve="approve"]');if(approve)approve.disabled=true;
   message.textContent='Bitte Spielerzeile und Wert im vollständigen Originalbild vergleichen. Erst danach zuordnen.';
  }catch(error){message.textContent='Originalbild nicht verfügbar: '+error.message}
  finally{button.disabled=false}
@@ -3330,12 +3702,11 @@ async function attachProfileCapture(card){
  try{
   const reason=card.querySelector('[data-native-review-reason]')?.value.trim()||'';
   if(replacing&&reason.length<8)throw Error('Begründung für Bildtausch erforderlich');
-  const response=await fetch(apiBase+'/api/reviews/'+encodeURIComponent(id)+'/evidence',{
-   method:replacing?'PATCH':'PUT',headers:{Authorization:'Bearer '+sessionToken,'Content-Type':'image/png',
-    ...(replacing?{'If-Match':record.evidence_sha,'X-Evidence-Reason':encodeURIComponent(reason)}:{})},
-   body:selection.blob,mode:'cors',credentials:'omit',cache:'no-store'});
-  const result=await response.json();
-  if(!response.ok||result.sha256!==selection.sha256)throw Error(result.error||'Abweichender Hash beim Verknüpfen');
+  const result=await binaryRequest('/api/reviews/'+encodeURIComponent(id)+'/evidence',{
+   method:replacing?'PATCH':'PUT',headers:{'Content-Type':'image/png',
+    ...(replacing?{'If-Match':record.evidence_sha,'X-Evidence-Reason':encodeURIComponent(reason)}:{})},body:selection.blob});
+  if(!card.isConnected)return;
+  if(result.sha256!==selection.sha256)throw Error('Abweichender Hash beim Verknüpfen');
   record.evidence_sha=result.sha256;
   card.dataset.evidence='with';
   card.querySelector('.native-review-evidence-status').textContent='Bild hinterlegt';
@@ -3363,13 +3734,11 @@ async function replaceReviewScreenshot(card){
  try{
   const payload=await normalizeReviewImage(file);
   const hash=await evidenceHash(payload);
-  const response=await fetch(apiBase+'/api/reviews/'+encodeURIComponent(id)+'/evidence',{
-   method:'PATCH',
-   headers:{Authorization:'Bearer '+sessionToken,'Content-Type':payload.type,
-    'If-Match':record.evidence_sha,'X-Evidence-Reason':encodeURIComponent(reason)},
-   body:payload,mode:'cors',credentials:'omit',cache:'no-store'});
-  const result=await response.json();
-  if(!response.ok||!result.ok||result.sha256!==hash)throw Error(result.error||'Ersetzen fehlgeschlagen oder Bild-Prüfsumme abweichend');
+  if(!card.isConnected||!sessionToken)return;
+  const result=await binaryRequest('/api/reviews/'+encodeURIComponent(id)+'/evidence',{
+   method:'PATCH',headers:{'Content-Type':payload.type,'If-Match':record.evidence_sha,'X-Evidence-Reason':encodeURIComponent(reason)},body:payload});
+  if(!card.isConnected)return;
+  if(!result.ok||result.sha256!==hash)throw Error('Ersetzen fehlgeschlagen oder Bild-Prüfsumme abweichend');
   record.evidence_sha=result.sha256;
   const url=reviewBlobUrls.get(id);if(url){URL.revokeObjectURL(url);reviewBlobUrls.delete(id)}
   const candidate=reviewBlobUrls.get('candidate-'+id);if(candidate){URL.revokeObjectURL(candidate);reviewBlobUrls.delete('candidate-'+id)}
@@ -3391,11 +3760,10 @@ async function attachReviewScreenshot(card){
  try{
   const payload=await normalizeReviewImage(file);
   const hash=await evidenceHash(payload);
-  const res=await fetch(apiBase+'/api/reviews/'+encodeURIComponent(id)+'/evidence',{
-   method:'PUT',headers:{Authorization:'Bearer '+sessionToken,'Content-Type':payload.type},
-   body:payload,mode:'cors',credentials:'omit',cache:'no-store'});
-  const body=await res.json();
-  if(!res.ok||body.sha256!==hash)throw Error(body.error||'Upload fehlgeschlagen oder Bild-Prüfsumme abweichend');
+  if(!card.isConnected||!sessionToken)return;
+  const body=await binaryRequest('/api/reviews/'+encodeURIComponent(id)+'/evidence',{method:'PUT',headers:{'Content-Type':payload.type},body:payload});
+  if(!card.isConnected)return;
+  if(body.sha256!==hash)throw Error('Upload fehlgeschlagen oder Bild-Prüfsumme abweichend');
   const record=(cache.reviews||[]).find(x=>x.id===id);
   if(record)record.evidence_sha=body.sha256;
   card.dataset.evidence='with';
@@ -3418,12 +3786,13 @@ async function completeReview(card,action){
  if(!reason||reason.length<8){message.textContent='Bitte kurz begründen, was geprüft wurde.';return}
  const body={action,reason};
  if(action==='approve'){
+  if(item.context?.warning||selectedProfileCaptures.has(item.id)){message.textContent=officerCopy(officerLanguage(card.ownerDocument))('pending');return}
   if(!item.evidence_sha){message.textContent='Ohne Bildbeleg keine Freigabe.';return}
   if(!reviewBlobUrls.has(item.id)){message.textContent='Originalbild zuerst laden und Prüfsumme kontrollieren.';return}
   body.evidence_sha=item.evidence_sha;
   if(item.kind==='identity'){
    const chosen=card.querySelector('[data-native-review-member]')?.value;
-   if(!chosen){message.textContent='Bitte einen Spieler aus der Suche auswählen.';return}
+   if(!chosen||!cache.reviewMembers?.some(m=>m.id===chosen)){message.textContent='Bitte einen Spieler aus der Suche auswählen.';return}
    body.member_id=chosen;
   }else if(['profile','vs_day'].includes(item.kind)){
    const value=reviewNumericValue(card.querySelector('[data-native-review-value]')?.value);
@@ -3463,7 +3832,14 @@ async function completeReview(card,action){
   const target=card.closest('#native-admin-content');
   renderReviews(target,target.querySelector('#review-search-native')?.value||'');
   const status=target.querySelector('#native-review-finished');
-  if(status)status.textContent='Prüfauftrag '+item.id+' serverseitig quittiert und unabhängig gelesen ('+completion.status+').';
+  if(status){
+    const t=officerCopy(officerLanguage(status.ownerDocument));
+    status.textContent=t('verifiedWrite')+' · '+(item.source_name||t('reviews'));
+    status.dataset.completedReview=item.id;
+   }
+   if(completion.status==='approved'){
+    delete cache.members;delete cache.vs;delete cache.donations;delete cache.playerReadings;delete cache.allianceTrends;
+   }
   const next=target.querySelector('.native-review-card');
   if(next){
    next.open=true;
@@ -3991,7 +4367,11 @@ export function initNativeAdmin(mount){
   const expand=event.target.closest?.('[data-native-review-expand]');
   if(expand){
    const url=expand.querySelector('img')?.getAttribute('src')||'';
-   if(url.startsWith('blob:'))window.open(url,'_blank','noopener,noreferrer');
+   const key=sourceImages.has(url)?url:[...reviewBlobUrls.entries()].find(([,v])=>v===url)?.[0];
+   if(key&&url.startsWith('blob:')){
+    const marker=Number.parseFloat(expand.querySelector('.native-source-marker')?.style.top);
+    await inspectEvidence(mount.querySelector('#native-admin-content'),{kind:'review',key,marker},expand);
+   }
    return;
   }
   const copySignal=event.target.closest('[data-cc-message]');
@@ -4028,17 +4408,20 @@ export function initNativeAdmin(mount){
    clearOfficer();await renderNativeAdmin(mount);await signedOut;return;
   }
   if(button.hasAttribute('data-native-requirements-reload')){
-   cache.requirements=await request('/api/alliance-requirements');renderRequirements(mount.querySelector('#native-admin-content'));return
+   const area=mount.querySelector('#native-admin-content');button.disabled=true;
+   try{await loadRequirements(area)}catch{if(button.isConnected){
+    area.querySelector('[data-rule-error]').textContent=officerCopy(officerLanguage(area.ownerDocument))('unavailable');button.disabled=false;
+   }}return
   }
   if(button.dataset.officerTab){
-   await navigateOfficer(mount,{panel:button.dataset.officerTab,jump:button.dataset.officerJump},button);return;
+   await navigateOfficer(mount,{panel:button.dataset.officerTab,jump:button.dataset.officerJump,week:button.dataset.ocWeek,category:button.dataset.ocCategory,day:button.hasAttribute('data-oc-day')?Number(button.dataset.ocDay):undefined,review:button.dataset.ocReview,pending:button.dataset.ocPending},button);return;
   }
   if(button.dataset.nativeAction){
    const action=button.dataset.nativeAction;if(action==='member-find')cache.memberQuery='';
    const next=({'train-today':'train','event-planning':'events','member-find':'members','review-open':'reviews','tasks-open':'tasks','absences-open':'absences','vs-open':'vs','donations-open':'donations'})[action];
    if(!next)return;
-   if(action==='review-open')cache.sourceReviewDefaults={week:button.dataset.nativeReviewWeek,kind:button.dataset.nativeReviewKind,metric:button.dataset.nativeReviewMetric};
-   if(!await navigateOfficer(mount,{panel:next,week:button.dataset.ocWeek,record:button.dataset.ocRecord,category:button.dataset.ocCategory,date:button.dataset.ocDate,slot:Number(button.dataset.ocSlot)||1},button))return;
+   const sourceFilter=action==='review-open'&&(button.dataset.nativeReviewWeek||button.dataset.nativeReviewKind||button.dataset.nativeReviewMetric)?{week:button.dataset.nativeReviewWeek,kind:button.dataset.nativeReviewKind,metric:button.dataset.nativeReviewMetric}:undefined;
+   if(!await navigateOfficer(mount,{panel:next,sourceFilter,week:button.dataset.ocWeek,record:button.dataset.ocRecord,category:button.dataset.ocCategory,date:button.dataset.ocDate,slot:Number(button.dataset.ocSlot)||1},button))return;
    const destination=mount.querySelector('#native-admin-content');
    if(action==='train-today'&&cache.trains?.train_slots!==2&&cache.trains?.today&&Array.isArray(cache.trains.history))editTrain(destination,cache.trains.today);
    if(action==='event-planning'&&cache.ops?.events)editRecord(destination,'events','');
@@ -4269,7 +4652,7 @@ export function initNativeAdmin(mount){
    const member=(cache.reviewMembers||[]).find(x=>x.id===button.dataset.nativeReviewPick);
    if(!member)return;
    card.querySelector('[data-native-review-member]').value=member.id;
-   card.querySelector('.native-review-selection').textContent='Ausgewählt: '+member.name+' · '+(member.rank||'?');
+   card.querySelector('.native-review-selection').textContent=officerCopy(officerLanguage(card.ownerDocument))('selected')+' · '+member.name+' · '+(member.rank||'?');
    card.querySelectorAll('[data-native-review-pick]').forEach(x=>x.setAttribute('aria-pressed',String(x===button)));
    return;
   }
@@ -4396,7 +4779,11 @@ export function initNativeAdmin(mount){
   if(event.target.id==='review-search-native'){historyLimit=20;renderReviews(mount.querySelector('#native-admin-content'),event.target.value)}
   if(event.target.matches('[data-native-review-search]')){
    const card=event.target.closest('.native-review-card');
-   if(card)reviewMemberOptions(card,event.target.value);
+   if(card){
+    card.querySelector('[data-native-review-member]').value='';
+    card.querySelector('.native-review-selection').textContent=officerCopy(officerLanguage(card.ownerDocument))('personUnknown');
+    reviewMemberOptions(card,event.target.value);
+   }
   }
  });
  mount.addEventListener('change',async event=>{
@@ -4404,19 +4791,10 @@ export function initNativeAdmin(mount){
    const tabs=mount.querySelectorAll('.native-admin-subnav [data-officer-tab]');
    Array.from(tabs).find(tab=>tab.dataset.officerTab===event.target.value)?.click();return;
   }
-  if(event.target.id==='native-train-history-date'){
-   trainHistoryFilters.date=event.target.value;historyLimit=20;updateTrainHistoryResults(mount.querySelector('#native-admin-content'));return;
-  }
-  if(event.target.matches('[data-native-capture-choice]')){
-   const card=event.target.closest('.native-review-card');
-   if(card){selectedProfileCaptures.delete(card.dataset.reviewId);const attach=card.querySelector('[data-native-capture-attach]');if(attach)attach.disabled=true;
-    const message=card.querySelector('.native-review-message');if(message)message.textContent='Andere Aufnahme gewählt; bitte zuerst öffnen und kontrollieren.'}
-  }
  if(event.target.matches('[data-native-vip-open]')){await editVip(mount.querySelector('#native-admin-content'),event.target.value);return}
  if(event.target.name==='date'&&event.target.closest('#native-vip-save,#native-dice-save')){
   await loadTrainEditor(mount.querySelector('#native-admin-content'),event.target.value,event.target.form.id==='native-vip-save'?'vip':'dice');return;
  }
- if(event.target.id==='activity-group-by'){activityGroupBy=event.target.value;activityLimit=30;renderActivity(mount.querySelector('#native-admin-content'),mount.querySelector('#activity-search')?.value||'')}
   if(event.target.id==='native-reward-sort'){
    cache.rewardSort=['vip','dice','name'].includes(event.target.value)?event.target.value:'vip';
    const target=mount.querySelector('#native-admin-content');rewardFairnessView(target);target.querySelector('#native-reward-sort')?.focus();return;
@@ -4472,7 +4850,9 @@ export function initNativeAdmin(mount){
   }
   if(event.target.matches('[data-native-capture-choice]')){
    const card=event.target.closest('.native-review-card');
-   if(card){selectedProfileCaptures.delete(card.dataset.reviewId);const attach=card.querySelector('[data-native-capture-attach]');if(attach)attach.disabled=true;
+   if(card){
+     if(selectedProfileCaptures.delete(card.dataset.reviewId))void loadReviewImage(card);
+     const attach=card.querySelector('[data-native-capture-attach]');if(attach)attach.disabled=true;
     const message=card.querySelector('.native-review-message');if(message)message.textContent='Andere Aufnahme gewählt; bitte zuerst öffnen und kontrollieren.'}
   }
  if(event.target.id==='activity-group-by'){activityGroupBy=event.target.value;activityLimit=30;renderActivity(mount.querySelector('#native-admin-content'),mount.querySelector('#activity-search')?.value||'')}
@@ -4577,16 +4957,33 @@ export function initNativeAdmin(mount){
     low_vs_day_warning_count:Number(form.elements.namedItem('low_vs_day_warning_count').value),
     shield_reminder_saturday:form.elements.namedItem('shield_reminder_saturday').checked,
     reason:form.elements.namedItem('reason').value};
-   const message=form.querySelector('#native-requirements-message'),button=form.querySelector('[type=submit]');
-   if(!form.reportValidity())return;
-   button.disabled=true;message.textContent='Speichere Regeln mit Admin-Protokoll …';
+   const message=form.querySelector('[data-rule-error]'),button=form.querySelector('[type=submit]');
+   const generation=sessionGeneration,live=()=>generation===sessionGeneration&&panel==='requirements'&&form.isConnected;
+   if(!live()||button.disabled||!['R4','R5'].includes(officer?.role)||!form.reportValidity()||!completeRules(values)||
+      !completeRules(cache.requirements)||values.revision!==cache.requirements.revision)return;
+   const t=officerCopy(officerLanguage(mount.ownerDocument));
+   if(values.reason.trim().length<8){message.textContent=t('reason')+' · ≥ 8';return}
+   const area=form.closest('#native-admin-content'),reload=form.querySelector('[data-native-requirements-reload]');
+   reload.disabled=true;button.disabled=true;message.textContent=t('pending');
+   const confirmed=cfg=>cfg?.revision===values.revision+1&&ruleKeys.every(k=>cfg[k]===values[k]);
+   let posted=false;
    try{
-    cache.requirements=await request('/api/alliance-requirements',{method:'POST',body:values});
-    renderRequirements(mount.querySelector('#native-admin-content'));
-    mount.querySelector('#native-requirements-message').textContent='Allianzregeln gespeichert und protokolliert. VS und Spenden verwenden die neuen Grenzwerte.';
+    const receipt=await request('/api/alliance-requirements',{method:'POST',body:values});
+    if(!live())return;
+    posted=true;
+    const cfg=await request('/api/alliance-requirements');
+    if(!live())return;
+    if(receipt?.ok===false||!confirmed(receipt)||!confirmed(cfg))throw Error('unverified');
+    cache.requirements=cfg;cache.vs=null;cache.donations=null;delete cache.playerReadings;
+    renderRequirements(area);
+    const feedback=area.querySelector('#native-requirements-message');
+    feedback.textContent=t('verifiedWrite');revealOfficerItem(feedback);
    }catch(error){
-    message.textContent=error.status===409?'Einstellungen wurden zwischenzeitlich geändert. Bitte neu laden, damit du niemandes Änderungen überschreibst.':'Nicht gespeichert: '+error.message;
-    button.disabled=error.status===409;
+    if(!live())return;
+    reload.disabled=false;
+    const rejected=!posted&&error.status>=400&&error.status<500;
+    message.textContent=error.status===409?t('changedElsewhere'):rejected?t('unavailable')+' · '+error.status:t('unverifiedWrite');
+    button.disabled=!rejected||[403,409].includes(error.status);
    }
    return;
   }
@@ -4604,7 +5001,12 @@ export function initNativeAdmin(mount){
   }
   if(form.id==='native-access-save'){
    const mode=form.dataset.mode;
-   const body={reason:form.elements.namedItem('reason').value};
+   const generation=sessionGeneration,live=()=>panel==='access'&&form.isConnected&&generation===sessionGeneration;
+   if(!live()||!['self','issue','link','disable','reset'].includes(mode)||mode!=='self'&&!canManageSite()||
+      form.querySelector('[type=submit]')?.disabled||!form.reportValidity())return;
+   const body={reason:form.elements.namedItem('reason').value.trim()};
+   const t=officerCopy(officerLanguage(mount.ownerDocument));
+   if(body.reason.length<8){form.querySelector('[role=status]').textContent=t('reason')+' · ≥ 8';return}
    if(mode==='self'){
     body.action='change_self';body.current_code=form.elements.namedItem('current_code').value;
    }else if(mode==='issue')body.member_id=form.elements.namedItem('member_id').value;
@@ -4612,6 +5014,11 @@ export function initNativeAdmin(mount){
     body.officer_id=form.dataset.officerId;
     if(mode==='link')body.member_id=form.elements.namedItem('member_id').value;
    }else{body.action='reset_other';body.officer_id=form.elements.namedItem('officer_id').value}
+   const account=cache.access.accounts.find(a=>a.id===body.officer_id);
+   const candidate=mode==='issue'?accessCandidates().find(m=>m.id===body.member_id):null;
+   if(mode==='issue'&&!candidate)return;
+   if(mode==='link'&&(!account?.enabled||account.member_id||!accessCandidates(account).some(m=>m.id===body.member_id)))return;
+   if((mode==='disable'||mode==='reset')&&!changeOther(account))return;
    if(mode==='disable'&&!window.confirm('Offizierszugang wirklich deaktivieren und alle bisherigen Sitzungen beenden?'))return;
    const button=form.querySelector('[type=submit]'),message=form.querySelector('#native-access-message');
    button.disabled=true;
@@ -4619,11 +5026,31 @@ export function initNativeAdmin(mount){
     const endpoint=mode==='issue'?'/api/officer-access/issue':
      mode==='link'?'/api/officer-access/link':mode==='disable'?'/api/officer-access/disable':'/api/officer-access/rotate';
     const result=await request(endpoint,{method:'POST',body});
+    if(!live())return;
+    if(!result?.ok)throw Error(t('unverifiedWrite'));
     if(mode==='link'||mode==='disable'){
-     await view(mount);
-     const message=mount.querySelector('#native-access-result');
-     if(message)message.textContent=mode==='link'?'Offizierskonto mit dem bestätigten Mitglied verknüpft.':'Offizierszugang deaktiviert und Sitzungen beendet.';
+     if((result.officer_id!=null&&result.officer_id!==body.officer_id)||
+      (mode==='link'?result.member_id!==body.member_id:!result.disabled||!result.sessions_revoked))throw Error(t('unverifiedWrite'));
+     const readback=await request('/api/officer-access');
+     if(!live())return;
+     const actual=readback?.accounts?.find(a=>a.id===body.officer_id);
+     if(!actual||actual.role!==account.role||actual.ingame_name!==account.ingame_name||
+      (mode==='link'?actual.member_id!==body.member_id:![false,0].includes(actual.enabled)))throw Error(t('unverifiedWrite'));
+     cache.access=readback;
+     const target=mount.querySelector('#native-admin-content');
+     renderAccess(target);
+     const feedback=target.querySelector('#native-access-result');
+     feedback.textContent=mode==='link'?'Offizierskonto mit dem bestätigten Mitglied verknüpft.':'Offizierszugang deaktiviert und Sitzungen beendet.';
+     revealOfficerItem(feedback);
      return;
+    }
+    if(typeof result.code!=='string'||!result.code||!result.ingame_name||
+       (mode==='issue'&&(result.member_id!==candidate.id||result.ingame_name!==candidate.name||result.role!==candidate.rank||!result.officer_id))||
+       (mode!=='issue'&&(!result.sessions_revoked||result.ingame_name!==(mode==='reset'?account.ingame_name:officer.name)||
+        result.role!==(mode==='reset'?account.role:officer.role))))throw Error(t('unverifiedWrite'));
+    if(mode==='issue'){
+     cache.access.accounts.push({id:result.officer_id,member_id:candidate.id,ingame_name:candidate.name,role:candidate.rank,enabled:true});
+     renderAccess(mount.querySelector('#native-admin-content'));
     }
     form.remove();
     const host=mount.querySelector('#native-access-result');
@@ -4632,7 +5059,12 @@ export function initNativeAdmin(mount){
       '<label>Einmaliger Zugangscode<input id="native-credential-output" type="text" readonly autocomplete="off" spellcheck="false" value="'+e(result.code)+'"></label>'+
       '<button type="button" data-native-access-copy>Code markieren / kopieren</button>'+
       (mode==='self'?'<button type="button" data-native-access-signout>Mit neuem Code anmelden</button>':'')+'</section>';
-   }catch(error){message.textContent='Nicht gespeichert: '+error.message;button.disabled=false}
+     revealOfficerItem(host);
+    }catch(error){if(live()){
+     const rejected=error.status>=400&&error.status<500;
+     message.textContent=rejected?t('unavailable')+' · '+error.status:t('unverifiedWrite');
+     button.disabled=!rejected||[403,409].includes(error.status);
+    }}
    return;
   }
   if(form.id==='registry-save'){await saveRegistry(form,mount.querySelector('#native-admin-content'));return}

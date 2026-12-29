@@ -61,10 +61,10 @@ test('Uploaded OCR screenshots are visible first, with a separate missing-image 
  cards=[...root.querySelectorAll('.native-review-card')];
  assert.equal(cards.length,20);
  assert.ok(cards.every(card=>card.querySelector('.native-review-evidence-status').textContent==='Bild fehlt'));
- assert.match(q('#review-list-native').textContent,/27 von 128/);
+ assert.match(q('#review-list-native').textContent,/27 \/ 128/);
  filter.value='with';filter.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
  cards=[...root.querySelectorAll('.native-review-card')];
  assert.equal(cards.length,20);
  assert.ok(cards.every(card=>card.querySelector('.native-review-evidence-status').textContent==='Bild hinterlegt'));
- assert.match(q('#review-list-native').textContent,/101 von 128/);
+ assert.match(q('#review-list-native').textContent,/101 \/ 128/);
 });

@@ -284,7 +284,7 @@ for(const sourceCount of [0,102])test('native CSV upload sends immutable raw byt
  Object.defineProperty(form.elements.csv,'files',{value:[{name:'private-original.csv',size:bytes.byteLength,arrayBuffer:async()=>bytes}]});
  submit(form);await wait(()=>uploaded);await wait(()=>q('[data-lw-status]').textContent.includes('privat hinterlegt'));
  assert.equal(form.elements.csv.value,'');assert.equal(mount.querySelector('iframe'),null);
- if(sourceCount>100){assert.match(q('[data-lw-capacity-warning]').textContent,/102 Quellzeilen/);assert.equal(q('[data-lw-roster-load]').disabled,true);assert.ok(q('[data-lw-apply]'))}else assert.equal(q('[data-lw-capacity-warning]'),null);
+ if(sourceCount>100){assert.match(q('[data-lw-capacity-warning]').textContent,/Zeilen · 102.*gesperrt/);assert.equal(q('[data-lw-roster-load]').disabled,true);assert.ok(q('[data-lw-apply]'))}else assert.equal(q('[data-lw-capacity-warning]'),null);
  assert.equal(dom.window.localStorage.length,0);assert.equal(dom.window.sessionStorage.length,0);
 });
 
@@ -339,7 +339,7 @@ test('native LW Import review uses existing resolve route, no screenshot fiction
  const dom=new JSDOM('<main id="mount"></main>',{url:'https://lunas-empire.github.io/#admin'}),oldWindow=globalThis.window,oldFetch=globalThis.fetch;
  globalThis.window=dom.window;dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
  t.after(()=>{clearOfficer();globalThis.window=oldWindow;globalThis.fetch=oldFetch;dom.window.close()});
- const context={sha256:'a'.repeat(64),batch_id:'lw-'+'a'.repeat(64),date:'2026-11-03',source_row:1,match_state:'unmatched',source:{Name:'Synthetic Unmatched',Power:'0',Shield:''},errors:[]};let saved=null;
+ const context={sha256:'a'.repeat(64),batch_id:'lw-'+'a'.repeat(64),date:'2026-11-03',source_row:1,match_state:'unmatched',source:{Name:'Synthetic Unmatched',Power:'0',Shield:''},errors:[],member_id:'synthetic-id'};let saved=null,writes=0,reads=0;
  globalThis.fetch=async(url,opts={})=>{
   const path=new URL(url).pathname;
   if(path==='/api/native-login')return Response.json({token:'synthetic-token',name:'Synthetic R4',role:'R4'});
@@ -351,7 +351,11 @@ test('native LW Import review uses existing resolve route, no screenshot fiction
   if(path==='/api/reviews/pending')return Response.json({queues:{identities:{available:true,count:2,items:[{source_name:'Synthetic unknown A'},{source_name:'Synthetic unknown B'}]},donations:{available:false,count:null,items:[]}}});
   if(path==='/api/identity-options')return Response.json([{id:'synthetic-id',name:'Synthetic Existing'}]);
   if(path==='/api/profile-captures')return Response.json([]);
-  if(path==='/api/reviews/lw-review/resolve'){saved=JSON.parse(opts.body);return Response.json({ok:true,review_id:'lw-review',applied:false})}
+  if(path==='/api/reviews/lw-review/resolve'){writes++;saved=JSON.parse(opts.body);return Response.json({ok:true,review_id:'lw-review',applied:false,kind:'lw_import',status:'approved'})}
+  if(path==='/api/lw-import/'+context.batch_id){
+   reads++;assert.equal(opts.method,'GET');
+   return Response.json({id:context.batch_id,sha256:context.sha256,report_date:context.date,rows:[{review_id:'lw-review',source_row:1,review_status:'approved',member_id:reads===1?'wrong':saved.member_id,match_state:'matched'}]});
+  }
   if(path==='/api/capture-publication-review'||path==='/api/capture-publication-decisions')return Response.json({items:[]});
   throw Error('Unexpected synthetic request '+path);
  };
@@ -363,11 +367,19 @@ test('native LW Import review uses existing resolve route, no screenshot fiction
  assert.equal(q('[data-pending-status]').closest('details').open,true);
  assert.equal(q('[data-pending-queues]').querySelectorAll('[data-pending-open]').length,2);
  assert.equal(q('[data-pending-queues]').querySelectorAll('[data-pending-sources]').length,2);
- assert.match(q('[data-pending-queues]').textContent,/Synthetic unknown A.*Synthetic unknown B/);
- assert.match(q('[data-pending-queues]').textContent,/nicht verfügbar|unavailable/);
- const card=q('[data-review-kind=lw_import]');assert.equal(card.querySelectorAll('img,input[type=file]').length,0);assert.match(card.textContent,/nicht erfasst/);
- const form=q('[data-lw-review-form]');form.elements.member_id.value='synthetic-id';form.elements.reason.value='Synthetic source checked';form.elements.checked.checked=true;
- form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await wait(()=>saved!==null);await wait(()=>card.textContent.includes('separat freigeben'));
+ assert.match(q('[data-pending-queues]').textContent,/Synthetic unknown A.*Synthetic unknown B/s);
+ assert.match(q('[data-pending-queues]').textContent,/nicht verfügbar|unavailable/i);
+ const card=q('[data-review-kind=lw_import]');assert.equal(card.querySelectorAll('img,input[type=file]').length,0);assert.match(card.textContent,/nicht erfasst/i);assert.match(card.textContent,/Power0/);
+ const form=q('[data-lw-review-form]');assert.equal(form.elements.member_id.value,'','never preselect a suggested identity');
+ const send=()=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+ form.elements.checked.checked=true;form.elements.member_id.value='synthetic-id';form.elements.member_id.dispatchEvent(new dom.window.Event('change'));
+ assert.equal(form.elements.checked.checked,false);form.elements.reason.value='Synthetic source checked';send();assert.equal(writes,0);
+ form.elements.checked.checked=true;send();send();
+ await wait(()=>form.querySelector('button').textContent.includes('erneut prüfen'));
+ assert.equal(writes,1);assert.equal(reads,1);assert.equal(form.elements.member_id.disabled,true);
+ assert.doesNotMatch(card.textContent,/separat freigeben/);send();
+ await wait(()=>q('#native-review-finished').textContent.includes('separat freigeben'));
+ assert.equal(q('[data-lw-review-form]'),null);assert.equal(writes,1);assert.equal(reads,2);
  assert.equal(saved.member_id,'synthetic-id');assert.equal(saved.source_checked,true);assert.equal(saved.sha256,context.sha256);
  assert.equal(dom.window.localStorage.length,0);assert.equal(dom.window.sessionStorage.length,0);
 });
@@ -398,7 +410,7 @@ test('inline import picker uses current identity API, searches archived IDs and 
   if(path==='/api/lw-import')return Response.json({batches:[batch]});
   if(path==='/api/lw-import/'+batch.id){reads++;return Response.json(batch)}
   if(path==='/api/identity-options'){assert.equal(new URL(url).search,'?include_former=1');return Response.json([{id:'archived-id',name:'Synthetic Archived',status:'former'},{id:'other-id',name:'Other',status:'active'}])}
-  if(path==='/api/reviews/synthetic-review/resolve'){saved=JSON.parse(opts.body);row.member_id=saved.member_id;row.match_state='matched';row.review_status='approved';return Response.json({ok:true,applied:false})}
+  if(path==='/api/reviews/synthetic-review/resolve'){saved=JSON.parse(opts.body);row.member_id=saved.member_id;row.match_state='matched';row.review_status='approved';return Response.json({ok:true,applied:false,review_id:row.review_id,kind:'lw_import',status:'approved'})}
   throw Error('Unexpected request '+path);
  };
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s);
@@ -409,12 +421,12 @@ test('inline import picker uses current identity API, searches archived IDs and 
  q('[data-lw-search]').value='absent';q('[data-lw-search]').dispatchEvent(new dom.window.Event('input'));assert.equal(q('[data-lw-empty]').hidden,false);
  q('[data-lw-search]').value='';q('[data-lw-search]').dispatchEvent(new dom.window.Event('input'));
  q('[data-lw-group=unmatched]').open=true;q('[data-lw-row]').open=true;await wait(()=>q('[data-lw-inline-review]'));
- const form=q('[data-lw-inline-review]'),select=form.elements.member_id;assert.match(select.textContent,/Archiv/);assert.match(select.textContent,/archived-id/);
- assert.ok([...mount.querySelectorAll('button')].find(b=>b.textContent==='Neues Mitglied anlegen').disabled);
+ const form=q('[data-lw-inline-review]'),select=form.elements.member_id;assert.match(select.textContent,/Archiv/);assert.doesNotMatch(select.textContent,/archived-id/);
+ assert.equal([...mount.querySelectorAll('button')].find(b=>b.textContent==='Neues Mitglied anlegen'),undefined);
  form.elements.search.value='archived-id';form.elements.search.dispatchEvent(new dom.window.Event('input'));assert.equal(select.options.length,2);assert.equal(select.options[1].value,'archived-id');assert.equal(select.value,'');
  form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));assert.equal(saved,null);
  select.value='archived-id';form.elements.reason.value='Original source checked';form.elements.checked.checked=true;form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- await wait(()=>q('[data-lw-result]').textContent.includes('Keine Punkte'));assert.equal(reads,2);assert.equal(saved.source_checked,true);assert.equal(saved.sha256,batch.sha256);assert.equal(saved.member_id,'archived-id');assert.equal(q('[data-lw-group=matched] [data-lw-visible]').textContent,'1');assert.equal(q('[data-lw-group=applied] [data-lw-visible]').textContent,'0');
+ await wait(()=>q('[data-lw-result]').textContent.includes('separat freigeben'));assert.equal(reads,2);assert.equal(saved.source_checked,true);assert.equal(saved.sha256,batch.sha256);assert.equal(saved.member_id,'archived-id');assert.equal(q('[data-lw-group=matched] [data-lw-visible]').textContent,'1');assert.equal(q('[data-lw-group=applied] [data-lw-visible]').textContent,'0');
 });
 
 for(const mode of ['success','bad-ack','bad-reread'])test('matched selection is explicit and verifies ACK plus reread: '+mode,async t=>{
@@ -437,8 +449,8 @@ for(const mode of ['success','bad-ack','bad-reread'])test('matched selection is 
   if(path==='/api/operations')return Response.json({tasks:[]});
   if(path==='/api/train-manager')return Response.json({counts:{}});
   if(path==='/api/lw-import')return Response.json({batches:[batch]});
-  if(path==='/api/lw-import/'+batch.id){reads++;return Response.json(reads===1?batch:{...batch,rows:batch.rows.map(r=>[1,2].includes(r.source_row)?{...r,applied_at:'now',member_id:mode==='bad-reread'?'wrong':r.member_id}:r)})}
-  if(path==='/api/lw-import/'+batch.id+'/apply'){writes++;saved=JSON.parse(opts.body);return Response.json({ok:mode!=='bad-ack',sha256:batch.sha256,applied_rows:2})}
+  if(path==='/api/lw-import/'+batch.id){reads++;return Response.json(reads===1?batch:{...batch,rows:batch.rows.map(r=>[1,2].includes(r.source_row)?{...r,applied_at:'now',review_status:'approved',member_id:mode==='bad-reread'?'wrong':r.member_id}:r)})}
+  if(path==='/api/lw-import/'+batch.id+'/apply'){writes++;saved=JSON.parse(opts.body);return Response.json({ok:mode!=='bad-ack',batch_id:batch.id,sha256:batch.sha256,applied_rows:2})}
   throw Error('Unexpected synthetic request '+path);
  };
  const mount=dom.window.document.querySelector('#mount'),q=s=>mount.querySelector(s);
@@ -452,8 +464,9 @@ for(const mode of ['success','bad-ack','bad-reread'])test('matched selection is 
  q('[data-lw-deselect-all]').click();assert.equal(form.querySelectorAll('[name=row]:checked').length,0);
  submit();assert.equal(writes,0);q('[data-lw-select-all]').click();submit();assert.equal(writes,0);
  form.elements.reason.value='Synthetic R4 source review';submit();assert.equal(writes,0);
- form.elements.reviewed.checked=true;submit();await wait(()=>reads===2);await wait(()=>!q('[data-lw-result]').textContent.includes('Freigabe und'));
+ form.elements.reviewed.checked=true;q('[data-lw-select-all]').click();assert.equal(form.elements.reviewed.checked,false);
+ form.elements.reviewed.checked=true;submit();submit();await wait(()=>reads===2);await wait(()=>/gespeichert|unvollst/.test(q('[data-lw-result]').textContent));
  assert.equal(writes,1);assert.deepEqual(saved.rows,[1,2]);assert.equal(saved.reviewed,true);assert.equal(saved.reason,'Synthetic R4 source review');assert.equal(saved.sha256,batch.sha256);assert.equal(saved.revision,0);
- if(mode==='success'){assert.match(q('[data-lw-result]').textContent,/2 Zeilen best/);assert.equal(q('[data-lw-group=applied] [data-lw-visible]').textContent,'3')}
- else {assert.match(q('[data-lw-result]').textContent,/unvollst/);assert.equal(q('[data-lw-group=applied] [data-lw-visible]').textContent,'1');assert.equal(form.querySelector('button:not([type=button])').disabled,false)}
+ if(mode==='success'){assert.match(q('[data-lw-result]').textContent,/gespeichert und geprüft.*Zeilen 2/);assert.equal(q('[data-lw-group=applied] [data-lw-visible]').textContent,'3')}
+ else {assert.match(q('[data-lw-result]').textContent,/unvollst/);assert.equal(q('[data-lw-group=applied] [data-lw-visible]').textContent,'1');assert.equal(form.querySelector('button:not([type=button])').disabled,true);submit();assert.equal(writes,1)}
 });
