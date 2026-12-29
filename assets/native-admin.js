@@ -115,7 +115,7 @@ function searchData(){
  const data={...cache.index?.records};
  for(const [key,value] of Object.entries({
   trains:cache.trains||cache.archivedTrains||cache.initialTrains,
-  ops:cache.ops||cache.initialOps,reviews:cache.reviews,members:cache.members,
+  ops:cache.ops||cache.initialOps,reviews:cache.reviews,members:cache.members,opponents:cache.opponents,
   vs:cache.vs,donations:cache.donations||cache.vsGifts,alerts:cache.alerts,summary:cache.summary,
  }))if(value!=null)data[key]=value;
  return data;
@@ -627,7 +627,13 @@ async function view(mount,{registrySnapshot=null}={}){
    await duelLeagueController.load();
   }else if(panel==='opponentIntel'){
    target.innerHTML='<div id="native-opponent-intelligence-root"></div>';
-   const controller=createOpponentIntelligenceController({root:target.querySelector('#native-opponent-intelligence-root'),language:officerLanguage(target.ownerDocument),api:{
+   const controller=createOpponentIntelligenceController({root:target.querySelector('#native-opponent-intelligence-root'),language:officerLanguage(target.ownerDocument),
+    onMatches:(matches,week)=>{
+     if(!target.isConnected||!sessionToken||panel!=='opponentIntel')return;
+     cache.opponents={matches};
+     cache.route={panel,week};
+    },api:{
+    create:body=>request('/api/duel-league/match',{method:'POST',body}),
     read:({week,snapshot,previous})=>request('/api/opponent-intelligence'+new URLSearchParams(Object.fromEntries(Object.entries({week:week||'',snapshot:snapshot||'',previous:previous||''}).filter(([,value])=>value))).toString().replace(/^/,'?')),
     upload:(bytes,{matchId,reportDate,confirmed})=>binaryRequest('/api/opponent-intelligence?'+new URLSearchParams({match_id:matchId,report_date:reportDate,confirmed:confirmed?'1':'0'}),{method:'POST',body:bytes,headers:{'Content-Type':'text/csv'}}),
     original:async id=>{const response=await binaryRequest('/api/opponent-intelligence/'+encodeURIComponent(id)+'/original',{raw:true,headers:{Accept:'text/csv'}});return{bytes:await response.arrayBuffer(),sha256:response.headers.get('X-Evidence-SHA256')}}

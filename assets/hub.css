@@ -1,6 +1,6 @@
 /* Shared foundation for the member site and the protected officer workspace.
    Harbor pages and the article reader load their own rules in overview.css. */
-@import url('./tokens.css?v=2026.12.28-harbor.13');
+@import url('./tokens.css?v=2026.12.29-harbor.14');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}
@@ -3136,3 +3136,49 @@ html:has(.oc-detail[open]){overflow:hidden}
 #native-officer-root .oc-workspace .native-operations-calendar>summary small{font-size:.875rem;line-height:1.35}
 #native-officer-root .oc-workspace .oc-report-links+.native-row-actions{display:flex;flex-wrap:wrap;gap:8px}
 #native-officer-root .oc-workspace .native-weekly-report [role=status]:empty{display:none}
+
+/* Opponents. Keep registration and upload distinct from editing league results. */
+#native-officer-root .oc-workspace .native-opponent-intel{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#native-officer-root .oc-workspace .native-opponent-intel :is(.native-data-heading,.native-opponent-controls,.native-fold){margin-block:0}
+#native-officer-root .oc-workspace .native-opponent-intel :is(.oc-vs-register,.native-opponent-add,.native-opponent-history){padding:.55rem .85rem}
+#native-officer-root .oc-workspace .native-opponent-intel :is(.oc-vs-register,.native-opponent-add,.native-opponent-history)>summary{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;min-height:44px;
+ font-size:1rem;line-height:1.35;color:var(--color-action);cursor:pointer;padding:.2rem 0
+}
+#native-officer-root .oc-workspace .native-opponent-intel .oc-vs-register>summary bdi{font-size:.875rem;white-space:nowrap;color:var(--color-muted)}
+#native-officer-root .oc-workspace .native-opponent-intel :is(.oc-vs-new,.native-opponent-add form,.oc-vs-new fieldset,.oc-vs-target){
+ display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:12px;margin:0;padding:0;border:0
+}
+#native-officer-root .oc-workspace .native-opponent-intel :is(.oc-vs-new,.native-opponent-add form){padding-block:.65rem}
+#native-officer-root .oc-workspace .native-opponent-intel :is(.oc-vs-new,.native-opponent-add) label:not(.native-opponent-confirm){
+ display:grid;gap:5px;min-width:0;font-size:.94rem
+}
+#native-officer-root .oc-workspace .native-opponent-intel .oc-vs-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+#native-officer-root .oc-workspace .native-opponent-intel .oc-vs-new fieldset[hidden],#native-officer-root .oc-workspace .native-opponent-intel [role=status]:empty{display:none}
+#native-officer-root .oc-workspace .native-opponent-intel :is(button,input,select){max-width:100%;min-width:0}
+#native-officer-root .oc-workspace .native-opponent-intel :is(input:not([type=checkbox]),select){
+ display:block;box-sizing:border-box;width:100%;min-height:44px;font-size:1rem
+}
+#native-officer-root .oc-workspace .native-opponent-intel input[type=file]{padding:6px;overflow:hidden}
+#native-officer-root .oc-workspace .native-opponent-intel input::file-selector-button{min-height:36px;max-width:100%;color:var(--color-action);background:var(--color-panel);border:var(--cc-border);border-radius:6px;padding:.3rem .6rem}
+#native-officer-root .oc-workspace .native-opponent-intel .native-opponent-confirm{display:flex;align-items:center;cursor:pointer}
+#native-officer-root .oc-workspace .native-opponent-intel .native-opponent-confirm input{flex:0 0 24px;width:24px;min-height:24px;height:24px;margin:0}
+#native-officer-root .oc-workspace .native-opponent-intel .oc-vs-target{gap:4px;padding-inline-start:.75rem;border-inline-start:3px solid var(--color-game-orange)}
+#native-officer-root .oc-workspace .native-opponent-intel .oc-vs-target strong{overflow-wrap:anywhere}
+#native-officer-root .oc-workspace .native-opponent-intel :is(.oc-vs-new,.native-opponent-add,.native-opponent-controls) small{
+ font-size:.875rem;color:var(--color-muted);line-height:1.45
+}
+#native-officer-root .oc-workspace .native-opponent-intel [role=status]:not(:empty){overflow-wrap:anywhere;padding:.6rem;margin:0;background:var(--color-panel);border-inline-start:3px solid var(--color-accent)}
+#native-officer-root .oc-workspace .native-opponent-intel :is(.native-opponent-add,.oc-vs-register,[role=status]){scroll-margin-block-start:115px}
+@media(min-width:740px){
+ #native-officer-root .oc-workspace .native-opponent-intel :is(.oc-vs-new,.native-opponent-add form){max-width:38rem}
+}
+
+#native-officer-root .oc-workspace .native-opponent-intel .native-data-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#native-officer-root .oc-workspace .native-opponent-intel .native-data-heading>div{flex:1 1 8rem;min-width:0}
+#native-officer-root .oc-workspace .native-opponent-intel .native-data-heading>button{width:auto;flex:0 1 auto}
+#native-officer-root .oc-workspace .native-opponent-intel .oc-vs-new input{
+ color:var(--color-ink);background:var(--color-panel);padding:.6rem;border:1px solid var(--color-muted);border-radius:8px
+}
+#native-officer-root .oc-workspace .native-opponent-intel [data-oc-existing] button{display:block;width:100%;margin-top:.65rem;overflow-wrap:anywhere}
+#native-officer-root .oc-workspace .native-opponent-intel .oc-vs-new fieldset{margin-inline:0}

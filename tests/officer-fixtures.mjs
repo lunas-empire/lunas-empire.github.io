@@ -67,7 +67,7 @@ export function fixtures(role='R4'){
   activity:[{action:'rank_update',actor:'Test Kapitän',at:midnight}],
   'data-quality':{sources:{vs:{week},profile:{week}},items:[],weeks:[]},
   'alliance-trends':{weeks:[]},readiness:{batches:[]},'event-insights':{events:[],items:[]},
-  'duel-league':{matches:[],snapshots:[]},'opponent-intelligence':{matches:[{id:'test-duel',iso_week:week,alliance_tag:'XYZ'}],snapshots:[]},
+  'duel-league':{matches:[],snapshots:[]},'opponent-intelligence':{can_register_opponent:true,matches:[{id:'test-duel',iso_week:week,alliance_tag:'XYZ'}],snapshots:[]},
   'officer-access':{accounts:[{id:'test-account',ingame_name:crew[0].name,role,enabled:true,member_id:crew[0].id},
    {id:'test-owner-account',ingame_name:crew[5].name,role:'R5',enabled:true,is_site_owner:true,member_id:crew[5].id}]},
   'alliance-requirements':{revision,vs_daily_minimum:3600000,donations_weekly_minimum:20000},

@@ -90,7 +90,7 @@ export function searchRecords(data={},language='de'){
   }
   for(const match of list(data.opponents?.matches)){
     if(match.iso_week&&match.alliance_tag)add('opponent:'+match.id,match.alliance_tag,t('opponentIntel')+' · '+match.iso_week,
-      period(match.iso_week)+' '+terms.opponentIntel,{panel:'opponentIntel',week:match.iso_week},95);
+      [period(match.iso_week),terms.opponentIntel,match.alliance_name,match.server_number&&'S'+match.server_number].filter(Boolean).join(' '),{panel:'opponentIntel',week:match.iso_week},95);
   }
   for(const item of list(data.reviews)){
     if(!item.id||item.status&&item.status!=='open'&&item.status!=='pending')continue;

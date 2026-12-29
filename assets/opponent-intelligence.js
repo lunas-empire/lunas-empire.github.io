@@ -1,3 +1,6 @@
+import {trainIsoWeek} from './native-train-timetable.js';
+import {duelCopy} from './native-duel-league-i18n.js';
+import {opponentForm,snapshotForm,weekDates,updateDraft,newOpponentPayload,validLwHeader,sha256} from './opponent-entry.js';
 import {opponentCopy} from './opponent-intelligence-i18n.js';
 import {LOCALES} from './i18n.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -59,38 +62,113 @@ export function personComparison(data,compare,copy,locale){
 export function renderOpponentIntelligence(data={},options={}){
  const language=options.language||'de',copy=opponentCopy(language),locale=LOCALES[language]||LOCALES.de,metric=metrics.includes(options.metric)?options.metric:'power',limit=['10','15','20','30','50','all'].includes(String(options.limit))?String(options.limit):'10';
  const matches=list(options.allMatches||data.matches),snapshots=list(data.snapshots),selected=data.selected,ownRows=list(data.ownRows),opponentRows=list(data.opponentRows);
- const currentMatch=list(data.matches).find(match=>match.id===selected?.match_id)||list(data.matches)[0]||matches[0];
+ const today=options.today||new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date());
+ const currentMatch=list(data.matches).find(match=>match.id===selected?.match_id)||list(data.matches)[0];
+ const create=options.canCreate!==true?'':opponentForm({today,week:options.missingWeek,matches,language,esc,expanded:!matches.length||!!options.missingWeek});
+ const upload=snapshotForm(currentMatch,{today,language,esc,expanded:!!currentMatch&&!selected&&
+  (options.showUpload!==false||currentMatch.iso_week===trainIsoWeek(today))});
  const limitOptions=['10','15','20','30','50','all'].map(value=>'<option value="'+value+'" '+(value===limit?'selected':'')+'>'+(value==='all'?esc(copy.all):value)+'</option>').join('');
- return '<div class="native-opponent-intel" lang="'+esc(language)+'" dir="'+(language==='ar'?'rtl':'ltr')+'"><div class="native-row native-data-heading"><div><h2>'+esc(copy.title)+'</h2><p class="native-muted">'+esc(copy.intro)+'</p></div><button type="button" data-native-opponent-reload>'+esc(copy.reload)+'</button></div>'+
-  (matches.length?'<div class="native-opponent-controls"><label>'+esc(copy.week)+'<select data-native-opponent-week>'+matches.map(match=>'<option value="'+esc(match.iso_week)+'" '+(match.iso_week===(selected?.iso_week||currentMatch?.iso_week)?'selected':'')+'>'+esc(match.iso_week)+' · '+esc(match.alliance_tag)+'</option>').join('')+'</select></label>'+
+ return '<div class="native-opponent-intel" data-native-no-translate lang="'+esc(language)+'" dir="'+(language==='ar'?'rtl':'ltr')+'"><div class="native-row native-data-heading"><div><h2>'+esc(copy.title)+'</h2></div><button type="button" data-native-opponent-reload>'+esc(copy.reload)+'</button></div>'+
+  '<p data-native-opponent-status role="status" aria-live="polite"></p>'+create+
+  (matches.length?'<div class="native-opponent-controls"><label>'+esc(copy.week)+'<select data-native-opponent-week>'+(!currentMatch?'<option disabled selected>—</option>':'')+matches.map(match=>'<option value="'+esc(match.iso_week)+'" '+(match.iso_week===(selected?.iso_week||currentMatch?.iso_week)?'selected':'')+'>'+esc(match.iso_week)+' · '+esc(match.alliance_tag)+'</option>').join('')+'</select></label>'+
   (snapshots.length?'<label>'+esc(copy.snapshot)+'<select data-native-opponent-snapshot>'+snapshots.map(item=>'<option value="'+esc(item.id)+'" '+(item.id===selected?.id?'selected':'')+'>'+esc(item.report_date)+' · '+esc(item.row_count)+' '+esc(copy.players)+'</option>').join('')+'</select></label>':'')+'</div>':'')+
-  (!matches.length?'<p class="native-evidence-note">'+esc(copy.noMatch)+'</p><button type="button" data-officer-tab="duelLeague">Duel &amp; League</button>':'<details class="native-fold native-opponent-add"><summary>'+esc(copy.addSnapshot)+'</summary><form data-native-opponent-upload><p><strong>'+esc(copy.opponent)+':</strong> <span data-native-no-translate>'+esc(currentMatch?.alliance_name)+' ['+esc(currentMatch?.alliance_tag)+'] · S'+esc(currentMatch?.server_number??copy.unknown)+'</span></p><input type="hidden" name="match_id" value="'+esc(currentMatch?.id)+'"><label>'+esc(copy.reportDate)+'<input type="date" name="report_date" required></label><label>'+esc(copy.file)+'<input type="file" name="csv" accept=".csv,text/csv" required></label><label class="native-opponent-confirm"><input type="checkbox" name="confirmed" required> '+esc(copy.confirm)+'</label><button type="submit" class="native-game-primary">'+esc(copy.upload)+'</button></form></details>')+
-  '<p data-native-opponent-status role="status" aria-live="polite"></p>'+
-  (!selected?'<p class="native-muted">'+esc(copy.noSnapshots)+'</p>':'<section class="native-opponent-current"><div class="native-row"><div><h3 data-native-no-translate>'+esc(selected.alliance_name)+' ['+esc(selected.alliance_tag)+'] · S'+esc(selected.server_number??copy.unknown)+'</h3><p class="native-muted">'+esc(text(copy,'dates',{own:data.ownBatch?.report_date,opponent:selected.report_date}))+'</p></div><button type="button" data-native-opponent-original>'+esc(copy.download)+'</button></div><p class="native-evidence-note">'+esc(copy.noPrediction)+'</p><div class="native-opponent-analysis-controls"><label>'+esc(copy.metric)+'<select data-native-opponent-metric>'+metrics.map(key=>'<option value="'+key+'" '+(key===metric?'selected':'')+'>'+esc(metricLabels[key])+'</option>').join('')+'</select></label><label>'+esc(copy.topN)+'<select data-native-opponent-limit>'+limitOptions+'</select></label></div>'+comparisonTable(data.comparison,copy,locale,metric)+
+  upload+(!matches.length&&!create?'<p class="native-evidence-note">'+esc(copy.noMatch)+'</p><button type="button" data-officer-tab="duelLeague">'+esc(duelCopy(language).title)+'</button>':'')+
+  (!selected?'':'<section class="native-opponent-current"><div class="native-row"><div><h3 data-native-no-translate>'+esc(selected.alliance_name)+' ['+esc(selected.alliance_tag)+'] · S'+esc(selected.server_number??copy.unknown)+'</h3><p class="native-muted">'+esc(text(copy,'dates',{own:data.ownBatch?.report_date,opponent:selected.report_date}))+'</p></div><button type="button" data-native-opponent-original>'+esc(copy.download)+'</button></div><p class="native-evidence-note">'+esc(copy.noPrediction)+'</p><div class="native-opponent-analysis-controls"><label>'+esc(copy.metric)+'<select data-native-opponent-metric>'+metrics.map(key=>'<option value="'+key+'" '+(key===metric?'selected':'')+'>'+esc(metricLabels[key])+'</option>').join('')+'</select></label><label>'+esc(copy.topN)+'<select data-native-opponent-limit>'+limitOptions+'</select></label></div>'+comparisonTable(data.comparison,copy,locale,metric)+
    '<section class="native-opponent-player-rankings"><div class="native-opponent-player-columns"><section><h3>'+esc(copy.own)+'</h3>'+(ownRows.length?playerList(ownRows,'own',metric,limit,copy,locale,opponentRows.length>0):'<p class="native-muted">'+esc(copy.noOwnPlayers)+'</p>')+'</section><section><h3>'+esc(copy.opponentSide)+'</h3>'+playerList(opponentRows,'opponent',metric,limit,copy,locale,ownRows.length>0)+'</section></div></section>'+
    personComparison(data,options.compare,copy,locale)+'<div class="native-opponent-analysis"><section><h3>'+esc(copy.own)+' · '+esc(copy.squads)+'</h3>'+squads(ownRows,copy)+'</section><section><h3>'+esc(copy.opponentSide)+' · '+esc(copy.squads)+'</h3>'+squads(opponentRows,copy)+'</section></div></section>'+evolution(data,copy,locale))+
-  '<details class="native-fold native-opponent-history"><summary><span>'+esc(copy.history)+'</span><b>'+snapshots.length+'</b></summary><div class="native-fold-body">'+(snapshots.length?'<div class="native-opponent-history-list">'+snapshots.map(item=>'<button type="button" data-native-opponent-open="'+esc(item.id)+'" '+(item.id===selected?.id?'aria-current="true"':'')+'><strong data-native-no-translate>'+esc(item.iso_week)+' · '+esc(item.alliance_tag)+'</strong><span>'+esc(item.report_date)+'</span><small>'+esc(item.row_count)+' '+esc(copy.players)+'</small></button>').join('')+'</div>':'<p class="native-muted">'+esc(copy.noSnapshots)+'</p>')+'</div></details></div>';
+  (snapshots.length?'<details class="native-fold native-opponent-history"><summary><span>'+esc(copy.history)+'</span><b>'+snapshots.length+'</b></summary><div class="native-fold-body"><div class="native-opponent-history-list">'+snapshots.map(item=>'<button type="button" data-native-opponent-open="'+esc(item.id)+'" '+(item.id===selected?.id?'aria-current="true"':'')+'><strong data-native-no-translate>'+esc(item.iso_week)+' · '+esc(item.alliance_tag)+'</strong><span>'+esc(item.report_date)+'</span><small>'+esc(item.row_count)+' '+esc(copy.players)+'</small></button>').join('')+'</div></div></details>':'')+'</div>';
 }
-export function createOpponentIntelligenceController({root,api,language='de'}={}){
+export function createOpponentIntelligenceController({root,api,language='de',today,onMatches}={}){
  if(!root||!api)throw new TypeError('Opponent root and API are required');
- let data={},allMatches=[],state={week:null,metric:'power',limit:'10',compare:null},busy=false;
- const draw=()=>{root.innerHTML=renderOpponentIntelligence(data,{language,allMatches,metric:state.metric,limit:state.limit,compare:state.compare})};
- const load=async({week=state.week,snapshot=null,previous=null}={})=>{
-  if(busy)return;busy=true;
-  try{data=await api.read({week,snapshot,previous});allMatches=[...new Map([...list(data.matches),...allMatches].map(item=>[item.id,item])).values()].sort((a,b)=>b.iso_week.localeCompare(a.iso_week));state.week=week;state.compare=null;draw()}catch(error){root.innerHTML='<p class="native-error" role="alert">'+esc(error.message||opponentCopy(language).readError)+'</p><button type="button" data-native-opponent-reload>'+esc(opponentCopy(language).reload)+'</button>'}finally{busy=false}
+ const copy=opponentCopy(language),duel=duelCopy(language);
+ const date=()=>today||new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date());
+ const state={week:null,metric:'power',limit:'10',compare:null};
+ let data={},allMatches=[],busy=false;
+ const draw=()=>{
+  root.innerHTML=renderOpponentIntelligence(data,{language,allMatches,...state,today:date(),
+   missingWeek:!data.matches?.length?state.week:null,canCreate:typeof api.create==='function'&&data.can_register_opponent===true});
+  updateDraft(root.querySelector('[data-native-opponent-create]'),allMatches,date(),language);
  };
+ const lock=value=>{
+  busy=value;
+  root.setAttribute('aria-busy',String(value));
+  const content=root.querySelector('.native-opponent-intel');
+  if(content)content.inert=value;
+ };
+ const remember=matches=>{
+  const byWeek=new Map(allMatches.map(m=>[m.iso_week,m]));
+  for(const item of list(matches))byWeek.set(item.iso_week,item);
+  allMatches=[...byWeek.values()].sort((a,b)=>b.iso_week.localeCompare(a.iso_week));
+ };
+ const apply=(result,week,showUpload=true)=>{
+  if(!Array.isArray(result?.matches)||!Array.isArray(result.snapshots))throw Error(copy.readError);
+  const matches=result.matches.filter(m=>m.iso_week===week);
+  const selected=result.selected?.iso_week===week?result.selected:null;
+  if(selected&&selected.match_id!==matches[0]?.id)throw Error(copy.changed);
+  data={...result,matches,selected,snapshots:result.snapshots.filter(item=>item.iso_week===week)};
+  remember(matches);state.week=week;state.compare=null;state.showUpload=showUpload;
+  onMatches?.(allMatches,week);draw();
+ };
+ const load=async({week=state.week,snapshot=null,previous=null,refresh=false}={})=>{
+  if(busy)return;
+  lock(true);
+  try{
+   // A search result can open a specific week before the selector has been populated.
+   const scope=week&&(refresh||!allMatches.length)&&!snapshot&&!previous?null:week;
+   const result=await api.read({week:scope,snapshot,previous});
+   if(!root.isConnected)return;
+   if(!Array.isArray(result?.matches)||!Array.isArray(result.snapshots))throw Error(copy.readError);
+   if(!scope)allMatches=[];
+   remember(result.matches);
+   const current=trainIsoWeek(date());
+   const target=week||(allMatches.some(m=>m.iso_week===current)?current:allMatches[0]?.iso_week)||null;
+   // A previous week's snapshot may be newer than the last available report
+   // for this match. The active week always decides the upload target.
+   if(!scope&&target&&result.selected?.iso_week!==target&&(week||result.snapshots.some(s=>s.iso_week===target))){
+    const scoped=await api.read({week:target});if(root.isConnected)apply(scoped,target);
+   }else apply(result,target,!!week||target===current);
+  }catch(error){
+   if(root.isConnected)root.innerHTML='<p class="native-error" role="alert">'+esc(error.message||copy.readError)+'</p><button type="button" data-native-opponent-reload>'+esc(copy.reload)+'</button>';
+  }finally{lock(false)}
+ };
+ const message=(text,focus)=>{
+  const region=root.querySelector('[data-native-opponent-status]');
+  region.textContent=text;
+  if(focus){
+   const el=root.querySelector(focus);
+   el?.focus({preventScroll:true});region.scrollIntoView?.({block:'nearest'});
+  }
+ };
+ root.addEventListener('input',event=>{
+  if(busy)return;
+  const form=event.target.closest('form');
+  if(!form)return;
+  if(event.target.name==='iso_week'&&form.matches('[data-native-opponent-create]'))updateDraft(form,allMatches,date(),language);
+  if(form.matches('[data-native-opponent-upload]')&&['csv','report_date'].includes(event.target.name))form.elements.confirmed.checked=false;
+ });
  root.addEventListener('click',async event=>{
+  if(busy)return;
+  const existing=event.target.closest?.('[data-oc-existing-week]');
+  if(existing){
+   await load({week:existing.dataset.ocExistingWeek});
+   const form=root.querySelector('.native-opponent-add');
+   if(form){form.open=true;form.querySelector('input[type=date]')?.focus();}
+   return;
+  }
   const open=event.target.closest?.('[data-native-opponent-open]');if(open){await load({week:state.week,snapshot:open.dataset.nativeOpponentOpen});return}
-  if(event.target.closest?.('[data-native-opponent-reload]')){await load({});return}
+  if(event.target.closest?.('[data-native-opponent-reload]')){await load({refresh:true});return}
   const compare=event.target.closest?.('[data-native-opponent-compare]');
   if(compare){
    const side=compare.dataset.nativeOpponentCompare,row=Number(compare.dataset.nativeOpponentRow),own=rankedRows(data.ownRows,state.metric,'all'),opponent=rankedRows(data.opponentRows,state.metric,'all');
    state.compare={ownRow:side==='own'?row:state.compare?.ownRow??own[0]?.source_row,opponentRow:side==='opponent'?row:state.compare?.opponentRow??opponent[0]?.source_row};
    if(Number.isSafeInteger(state.compare.ownRow)&&Number.isSafeInteger(state.compare.opponentRow)){draw();root.querySelector('#native-opponent-person-comparison')?.scrollIntoView?.({block:'start'})}return;
   }
-  const original=event.target.closest?.('[data-native-opponent-original]');if(original&&data.selected){original.disabled=true;try{const result=await api.original(data.selected.id),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',result.bytes))].map(value=>value.toString(16).padStart(2,'0')).join('');if(hash!==result.sha256)throw Error('SHA mismatch');const url=URL.createObjectURL(new Blob([result.bytes],{type:'text/csv;charset=utf-8'})),anchor=root.ownerDocument.createElement('a');anchor.href=url;anchor.download='opponent-lw.csv';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(error){root.querySelector('[data-native-opponent-status]').textContent=error.message}finally{original.disabled=false}}
+  const original=event.target.closest?.('[data-native-opponent-original]');if(original&&data.selected){original.disabled=true;try{const result=await api.original(data.selected.id),hash=await sha256(result.bytes);if(hash!==result.sha256)throw Error('SHA mismatch');const url=URL.createObjectURL(new Blob([result.bytes],{type:'text/csv;charset=utf-8'})),anchor=root.ownerDocument.createElement('a');anchor.href=url;anchor.download='opponent-lw.csv';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(error){root.querySelector('[data-native-opponent-status]').textContent=error.message}finally{original.disabled=false}}
  });
  root.addEventListener('change',async event=>{
+  if(busy)return;
+  if(event.target.name==='iso_week'&&event.target.closest('[data-native-opponent-create]'))updateDraft(event.target.form,allMatches,date(),language);
+  if(['csv','report_date'].includes(event.target.name)&&event.target.closest('[data-native-opponent-upload]'))event.target.form.elements.confirmed.checked=false;
   if(event.target.matches('[data-native-opponent-metric]')){state.metric=event.target.value;draw();return}
   if(event.target.matches('[data-native-opponent-limit]')){state.limit=event.target.value;draw();return}
   if(event.target.matches('[data-native-opponent-compare-own]')){state.compare={...state.compare,ownRow:Number(event.target.value)};draw();return}
@@ -100,11 +178,79 @@ export function createOpponentIntelligenceController({root,api,language='de'}={}
   if(event.target.matches('[data-native-opponent-previous]'))await load({snapshot:data.selected?.id,previous:event.target.value||null});
  });
  root.addEventListener('submit',async event=>{
-  const form=event.target.closest?.('[data-native-opponent-upload]');if(!form)return;event.preventDefault();if(busy)return;
-  const status=root.querySelector('[data-native-opponent-status]'),file=form.elements.csv.files?.[0],button=form.querySelector('[type=submit]');
-  if(!file||!form.elements.confirmed.checked)return;if(file.size>262144){status.textContent='256 KiB';return}
-  busy=true;button.disabled=true;
-  try{const bytes=await file.arrayBuffer(),receipt=await api.upload(bytes,{matchId:form.elements.match_id.value,reportDate:form.elements.report_date.value,confirmed:true}),reread=await api.read({week:receipt.selected?.iso_week,snapshot:receipt.selected?.id});if(!receipt.selected||reread.selected?.id!==receipt.selected.id||reread.selected?.sha256!==receipt.selected.sha256||reread.selected?.row_count!==receipt.selected.row_count)throw Error('Readback mismatch');data={...reread,reused:receipt.reused};state.week=data.selected?.iso_week||state.week;state.compare=null;form.elements.csv.value='';draw();root.querySelector('[data-native-opponent-status]').textContent=opponentCopy(language)[data.reused?'reused':'uploadSuccess']}catch(error){status.textContent=error.message;button.disabled=false}finally{busy=false}
+  const form=event.target.closest?.('[data-native-opponent-create],[data-native-opponent-upload]');
+  if(!form)return;
+  event.preventDefault();
+  if(busy||!root.isConnected)return;
+  const create=form.matches('[data-native-opponent-create]');
+  const fields=form.elements,feedback=form.querySelector('[role=status]'),button=form.querySelector('button[type=submit]');
+  if(button.disabled)return;
+  if(create&&(!api.create||data.can_register_opponent!==true||form.querySelector('[data-oc-fields]').disabled))return;
+  let sent=false,received=false,week;
+  root.querySelector('[data-native-opponent-status]').textContent='';
+  feedback.textContent=duel.saving;button.disabled=true;lock(true);
+  try{
+   if(create){
+    const payload=newOpponentPayload(form,language);
+    week=payload.iso_week;
+    if(allMatches.some(m=>m.iso_week===week))throw Error(copy.exists);
+    sent=true;
+    const receipt=await api.create(payload);
+    if(!root.isConnected)return;
+    received=true;
+    if(!receipt?.ok||!receipt.match_id||receipt.revision!==1||receipt.league_id!==null)throw Error(copy.checkSave);
+    const result=await api.read({week});
+    if(!root.isConnected)return;
+    const saved=list(result?.matches).find(row=>row.iso_week===week);
+    if(saved?.id!==receipt.match_id||saved.alliance_tag!==payload.opponent.tag||
+       saved.alliance_name!==payload.opponent.name||saved.server_number!==payload.opponent.server_number||
+       saved.status!==payload.status)throw Error(copy.checkSave);
+    apply(result,week);
+    const fold=root.querySelector('.native-opponent-add');
+    if(fold)fold.open=true;
+    message('['+saved.alliance_tag+'] · '+week+' · '+duel.saved,'.native-opponent-add summary');
+   }else{
+    const match=data.matches?.[0],file=fields.csv.files?.[0],reportDate=fields.report_date.value;
+    week=state.week;
+    const range=weekDates(week);
+    if(!match?.id||match.iso_week!==week||match.id!==fields.match_id.value)throw Error(copy.changed);
+    if(!range||!reportDate||reportDate<range.start||reportDate>range.end)throw Error(copy.dateOutside);
+    if(!fields.confirmed.checked)throw Error(copy.confirm);
+    if(!file?.size||file.size>262144)throw Error(copy.invalidCsv+' · 256 KiB');
+    const bytes=await file.arrayBuffer();
+    if(bytes.byteLength!==file.size||!validLwHeader(bytes))throw Error(copy.invalidCsv+' · '+copy.csvHint);
+    const checksum=await sha256(bytes);
+    if(!root.isConnected||!form.isConnected)return;
+    sent=true;
+    const receipt=await api.upload(bytes,{matchId:match.id,reportDate,confirmed:true});
+    if(!root.isConnected)return;
+    received=true;
+    const verified=item=>item?.id==='opponent-lw-'+checksum&&item.sha256===checksum&&item.match_id===match.id&&
+     item.report_date===reportDate&&item.iso_week===week&&Number.isInteger(item.row_count)&&item.row_count>0;
+    if(!verified(receipt?.selected))throw Error(copy.checkSave);
+    const reread=await api.read({week,snapshot:receipt.selected.id});
+    if(!root.isConnected)return;
+    if(!verified(reread?.selected)||reread.selected.row_count!==receipt.selected.row_count||
+       list(reread.opponentRows).length!==receipt.selected.row_count)throw Error(copy.checkSave);
+    fields.csv.value='';
+    apply(reread,week);
+    message(receipt.reused?copy.reused:copy.uploadSuccess,'[data-native-opponent-snapshot]');
+   }
+  }catch(error){
+   if(!root.isConnected)return;
+   const uncertain=sent&&(received||!error.status||error.status>=500);
+   if(uncertain||error.status===409){
+    // A write might have succeeded. Offer a scoped read before any retry.
+    for(const field of form.querySelectorAll('input,select'))field.disabled=true;
+    feedback.textContent=uncertain?copy.checkSave:copy.changed+' '+(error.message||'');
+    const reload=root.ownerDocument.createElement('button');
+    reload.type='button';reload.dataset.ocExistingWeek=week;reload.textContent=copy.reload+' · '+week;
+    feedback.append(' ',reload);
+   }else{
+    feedback.textContent=error.message||duel.writeError;
+    button.disabled=false;
+   }
+  }finally{lock(false)}
  });
  return{load};
 }
