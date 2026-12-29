@@ -284,7 +284,8 @@ export const POLAR_WEEKS = Object.freeze([
 ]);
 
 // [furnace level, base virus resistance] before buffs.
-export const POLAR_FURNACE_LEVELS = [[1,100],[5,500],[10,1750],[15,3000],[20,5000],[25,7500],[30,10000]];
+import {FURNACE} from './resistance-data.js';
+export const POLAR_FURNACE_LEVELS = [1,5,10,15,20,25,30].map(level=>[level,FURNACE[level].resistance]);
 export const POLAR_FACTORY_LEVELS = [[1,1],[1,15],[2,15],[3,15],[4,15],[4,16]];
 export const POLAR_START_TASKS = [
   's2StartRadar', 's2StartFactory', 's2StartHeat', 's2StartKill',

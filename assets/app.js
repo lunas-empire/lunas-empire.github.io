@@ -30,6 +30,8 @@ import { harborCopy, shortTask, missionArt } from './harbor.js';
 import { icon, missionIconType } from './icons.js';
 
 import { POLAR_COPY } from './polar-copy.js';
+import { FACTORY } from './resistance-data.js';
+import { centerTitle } from './resistance-title.js';
 import { POLAR_MEDIA, POLAR_GUIDES, POLAR_WEEKS, POLAR_ROADMAP, POLAR_START_TASKS, POLAR_FURNACE_LEVELS, POLAR_FACTORY_LEVELS, nextPolarEvent, polarWeekGuides } from './polar-storm.js';
 
 const dictionary = {...UI,...COPY,...SEASON_COPY,...GUIDE_COPY,...SEASON_LIBRARY_COPY,...POLAR_COPY};
@@ -119,6 +121,10 @@ function seasonGuideIsCurrent(id) {
 function seasonGuideIsToday(id) {
   return milestones(state).some(item=>item.day===state.seasonDay && item.guides.includes(id));
 }
+function resistanceLink(id) {
+  const section={'s2-virus':'','s2-purge':'elites','s2-heat':'furnace','s2-dig-sites':'dig','s2-factories':'factory','s2-day-one':''}[id];
+  return section===undefined?'':`<a class="text-link rc-guide-link" data-route href="#season/resistance${section?'/'+section:''}">${escape(centerTitle(lang))} ›</a>`;
+}
 function polarLinks(id,guide) {
   const links=roadmapGuideLinks({guides:guide.related});
   const resource=id===POLAR_STORM_GUIDE_ID ? ['s2Video','https://www.youtube.com/watch?v=fyu9BqzLdtI']
@@ -140,7 +146,7 @@ function seasonLibraryDisclosure(id) {
   const searchTerms=polar?`Season 2 Polar Storm ${guide.search}`:id==='profession'?` ${PROFESSION_GUIDE_SEARCH} ${guideSearchExtra(id)}`:guideSearchExtra(id);
   const today=seasonGuideIsToday(id);
   const current=seasonGuideIsCurrent(id)||today;
-  return `<details class="guide-disclosure" data-search data-filter-item data-guide-category="season" data-guide-current="${current}" data-guide-today="${today}" data-guide-label="${tx('today')}" data-guide-id="${escape(id)}" data-disclosure="library-${escape(id)}" data-season-guide="${escape(id)}" data-search-extra="${escape(searchTerms)}"><summary data-guide-label="${tx('today')}">${escape(title)}</summary><article class="guide-card guide-card--inside guide-card--split"><div class="guide-card__info">${guideTextBlocks(title,guide.blocks,{showTitle:false})}${polar?polarLinks(id,guide):profession}${guideShareButton(id)}</div>${images}</article></details>`;
+  return `<details class="guide-disclosure" data-search data-filter-item data-guide-category="season" data-guide-current="${current}" data-guide-today="${today}" data-guide-label="${tx('today')}" data-guide-id="${escape(id)}" data-disclosure="library-${escape(id)}" data-season-guide="${escape(id)}" data-search-extra="${escape(searchTerms)}"><summary data-guide-label="${tx('today')}">${escape(title)}</summary><article class="guide-card guide-card--inside guide-card--split"><div class="guide-card__info">${polar?resistanceLink(id):''}${guideTextBlocks(title,guide.blocks,{showTitle:false})}${polar?polarLinks(id,guide):profession}${guideShareButton(id)}</div>${images}</article></details>`;
 }
 function techGuideDisclosure() {
   return `<details class="guide-disclosure guide-disclosure--tech" data-search data-filter-item data-guide-id="tech" data-guide-category="tech" data-guide-current="false" data-tech-guide><summary>${escape(localizeTerms(TECH_GUIDE_TITLE,lang))}</summary><div class="tech-guide-shell">${techGuideHtml(lang,escape)}${guideShareButton('tech')}</div></details>`;
@@ -576,7 +582,7 @@ function polarFacts(title,rows) {
 function factoryProduction() {
   const n=new Intl.NumberFormat(LOCALES[lang]);
   return polarFacts('s2FactoryRate',POLAR_FACTORY_LEVELS.map(([count,level])=>
-    [`${count} × ${t('level')} ${level}`,n.format(count*level*720)]));
+    [`${count} × ${t('level')} ${level}`,n.format(count*FACTORY[level].output)]));
 }
 function furnaceResistance() {
   const n=new Intl.NumberFormat(LOCALES[lang]);
@@ -672,7 +678,7 @@ function polarSeason(){
   if(route.topic){
     const [,key]=seasonTopics.find(([topic])=>topic===route.topic);
     const schedule=key==='schedule'?polarStatus()+seasonNext()+seasonGuidePosition()+chapterRail()+seasonRoadmapDisclosure():'';
-    return back+seasonHeading(t(key))+notice()+schedule+guideRows(POLAR_TOPICS[key]);
+    return back+seasonHeading(t(key))+notice()+schedule+(key==='survival'?resistanceLink('s2-virus'):'')+guideRows(POLAR_TOPICS[key]);
   }
   if(route.week!==undefined){
     const w=route.week;
@@ -695,6 +701,7 @@ function polarSeason(){
       ${progress}${seasonNext()}${startGuide}
     </section>
     <nav class="season-topics" aria-label="${escape(heading)}">
+      ${seasonTopicLink('#season/resistance',centerTitle(lang),'polar-resistance')}
       ${state.week<=13?seasonTopicLink('#season/week/'+current,first,'season'):''}
       ${seasonTopics.map(([slug,key,src])=>seasonTopicLink('#season/topic/'+slug,t(key),src)).join('')}
     </nav>
@@ -704,6 +711,13 @@ function polarSeason(){
     </nav>${notes}${paragraph('s2Notice')}`;
 }
 function season() {
+  if(route.center){
+    const from=entry().from;
+    const guide=/^#guides\/(s2-virus|s2-purge|s2-dig-sites|s2-heat|s2-factories|s2-day-one)$/.exec(from||'');
+    const back=guide?localBack(from,shortGuideTitle(guide[1])):route.center==='progress'?
+      localBack('#season',t('season')+' 2 · Polar Storm'):localBack('#season/resistance',centerTitle(lang));
+    return back+notice()+enemyBusterBanner()+`<section class="rc" id="polar-center" aria-busy="true"><h1>${escape(centerTitle(lang))}</h1></section>`;
+  }
   if(state.seasonNumber===2)return polarSeason();
   if(state.phase==='POST_SEASON')return `${notice()}${seasonTransitionPage(lang,escape,seasonOneArchive())}`;
   const inventory=allTaskItems();
@@ -1220,6 +1234,7 @@ function render({focus=false,preserve=false,restore=false}={}) {
   // A click or another tab may be newer than the 15 second clock tick.
   state=guideState();
   const saved=preserve?position():restore?entry():null;
+  const draft=preserve?main.querySelector('#polar-center')?.readDraft?.():null;
   renderedHash=location.hash;
   resultLimit=saved?.limit||8;
   const nativeReview=location.hash==='#admin-review';
@@ -1245,6 +1260,21 @@ function render({focus=false,preserve=false,restore=false}={}) {
       main.innerHTML=`<h1>${tx(['quick','daily','today'].includes(currentView)?'tasksFailed':'loadFailed')}</h1><button type="button" data-retry>${tx('retryAction')}</button>`;
       syncChrome();console.error(error);return;
     }
+  }
+  if(currentView==='season'&&route.center){
+    const root=main.querySelector('#polar-center');
+    import('./resistance-ui.js').then(({mountCenter})=>{
+      if(!root?.isConnected)return;
+      mountCenter(root,{lang,storage,storageFailed:()=>storageFailed,section:route.center,visit,draft});
+      document.title=centerTitle(lang)+' · '+t('season')+' 2 · RZSN';
+      if(open)for(const d of root.querySelectorAll('details[data-disclosure]'))d.open=open.has(d.dataset.disclosure);
+      if(saved?.y!==undefined)restorePosition(saved);
+    }).catch(error=>{
+      if(!root?.isConnected)return;
+      root.removeAttribute('aria-busy');
+      root.innerHTML=`<p role="alert">${tx('loadFailed')}</p><button type="button" data-retry>${tx('retryAction')}</button>`;
+      console.error(error);
+    });
   }
   if(currentView==='admin'){
     import('./native-admin.js').then(async mod=>{

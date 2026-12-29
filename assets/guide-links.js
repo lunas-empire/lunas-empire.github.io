@@ -19,6 +19,7 @@ export function memberRoute(hash = '') {
     route.guideId=decode(part);route.sectionId=decode(sub);if(!route.guideId)route.invalid=true;
   }else if(view==='season'){
     if(part==='week')route.week=week(sub);
+    if(part==='resistance')route.center=['profile','elites','rally','dig','furnace','factory','bases'].includes(sub)?sub:'progress';
     if(part==='topic' && ['survival','alliance','schedule'].includes(sub))route.topic=sub;
     if(part==='archive')route.archive=true;
   }else if(view==='daily'){
