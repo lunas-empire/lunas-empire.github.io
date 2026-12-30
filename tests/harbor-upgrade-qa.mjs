@@ -163,10 +163,43 @@ try{
     await tab.waitForSelector('[data-rc-form=quick]');
     assert.equal(await tab.evaluate(key=>localStorage.getItem(key),STORAGE_KEY),null);
   }
+  if(!hasCenter&&process.argv.includes('--rollback')){
+    await tab.fill('[data-rc-form=quick] [name=furnace]','11');
+    await tab.check('[data-rc-form=quick] [name=weekly]');
+    await tab.click('[data-rc-form=quick] .rc-save');
+    await tab.waitForSelector('.rc-results');
+  }
   await tab.goto(base+'s1/');
   await tab.waitForURL(/#season\/archive/);
   await context.setOffline(false);
   await tab.waitForSelector('.offline-notice',{state:'hidden'});
+  if(process.argv.includes('--rollback')){
+    await tab.goto(base+'#quick');
+    const saved=await tab.evaluate(key=>localStorage.getItem(key),STORAGE_KEY);
+    assert.equal(JSON.parse(saved).furnace,11);
+    mode='previous';
+    assert.equal(await update(),'installed');
+    await tab.waitForSelector('#apply-release');
+    await Promise.all([tab.waitForEvent('load'),tab.click('#apply-release')]);
+    await assertReady(tab);
+    assert.equal(await tab.textContent('#build-version'),previousVersion+'-staging');
+    assert.ok((await getCaches()).includes('rzsn-shell-'+previousVersion));
+    await context.setOffline(true);
+    await tab.reload();
+    await tab.waitForSelector('.offline-notice');
+    assert.equal(await tab.getAttribute('html','lang'),'fr');
+    assert.equal(await tab.getAttribute('html','data-theme'),theme);
+    assert.equal(await tab.isChecked('[data-check="groupWar"]'),true);
+    assert.equal(await tab.isChecked('[data-shield-check]'),false);
+    assert.equal(await tab.evaluate(key=>localStorage.getItem(key),STORAGE_KEY),saved);
+    assert.equal(await tab.evaluate(()=>localStorage.getItem('test-other')),'untouched');
+    if(hasCenter){
+      await tab.goto(base+'#season/resistance');
+      await tab.waitForSelector('.rc-results');
+      assert.match(await tab.innerText('.rc-lead'),/2\s*250/);
+    }
+    console.log('PASS local rollback to',previousVersion,'and offline restart without losing the new profile');
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS activation, preserved previous tab and unrelated data, French, theme, shield and task, offline resistance, archive, cache boundaries');
 }finally{

@@ -97,7 +97,20 @@ async function validate(p,k,expanded=false){
  return result;
 }
 async function screen(p,id){
- if(screenshotDir)await p.screenshot({path:resolve(screenshotDir,'rc-'+engine+'-'+id+'.png')});
+ if(!screenshotDir)return;
+ await p.evaluate(async()=>{
+  await document.fonts.ready;
+  const root=document.querySelector('#polar-center');
+  const icons=new Set(Array.from(root.querySelectorAll('.port-art'),e=>getComputedStyle(e).backgroundImage));
+  const images=Array.from(root.querySelectorAll('img'));
+  for(const css of icons){
+   const src=css.match(/url\(["']?([^"')]+)/)?.[1];
+   if(src){const image=new Image();image.src=src;images.push(image)}
+  }
+  await Promise.all(images.map(image=>image.decode()));
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ });
+ await p.screenshot({path:resolve(screenshotDir,'rc-'+engine+'-'+id+'.png')});
 }
 async function actions(p){
  const input=key=>p.locator(rc+' [name="'+key+'"]');
@@ -121,6 +134,7 @@ async function actions(p){
  assert.match(await p.innerText('.rc-lead'),/2\.250/);
  assert.match(await p.innerText('.rc-results'),/Elite 10/);
  assert.match(await p.innerText('.rc-results'),/2\.500/);
+ await screen(p,'de-simple-375');
  await p.click('[data-rc-level="10"]');await ready(p,'elites');
  assert.equal(await input('selected').inputValue(),'10');
  await p.goBack();await ready(p,'progress');
@@ -151,6 +165,12 @@ async function actions(p){
  assert.equal((await stored()).power,30.96);
  assert.match(await p.innerText('.rc-summary'),/2\.250/);
  assert.match(await p.innerText('.rc-summary'),/Stufe 20/);
+ const missingEnemy=p.locator('.rc-results [data-rc-level="20"]');
+ assert.match(await missingEnemy.innerText(),/Gegnerwert eingeben/);
+ await missingEnemy.click();await ready(p,'elites');
+ assert.equal(await input('selected').inputValue(),'20');
+ assert.equal(await input('enemyVR').inputValue(),'');
+ await p.goBack();await ready(p,'progress');
  await go(p,'factory');
  for(const [i,lvl] of [16,15,15,12,11].entries())await fill('factories.'+i,lvl);
  await fill('targets.3',13);await save('works');

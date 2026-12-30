@@ -36,7 +36,7 @@ const META=Object.freeze({
   'generals-trial':{group:'alliance',category:'account'},
   'zombie-siege':{group:'alliance',category:'account'},
   'marshals-guard':{group:'alliance',category:'account'},
-  'rally-combat-fundamentals':{group:'alliance',category:'account',related:'virus'},
+  'rally-combat-fundamentals':{group:'alliance',category:'account',related:'s2-virus'},
   'desert-storm':{group:'alliance',category:'account'},
   'alliance-tech-donations':{group:'alliance',category:'tech',related:'tech'},
   'minister-capitol-buffs':{group:'economy',category:'tech',related:'tech'}

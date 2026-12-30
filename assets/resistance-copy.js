@@ -207,7 +207,8 @@ const terms={
  firstRewards:"Erstbelohnung|First kill rewards|Перша нагорода|初回撃破報酬|Récompense de première victoire|Ricompensa prima vittoria|Hadiah kemenangan pertama|مكافأة أول انتصار|첫 처치 보상|Första belöning|Recompensa da primeira vitória|Eerste beloning|รางวัลชัยชนะครั้งแรก|រង្វាន់ជ័យជម្នះដំបូង|Gantimpala sa unang panalo",
  attack:"Angriff prüfen|Check attack|Оцінити атаку|攻撃を確認|Évaluer l’attaque|Valuta attacco|Periksa serangan|تقييم الهجوم|공격 확인|Bedöm angrepp|Avaliar ataque|Aanval beoordelen|ตรวจสอบการโจมตี|ពិនិត្យការវាយប្រហារ|Suriin ang pag-atake",
  enemyReading:"Gegnerresistenz im Spiel|Enemy resistance in game|Опір ворога у грі|ゲーム内の敵の耐性|Résistance ennemie en jeu|Resistenza nemica in gioco|Resistansi musuh dalam game|مقاومة العدو في اللعبة|게임 내 적 저항력|Fiendens resistens i spelet|Resistência do inimigo no jogo|Vijandelijke weerstand in het spel|ค่าต้านทานศัตรูในเกม|ភាពធន់របស់សត្រូវក្នុងហ្គេម|Resistensya ng kalaban sa laro",
- ownReading:"Deine Angabe|Your entry|Твої дані|自分の入力値|Ta saisie|Il tuo dato|Data yang kamu masukkan|القيمة التي أدخلتها|직접 입력한 값|Ditt värde|Seu valor|Eigen invoer|ค่าที่คุณกรอก|តម្លៃដែលអ្នកបញ្ចូល|Inilagay mo"
+ ownReading:"Deine Angabe|Your entry|Твої дані|自分の入力値|Ta saisie|Il tuo dato|Data yang kamu masukkan|القيمة التي أدخلتها|직접 입력한 값|Ditt värde|Seu valor|Eigen invoer|ค่าที่คุณกรอก|តម្លៃដែលអ្នកបញ្ចូល|Inilagay mo",
+ addEnemyReading:"Gegnerwert eingeben|Enter enemy resistance|Ввести опір ворога|敵の耐性を入力|Saisir la résistance ennemie|Inserisci la resistenza nemica|Isi resistensi musuh|أدخل مقاومة العدو|적 저항 입력|Ange fiendens motstånd|Informar resistência inimiga|Vul vijandelijke weerstand in|กรอกค่าต้านทานศัตรู|បញ្ចូលភាពធន់របស់សត្រូវ|Ilagay ang resistensiya ng kalaban"
 };
 const lexicon=Object.fromEntries(languages.map(lang=>[lang,{}]));
 for(const [key,line] of Object.entries(terms)){

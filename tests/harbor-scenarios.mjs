@@ -234,6 +234,16 @@ export async function scenarios(openPage){
   await back(p,'guides/topic/season');
   await back(p,'guides');
   await back(p,'home');
+  await go(p,'guides/rally-combat-fundamentals');
+  const rallyGuide=p.locator('.reading-next a');
+  assert.equal(await rallyGuide.getAttribute('href'),'#guides/s2-virus');
+  await rallyGuide.click();
+  await assertPage(p,'guides/s2-virus');
+  await p.click('.rc-guide-link[href="#season/resistance"]');
+  await assertPage(p,'season/resistance');
+  await p.click('.local-back[href="#guides/s2-virus"]');
+  await assertPage(p,'guides/s2-virus');
+  await back(p,'guides/rally-combat-fundamentals');
   await go(p,'guides/does-not-exist');
   assert.ok(await p.isVisible('[data-guide-home]'));
   await go(p,'guides/tech/bad-section');

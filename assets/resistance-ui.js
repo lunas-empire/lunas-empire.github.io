@@ -95,7 +95,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
    full?row('elites',c.full,c.elite+' '+fmt(full),full):
    row('elites',c.elite+' '+fmt(ELITES[0].level),c.missing+' · '+fmt(ELITES[0].required-vr),ELITES[0].level)
   }${picked&&picked>full?row('rally',attempt,c.elite+' '+fmt(picked),picked):''}${
-   p.highest&&next?row('elites',c.nextKill,lv(next)+(elite(next)?'':'<small>'+(p.enemyReadings[next]?c.ownReading:c.unknown)+'</small>'),next):''
+   p.highest&&next?row('elites',c.nextKill,lv(next)+(elite(next)?'':'<small>'+(p.enemyReadings[next]?c.ownReading:c.addEnemyReading)+'</small>'),next):''
   }${p.furnace===30?row('bases',c.furnace,c.finished):newVR!==null&&(!byVR||newVR>=vr)?
    row('furnace',c.furnace+' '+fmt(p.furnace+1),fmt(newVR)+' '+c.resistance):''}</div>`+
    (full?info(c.quickNote):''):'';
@@ -171,11 +171,11 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
    return filter==='all'||filter==='solo'&&r.soloFit||filter==='lead'&&r.lead||filter==='join'&&r.join||
     filter==='highRisk'&&r.solo.ratio!==null&&(r.solo.damage??0)<10||filter==='unclaimed'&&!p.claimed.includes(e.level);
   });
-  const upcoming=[...new Set([personal.next,...ELITES.filter(e=>!p.claimed.includes(e.level)&&e.level>=personal.next).map(e=>e.level)])].filter(Boolean).slice(0,3);
+  const upcoming=personal.next===null?[]:[...new Set([personal.next,...ELITES.filter(e=>!p.claimed.includes(e.level)&&e.level>=personal.next).map(e=>e.level)])].filter(Boolean).slice(0,3);
   return form('elite',field('selected',c.elite,999,1,1,enemyId),c.attack)+
    group('chosen',two(c.elite,lv(enemyId)),eliteView(enemyId,'chosen'),true)+
    (vr!==null?group('recommend',c.which,recommendation+info(c.caution)+personalRecord()):'')+
-   group('upcoming',c.nextKill,info(c.firstNote)+upcoming.map(n=>group('future'+n,lv(n),eliteView(n,'future'+n))).join(''))+
+   (upcoming.length?group('upcoming',c.nextKill,info(c.firstNote)+upcoming.map(n=>group('future'+n,lv(n),eliteView(n,'future'+n))).join('')):'')+
    group('received',c.claimed+' · '+fmt(p.claimed.length),p.claimed.map(mark).join('')||info(c.empty))+
    heading(c.elites)+select('rc-filter',c.filter,filters,undefined,filter)+info(c.gaps)+
    (rows.map(e=>{
