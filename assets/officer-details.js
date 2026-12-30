@@ -120,18 +120,22 @@ export function profileMeasureDetail(item,member,{lang,doc,esc,format}){
   const vs=item.key==='vs';
   const value=vs?row.partial:row.value,prior=vs?old?.total:old?.value;
   const comparable=number(value)&&number(prior)&&canCompare(row,old,item.key);
-  const date=String(row.captured_at||'').slice(0,10);
+  const timestamp=String(row.captured_at||'');
+  const date=timestamp.includes('T')&&Number.isFinite(Date.parse(timestamp))?
+   new Intl.DateTimeFormat(officerLocale(doc),{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(timestamp)):
+   formatPeriod(timestamp,doc);
   const source=vs?list(row.days).map(day=>{
    const date=day.played_on||String(Number(day.weekday)+1)+'/6';
    return `<button type="button" class="oc-item" data-native-vs-image="${esc([row.period,member.id,day.weekday].join('|'))}">
      <span>${esc(formatPeriod(date,doc))}</span><b>${format(day.verified===true||day.verified!==false&&['observed','corrected'].includes(day.quality)?day.points:null)} ↗</b></button>`;
   }).join(''):row.snapshot_id&&member.id?
-   `<button type="button" class="oc-item" data-native-stat-evidence="${esc([row.snapshot_id,member.id,'donations_weekly'].join('|'))}">${t('original')} ↗</button>`:'';
+   `<button type="button" class="oc-item" data-native-stat-evidence="${esc([row.snapshot_id,member.id,'donations_weekly'].join('|'))}" aria-label="${t('original')} · ${esc(row.period||date)}">${t('original')}${date?' · '+esc(date):''} ↗</button>`:'';
   return `<section class="oc-period">
     <strong>${esc(row.period||'—')} · ${format(value)}${vs?' · '+row.confirmed+'/6':''}</strong>
     <div>${statusLabel(row.status,lang)} ${row.provisional?statusLabel('provisional',lang):''}</div>
     ${comparable?'<p>Δ '+esc(old.period)+' · '+(value>prior?'+':'')+format(value-prior)+'</p>':''}
-    ${source||date?'<details><summary>'+t('source')+(date?' · '+esc(formatPeriod(date,doc)):'')+'</summary>'+source+'</details>':''}
+    ${vs&&source?'<details><summary>'+t('source')+(date?' · '+esc(date):'')+'</summary>'+source+'</details>':
+     source||(date?'<small>'+t('source')+' · '+esc(date)+'</small>':'')}
     ${row.period&&(!item.inline||i>0)&&/^\d{4}-W\d\d$/.test(row.period)?'<button type="button" data-oc-panel="'+item.key+'" data-oc-week="'+esc(row.period)+'">'+label+' · '+esc(row.period)+' ›</button>':''}
    </section>`;
  }).join('');

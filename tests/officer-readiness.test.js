@@ -21,3 +21,15 @@ test('Readiness renders distribution, coverage and professions without coordinat
  assert.doesNotMatch(html,/Coords|undefined|NaN/);dom.window.close();
  const one=renderReadiness({active:1,batches:[data.batches[0]]},{numberText:String});assert.match(one,/Kein Vergleich/);
 });
+
+test('An absent metric or empty observation bucket is unknown, even when the API returns total zero',()=>{
+ for(const latest of [{},{metrics:{}},{metrics:{power:metric(0,0,0)}}]){
+  const sparse={active:2,batches:[latest,data.batches[1]]};
+  assert.equal(buildReadinessComparison(sparse).totalDelta,null);
+  assert.equal(buildReadinessComparison(sparse).medianDelta,null);
+  const html=renderReadiness(sparse,{language:'ja'});
+  assert.doesNotMatch(html,/undefined|NaN|Gesamtwert|Kein Vergleich|<strong>0<\/strong>/);
+  assert.match(html,/合計<\/small><strong>—<\/strong>/);
+ }
+ assert.match(renderReadiness(data,{metric:'army_power',language:'en'}),/Total<\/small><strong>0<\/strong><b>0<\/b>/);
+});

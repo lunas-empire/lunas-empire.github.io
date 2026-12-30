@@ -1,4 +1,5 @@
 const PATHS=Object.freeze({
+  logout:'<path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/>',
   search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   anchor:'<circle cx="12" cy="5" r="2"/><path d="M12 7v14M8 11h8M3 15q1 6 9 6t9-6M3 18v-3h3m12 0h3v3"/>',

@@ -517,7 +517,7 @@ const rules=[
  'Wednesday: top 20 weekly donations. Friday: game winner; if no game, Members’ Day. Saturday: War Hero. Sunday: top 20 VS or exceptional VS performance. Tuesday and Thursday: alliance contribution.',
  'Swaps must be agreed in R4 chat and recorded in Notes. Nobody receives an extra train.'
 ];
-const checklist=['Start Train 1 early and select your VIP.','Choose and contact an eligible R3; send the member guide after their reply. If no reply, choose another online eligible member.','Hand over Train 2 after Train 1 departs.','Praise the member in alliance chat (@Name + their contribution).','Record both exact in-game names and any notes in the sheet.','Ping the next R4 in R4 chat.'];
+const checklist=['dutyStart','dutyContact','dutySwitch','dutyPraise','dutyNames','dutyPing'];
 export const copyTrainText=(kind,name='',next='',reason='')=>({
  guide:MEMBER_TRAIN_GUIDE,
  invitation:name?'Hi '+name+'! You have been chosen for today’s alliance train. Are you online and available to run it? 🚂':'',
@@ -679,9 +679,23 @@ export function trainTimetableHtml(state,lang='en'){
  const review=model?trainIdentityReviewHtml(model,state,lang):'';
  const memberName=draftName;
  const nextName=state.messageNext||model?.nextOfficer?.name||'';
- const tasks='<div class="native-duty-check-heading"><h4>'+t('Dein Dienst heute','Today’s duty')+'</h4><span data-train-duty-count>'+checked.size+' / '+checklist.length+'</span></div><progress data-train-duty-progress max="'+checklist.length+'" value="'+checked.size+'" aria-label="Daily checklist progress"></progress><div class="native-timetable-checks">'+checklist.map((x,i)=>'<label class="native-check"><input type="checkbox" data-train-duty="'+i+'" '+(checked.has(i)?'checked':'')+'><span>'+escape(x)+'</span></label>').join('')+'</div><p class="native-muted">'+t('Checkliste bleibt in diesem Tab; keine Fahrtbestätigung.','Checklist stays in this tab; not ride confirmation.')+'</p>';
- const messages='<div class="native-duty-messages" data-native-no-translate><h4>'+t('Mitglied kontaktieren','Contact member')+'</h4><p data-train-selected-status class="native-muted">'+(selected?'Draft: '+escape(selected.name)+' (not saved)':'Choose a candidate or enter an exact name.')+'</p><label>'+t('Stil','Style')+'<select data-duty-style>'+['Friendly','Girly','Professional','Funny','Short'].map((x,i)=>'<option value="'+i+'" '+(state.style===i?'selected':'')+'>'+x+'</option>').join('')+'</select></label><label>Exact in-game name<input data-train-message-name autocomplete="off" value="'+escape(memberName)+'"></label><div class="native-row-actions"><button type="button" data-train-copy="invitation">Copy invitation</button><button type="button" data-train-copy="guide">Copy Member Guide</button></div><label>Contribution for praise<input data-train-message-reason autocomplete="off" value="'+escape(state.messageReason||'')+'"></label><button type="button" data-train-copy="praise">Copy praise</button><h4>'+t('Nächster R4','Next R4')+'</h4><label>Next R4 · '+escape(model?.nextDutyDate||'—')+'<input data-train-message-next autocomplete="off" value="'+escape(nextName)+'"></label>'+
-  (model?.nextOfficerWarning?'<p class="native-timetable-warning">'+escape(model.nextOfficerWarning)+'</p>':'')+'<label>Handover notes (optional)<input data-train-message-notes autocomplete="off" value="'+escape(state.messageNotes||'')+'"></label><button type="button" data-train-copy="next">Copy R4 handover</button><button type="button" data-train-copy="summary">Copy daily draft for sheet</button><p data-train-copy-status role="status" aria-live="polite"></p><textarea data-train-copy-fallback readonly hidden rows="4"></textarea></div>';
+ const tasks=`<div class="native-duty-check-heading"><h4>${copy('today')}</h4><span data-train-duty-count>${checked.size} / ${checklist.length}</span></div>
+  <progress data-train-duty-progress max="${checklist.length}" value="${checked.size}" aria-label="${copy('tasks')}"></progress>
+  <div class="native-timetable-checks">${checklist.map((key,i)=>`<label class="native-check"><input type="checkbox" data-train-duty="${i}" ${checked.has(i)?'checked':''}><span>${escape(copy(key))}</span></label>`).join('')}</div>
+  <p class="native-muted">${copy('localDuty')}</p>`;
+ const messages=`<div class="native-duty-messages" data-native-no-translate>
+  <h4>${copy('contact')}</h4><p data-train-selected-status class="native-muted">${selected?copy('draft')+' · '+escape(selected.name)+' · '+copy('unsaved'):copy('draftNote')}</p>
+  <label>${copy('messageStyle')}<select data-duty-style>${copy('messageTone').split(' / ').map((tone,i)=>`<option value="${i}" ${state.style===i?'selected':''}>${escape(tone)}</option>`).join('')}</select></label>
+  <label>${copy('nameExact')}<input data-train-message-name autocomplete="off" value="${escape(memberName)}"></label>
+  <div class="native-row-actions"><button type="button" data-train-copy="invitation">${copy('invite')}</button><button type="button" data-train-copy="guide">${copy('trainGuide')}</button></div>
+  <label>${copy('contribution')}<input data-train-message-reason autocomplete="off" value="${escape(state.messageReason||'')}"></label>
+  <button type="button" data-train-copy="praise">${copy('praise')}</button>
+  <label>${copy('nextR4')}${model?.nextDutyDate?' · '+escape(model.nextDutyDate):''}<input data-train-message-next autocomplete="off" value="${escape(nextName)}"></label>
+  ${model?.nextOfficerWarning?`<p class="native-timetable-warning">${escape(model.nextOfficerWarning)}</p>`:''}
+  <label>${copy('note')}<input data-train-message-notes autocomplete="off" value="${escape(state.messageNotes||'')}"></label>
+  <button type="button" data-train-copy="next">${copy('copyHandover')}</button>
+  ${model?.upcoming[0]?`<button type="button" data-train-copy="summary">${copy('copySheet')}</button>`:''}
+  <p data-train-copy-status role="status" aria-live="polite"></p><textarea data-train-copy-fallback readonly hidden rows="4" aria-label="${copy('draft')}"></textarea></div>`;
  return '<section class="native-timetable native-duty-dashboard" data-native-train-timetable>'+
   '<div class="native-duty-heading"><div><span class="native-duty-kicker">RISING SUN · ALLIANCE TRAIN</span><h2>'+t('Heute','Today')+' \u00b7 '+escape(theme)+'</h2><p>'+escape(today||'—')+' · 08:00–20:00 '+t('Berliner Zeit · 3 Tickets pro Teilnehmer','Berlin time · 3 tickets per participant')+'</p></div><span class="native-duty-live">'+(state.stale?t('Aktualisierung fehlgeschlagen','Refresh failed'):t(model?'Plan eingelesen':'Nicht verbunden',model?'Plan loaded':'Not connected'))+'</span></div>'+
   '<div class="native-duty-slots">'+slot(0)+slot(1)+'</div>'+
@@ -697,10 +711,10 @@ export function trainTimetableHtml(state,lang='en'){
   (!model?connection:'')+'<p class="native-muted rz-sync-result" role="status">'+(state.syncNotice?escape(state.syncNotice):t('Die Tabellenvorschau speichert keine Fahrten.','The spreadsheet preview does not write to the database.'))+'</p>'+
    (model?.unserved?'<details class="native-fold rz-unserved"><summary>'+t('R3 ohne bekannte Vergabe','R3 without a known assignment')+' ('+model.unserved.length+')</summary><div class="native-fold-body"><p>'+t('Tabelle und Datenbank werden gemeinsam ausgewertet. Historie kann L\u00fccken haben.','Sheet and database are combined. History may be incomplete.')+'</p><div class="rz-names">'+model.unserved.map(m=>'<span data-native-no-translate>'+escape(m.name)+(m.planned?t(' (im Plan)',' (listed)'):'')+'</span>').join('')+'</div></div></details>':'')+
   dutyTools(state,t)+
-   '<details class="native-fold rz-message" '+(selected?'open':'')+'><summary>'+t('Nachrichten und Weitergabe','Messages and handover')+'</summary><div class="native-fold-body">'+messages+
-   '<button type="button" data-duty-sheet>'+t('Gespeicherte Fahrer kopieren (C und D)','Copy saved drivers (C and D)')+'</button></div></details>'+
-   '<details class="native-fold rz-check"><summary>'+(state.shared?'R4 &middot; ':'')+t('Dienst und R4-Stand','Duty and R4 progress')+' <span data-duty-progress>'+checked.size+'/'+checklist.length+'</span></summary><div class="native-fold-body">'+tasks+
-   '<pre class="rz-note" data-duty-share-text>'+escape(state.shared?.description||'')+'</pre><button type="button" data-duty-share>'+t('Stand als R4-Aufgabe teilen','Share as officer task')+'</button><p role="status" data-duty-share-status></p></div></details>'+
+   '<details class="native-fold rz-message" '+(selected?'open':'')+'><summary>'+copy('handover')+'</summary><div class="native-fold-body">'+messages+
+   '<button type="button" data-duty-sheet>'+copy('driversCD')+'</button></div></details>'+
+   '<details class="native-fold rz-check"><summary>'+(state.shared?'R4 &middot; ':'')+copy('tasks')+' <span data-duty-progress>'+checked.size+'/'+checklist.length+'</span></summary><div class="native-fold-body">'+tasks+
+   '<pre class="rz-note" data-duty-share-text>'+escape(state.shared?.description||'')+'</pre><button type="button" data-duty-share>'+copy('shareDuty')+'</button><p role="status" data-duty-share-status></p></div></details>'+
    (model?
   '<details class="native-fold rz-week"><summary>'+t('Rotation & nächste 6 Tage','Rotation & next 6 days')+'</summary><div class="native-fold-body native-list">'+
   (sheetLink?'<a target="_blank" rel="noopener noreferrer" href="'+escape(sheetLink)+'">'+t('R4 im Zugplan erg\u00e4nzen','Add R4 to timetable')+'</a>':'')+

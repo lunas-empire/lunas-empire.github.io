@@ -22,6 +22,7 @@ const fixture=role=>`(() => {
  window.fetch=(input,options={})=>{
   const path=new URL(input,location.href).pathname;
   if(window.__trainRecommendationsFixture&&new URL(input,location.href).hostname==='docs.google.com'){
+   window.__sheetRead=new URL(input,location.href).searchParams.get('gid');
    const csv=[' ,Date,Train No. 1 (R4),Train No. 2 (R3),Notes','Wed,2026-12-09,Officer 0,,','Thu,2026-12-10,Officer 1,,','Fri,2026-12-11,Officer 2,,','Sat,2026-12-12,Officer 3,,','Sun,2026-12-13,Officer 4,,','Mon,2026-12-14,Leader,Leader,','Tue,2026-12-15,Officer 0,,'].join(String.fromCharCode(10));
    return Promise.resolve(new Response(csv,{headers:{'Content-Type':'text/csv'}}));
   }
@@ -143,7 +144,8 @@ async function browserQA(executable,role){
   assert.equal(await evaluate(`document.querySelector('[data-train-message-name]').value`),'Synthetic member 3');
   assert.match(await evaluate(`document.querySelector('[data-train-message-reason]').value`),/6 VS daily goals.*30,000 verified tech donations/);
   assert.equal(await evaluate(`window.__syntheticWrites.length`),writesBeforeRecommendation);
-  assert.match(await evaluate(`localStorage.getItem('rzsn-train-source:device')`),/gid=42/);
+  assert.equal(await evaluate(`window.__sheetRead`),'42');
+  assert.equal(await evaluate(`localStorage.getItem('rzsn-train-source:device')`),null,'automatic preview cannot install a device source');
   await evaluate(`document.querySelector('.native-duty-train [data-train-slot="2"]').click()`);
   assert.equal(await evaluate(`document.querySelector('#native-train-save [name=member_id]').value`),'m3');
   await evaluate(`(()=>{window.confirm=()=>false;document.querySelector('#native-train-save').requestSubmit()})()`);
@@ -187,7 +189,12 @@ async function browserQA(executable,role){
   await until(`Boolean(document.querySelector('[data-review-id=case-zero] [data-native-review-expand]'))`);
   assert.equal(await evaluate(`document.querySelector('[data-review-id=case-zero] [data-native-review-expand]').tagName`),'BUTTON');
   await evaluate(`(()=>{window.__opened=[];window.open=(...args)=>window.__opened.push(args);document.querySelector('[data-review-id=case-zero] [data-native-review-expand]').click()})()`);
-  assert.equal(await evaluate(`window.__opened.length`),1);
+  assert.equal(await evaluate(`window.__opened.length`),0);
+  await until(`document.querySelector('dialog.oc-evidence[open] img')?.src.startsWith('blob:')`);
+  await evaluate(`document.querySelector('[data-oc-zoom]').click()`);
+  assert.equal(await evaluate(`document.querySelector('[data-oc-zoom]').getAttribute('aria-pressed')`),'true');
+  await evaluate(`document.querySelector('[data-oc-proof-close]').click()`);
+  await until(`!document.querySelector('dialog.oc-evidence')`);
   assert.equal(await evaluate(`document.querySelector('[data-review-id=case-zero] [data-native-review-resolve=approve]').disabled`),false);
   assert.match(await evaluate(`document.querySelector('[data-review-id=case-zero] .native-review-source').textContent`),/2026-10-05.*unbekannt.*SHA-256/);
   await evaluate(`(()=>{const card=document.querySelector('[data-review-id=case-zero]');card.querySelector('[data-native-review-value]').value='0';card.querySelector('[data-native-review-reason]').value='Synthetic source shows a visible zero';window.confirm=()=>true;card.querySelector('[data-native-review-resolve=approve]').click()})()`);
@@ -195,7 +202,7 @@ async function browserQA(executable,role){
   assert.equal(await evaluate(`window.__syntheticWrites[0].body.corrected_value`),0);
   await until(`Boolean(document.querySelector('[data-review-id=case-next][open]'))`);
   assert.equal(await evaluate(`document.activeElement===document.querySelector('[data-review-id=case-next] summary')`),true);
-  await evaluate(`document.querySelector('[data-officer-tab=more]').click();document.querySelector('.cc-archive summary').click()`);
+  await evaluate(`document.querySelector('[data-officer-tab=reports]').click()`);
   await until(`Boolean(document.querySelector('[data-officer-tab=duelLeague]'))`);
   await evaluate(`document.querySelector('[data-officer-tab=duelLeague]').click()`);
   await until(`Boolean(document.querySelector('.native-dl-capture'))`);

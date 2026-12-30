@@ -1,5 +1,7 @@
 /** Native duel-league UI. Authentication and transport remain owned by native-admin.js. */
 import {duelCopy,duelEnumLabel} from './native-duel-league-i18n.js';
+import {guideState} from './engine.js';
+import {trainIsoWeek} from './native-train-timetable.js';
 import {renderDuelInsights} from './officer-duel-insights.js';
 export const DUEL_DAY_WEIGHTS=Object.freeze([1,2,2,2,2,4]);
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -19,7 +21,7 @@ function normalizeMatch(source={}){const supplied=list(source.days);return {...s
 function normalizeSnapshot(source={}){return {...source,rows:list(source.rows).map(row=>({...row,week_results:[row.week1_result??'unknown',row.week2_result??'unknown',row.week3_result??'unknown',row.week4_result??'unknown']}))}}
 function normalizeProposal(source={}){return {...source,evidence_ids:list(source.evidence_ids),proposal:source.proposal&&typeof source.proposal==='object'?source.proposal:{}}}
 export function normalizeDuelLeague(source={}){
- const matches=list(source.matches).map(normalizeMatch).sort((a,b)=>b.iso_week.localeCompare(a.iso_week)),leagues=list(source.leagues),snapshots=list(source.snapshots).map(normalizeSnapshot);
+ const matches=list(source.matches).map(normalizeMatch).sort((a,b)=>(b.iso_week||'').localeCompare(a.iso_week||'')),leagues=list(source.leagues),snapshots=list(source.snapshots).map(normalizeSnapshot);
  return {day_weights:list(source.day_weights),total_weight:integer(source.total_weight),matches,leagues,snapshots,evidence:list(source.evidence),capture_sessions:list(source.capture_sessions),proposals:list(source.proposals).map(normalizeProposal)};
 }
 function evidenceButton(id,copy){return id?'<button type="button" class="native-dl-evidence-link" data-native-dl-evidence="'+esc(id)+'">'+esc(copy.viewEvidence)+'</button>':''}
@@ -67,19 +69,22 @@ function proposalCards(data,copy){
   ' · '+esc(item.scope_key)+'</strong><span>'+item.evidence_ids.map(id=>evidenceButton(id,copy)).join('')+
   '</span><button type="button" data-native-dl-review-proposal="'+esc(item.id)+'">'+esc(copy.review)+'</button></article>').join('')+'</section>';
 }
-function historyCards(data,copy,language,sort,open){
- const matches=[...data.matches.slice(1)],collator=new Intl.Collator(language,{numeric:true,sensitivity:'base'}),statusOrder={live:0,scheduled:1,unverified:2,final:3};
- matches.sort((a,b)=>sort==='week_asc'?a.iso_week.localeCompare(b.iso_week):
-  sort==='opponent'?collator.compare(a.opponent_name_snapshot,a.opponent_name_snapshot)||b.iso_week.localeCompare(a.iso_week):
-  sort==='status'?(statusOrder[a.status]??9)-(statusOrder[b.status]??9)||b.iso_week.localeCompare(a.iso_week):b.iso_week.localeCompare(a.iso_week));
+function historyCards(matches,copy,language,sort,open){
+ const collator=new Intl.Collator(language,{numeric:true,sensitivity:'base'}),statusOrder={live:0,scheduled:1,unverified:2,final:3};
+ matches.sort((a,b)=>sort==='week_asc'?(a.iso_week||'').localeCompare(b.iso_week||''):
+  sort==='opponent'?collator.compare(a.opponent_name_snapshot||'',b.opponent_name_snapshot||'')||(b.iso_week||'').localeCompare(a.iso_week||''):
+  sort==='status'?(statusOrder[a.status]??9)-(statusOrder[b.status]??9)||(b.iso_week||'').localeCompare(a.iso_week||''):(b.iso_week||'').localeCompare(a.iso_week||''));
  const options=[['week_desc',copy.week+' ↓'],['week_asc',copy.week+' ↑'],['opponent',copy.opponent+' A–Z'],['status',copy.status]];
  return '<details class="native-fold native-dl-history" '+(open?'open':'')+'><summary><span>'+esc(copy.history)+'</span><b>'+matches.length+'</b></summary><div class="native-fold-body">'+
   (matches.length?'<label class="native-dl-history-sort">'+esc(copy.history)+'<select data-native-dl-history-sort>'+options.map(([value,label])=>'<option value="'+value+'" '+(value===sort?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':'')+
   (matches.length?matches.map(item=>matchCard(item,copy)).join(''):'<p class="native-muted">'+esc(copy.noDuel)+'</p>')+'</div></details>';
 }
-export function renderDuelLeague(source={},language='de',historySort='week_desc',historyOpen=false){
- const copy=duelCopy(language),data=normalizeDuelLeague(source),current=data.matches[0],lang=language in {de:1,en:1,uk:1,ja:1,fr:1,it:1,id:1,ar:1,ko:1,sv:1,pt:1,nl:1,th:1,km:1,fil:1}?language:'de';
- return '<div class="native-dl" lang="'+lang+'" dir="'+(lang==='ar'?'rtl':'ltr')+'"><div class="native-row native-data-heading"><div><h2>'+esc(copy.title)+'</h2><p class="native-muted">'+esc(copy.intro)+'</p></div><button type="button" data-native-dl-reload>'+esc(copy.reload)+'</button></div><p class="native-muted">'+esc(copy.noPrediction)+'</p>'+'<section class="native-dl-current"><h3>'+esc(copy.current)+'</h3>'+(current?matchCard(current,copy,true):'<p class="native-muted">'+esc(copy.noDuel)+'</p>')+'</section>'+renderDuelInsights(data,{language,esc,numberText:String})+historyCards(data,copy,language,historySort,historyOpen)+'<section><h3>'+esc(copy.league)+'</h3>'+(data.leagues.length?data.leagues.map(league=>'<details class="native-fold"><summary><strong>'+esc(league.cycle_label)+'</strong><span>'+esc(enumText(league.tier,copy))+' · '+esc(league.starts_week)+'–'+esc(league.ends_week)+'</span></summary><div class="native-fold-body"><h4>'+esc(copy.snapshots)+'</h4>'+(data.snapshots.filter(snapshot=>snapshot.league_id===league.id).map(snapshot=>snapshotCard(snapshot,copy)).join('')||'<p class="native-muted">'+esc(copy.noSnapshots)+'</p>')+'</div></details>').join(''):'<p class="native-muted">'+esc(copy.noLeagues)+'</p>')+'</section>'+captureCards(data,language)+'<div class="native-dl-inputs">'+matchForm(copy)+snapshotForm(copy)+'</div>'+proposalCards(data,copy)+'<section class="native-dl-evidence" aria-live="polite"></section></div>';
+export function renderDuelLeague(source={},language='de',historySort='week_desc',historyOpen,currentWeek=trainIsoWeek(guideState().date)){
+ const copy=duelCopy(language),data=normalizeDuelLeague(source),current=data.matches.find(item=>item.iso_week===currentWeek),lang=language in {de:1,en:1,uk:1,ja:1,fr:1,it:1,id:1,ar:1,ko:1,sv:1,pt:1,nl:1,th:1,km:1,fil:1}?language:'de';
+ const previous=data.matches.filter(match=>match!==current&&(!match.iso_week||match.iso_week<=currentWeek));
+ const planned=data.matches.filter(match=>match.iso_week>currentWeek).reverse();
+ const future=planned.length?'<section class="native-dl-planned"><h3>'+esc(enumText('scheduled',copy))+'</h3>'+planned.map(item=>matchCard(item,copy)).join('')+'</section>':'';
+ return '<div class="native-dl" lang="'+lang+'" dir="'+(lang==='ar'?'rtl':'ltr')+'"><div class="native-row native-data-heading"><div><h2>'+esc(copy.title)+'</h2><p class="native-muted">'+esc(copy.intro)+'</p></div><button type="button" data-native-dl-reload>'+esc(copy.reload)+'</button></div><p class="native-muted">'+esc(copy.noPrediction)+'</p>'+'<section class="native-dl-current"><h3>'+esc(copy.current)+' · '+esc(currentWeek)+'</h3>'+(current?matchCard(current,copy,true):'<p class="native-muted">'+esc(copy.noDuel)+'</p>')+'</section>'+renderDuelInsights(data,{language,esc,numberText:String})+future+historyCards(previous,copy,language,historySort,historyOpen??(!current&&previous.length>0))+'<section><h3>'+esc(copy.league)+'</h3>'+(data.leagues.length?data.leagues.map(league=>'<details class="native-fold"><summary><strong>'+esc(league.cycle_label)+'</strong><span>'+esc(enumText(league.tier,copy))+' · '+esc(league.starts_week)+'–'+esc(league.ends_week)+'</span></summary><div class="native-fold-body"><h4>'+esc(copy.snapshots)+'</h4>'+(data.snapshots.filter(snapshot=>snapshot.league_id===league.id).map(snapshot=>snapshotCard(snapshot,copy)).join('')||'<p class="native-muted">'+esc(copy.noSnapshots)+'</p>')+'</div></details>').join(''):'<p class="native-muted">'+esc(copy.noLeagues)+'</p>')+'</section>'+captureCards(data,language)+'<div class="native-dl-inputs">'+matchForm(copy)+snapshotForm(copy)+'</div>'+proposalCards(data,copy)+'<section class="native-dl-evidence" aria-live="polite"></section></div>';
 }
 export function matchPayload(form,keyFactory=()=>idempotency(globalThis.crypto)){
  const status=form.elements.status.value,official=text(form.elements.official_result.value),evidenceIds=JSON.parse(form.elements.evidence_ids.value||'[]');
@@ -93,11 +98,11 @@ export function snapshotPayload(form,keyFactory=()=>idempotency(globalThis.crypt
 }
 function applyMatchProposal(form,item){const proposal=item.proposal||{};fill(form,'proposal_id',item.id);fill(form,'evidence_ids',JSON.stringify(item.evidence_ids));fill(form,'iso_week',item.scope_key);fill(form,'opponent_tag',proposal.opponent?.tag);fill(form,'opponent_name',proposal.opponent?.name);fill(form,'server_number',proposal.opponent?.server_number);fill(form,'status',proposal.status||'live');fill(form,'official_result',proposal.official_result);fill(form,'interim_our_wins',proposal.interim_our_wins);fill(form,'interim_opponent_wins',proposal.interim_opponent_wins);for(const [index,day] of list(proposal.days).entries()){fill(form,'our_score_'+(index+1),day.our_score);fill(form,'opponent_score_'+(index+1),day.opponent_score);fill(form,'result_'+(index+1),day.result||'unknown')}}
 function applySnapshotProposal(form,item,copy){const proposal=item.proposal||{};fill(form,'proposal_id',item.id);fill(form,'evidence_ids',JSON.stringify(item.evidence_ids));fill(form,'cycle_label',proposal.cycle_label||item.scope_key);const container=form.querySelector('[data-native-dl-rank-rows]');container.innerHTML=list(proposal.rows).map(row=>rankRow(copy,row)).join('')||rankRow(copy)}
-export function createDuelLeagueController({root,api,language='de',cryptoRef=globalThis.crypto}={}){
+export function createDuelLeagueController({root,api,language='de',cryptoRef=globalThis.crypto,currentWeek}={}){
  if(!root||!api)throw new TypeError('Duel & League root and API are required');const copy=duelCopy(language);let objectUrl='',data=normalizeDuelLeague({}),historySort='week_desc';
  const status=(node,message,error=false)=>{if(node){node.textContent=message;node.classList.toggle('native-error',error)}};
  const errorMessage=(error,fallback)=>error?.localized?error.message:fallback;
- const draw=()=>{const historyOpen=root.querySelector('.native-dl-history')?.open||false;root.innerHTML=renderDuelLeague(data,language,historySort,historyOpen)};
+ const draw=()=>{const historyOpen=root.querySelector('.native-dl-history')?.open;root.innerHTML=renderDuelLeague(data,language,historySort,historyOpen,currentWeek)};
  const load=async()=>{root.innerHTML='<p role="status">'+esc(copy.loading)+'</p>';try{data=normalizeDuelLeague(await api.read());draw()}catch(error){root.innerHTML='<p class="native-error" role="alert">'+esc(errorMessage(error,copy.readError))+'</p><button type="button" data-native-dl-reload>'+esc(copy.reload)+'</button>'}};
  const save=async(form,call,payload)=>{const output=form.querySelector('[role=status]'),button=form.querySelector('[type=submit]');button.disabled=true;status(output,copy.saving);try{await call(payload);await load()}catch(error){status(output,errorMessage(error,copy.writeError),true);button.disabled=false}};
  root.addEventListener('click',async event=>{

@@ -1,3 +1,4 @@
+import {officerCopy} from './officer-copy.js';
 const activeMembers=data=>(data.members||[]).filter(member=>member.status!=='former');
 const median=values=>{
  if(!values.length)return null;
@@ -118,20 +119,20 @@ export function playerSeries(id,profile,trends,vs,size=4){
  });
 }
 
-export function playerChart(rows,key,language){
- const t=(de,en)=>language==='de'?de:en;
- if(!rows.length)return '<p>'+t('Keine Wochenwerte erfasst.','No weekly records.')+'</p>';
- const format=n=>validValue(n)?n.toLocaleString(language==='de'?'de-DE':'en-US'):'—';
+export function playerChart(rows,key,language='de'){
+ const t=officerCopy(language);
+ if(!rows.length)return '<p>'+t('missing')+'</p>';
+ const format=n=>validValue(n)?n.toLocaleString(language):'—';
  const max=Math.max(1,...rows.flatMap(r=>[r[key].value,r[key].mean]).filter(validValue));
  const end=rows.at(-1)[key],start=rows[0][key];
  const delta=validValue(start.value)&&validValue(end.value)?end.value-start.value:null;
  const bar=(n,cls)=>validValue(n)?'<i class="'+cls+'" style="height:'+Math.max(1,n/max*100)+'%"></i>':'';
- return '<div class="cc-trend-key"><span>'+t('Spieler','Player')+'</span><span>'+t('Ø Allianz','Alliance avg.')+'</span></div>'+
+ return '<div class="cc-trend-key"><span>'+t('player')+'</span><span>'+'Ø '+t('alliance')+'</span></div>'+
   '<div class="cc-chart" aria-hidden="true">'+rows.map(r=>'<div><div>'+bar(r[key].value,'own')+bar(r[key].mean,'avg')+'</div><small>'+r.week.slice(-3)+'</small></div>').join('')+'</div>'+
   '<div class="cc-trend-summary"><b>'+rows.at(-1).week+' · '+format(end.value)+'</b><span>Ø '+format(end.mean)+' · n='+format(end.n)+'</span></div>'+
   '<p>Δ '+rows[0].week+' – '+rows.at(-1).week+' · '+(delta===null?'—':(delta>0?'+':delta<0?'−':'')+format(Math.abs(delta)))+'</p>'+
-  '<details><summary>'+t('Wochenwerte und Datenbasis','Weekly values and coverage')+'</summary><p>'+
-  t('Nur bestätigte Werte aktiver Spieler im Schnitt. VS nur mit sechs Tagen. — bedeutet unbekannt.','Average of verified active players only. VS requires six days. — means unknown.')+'</p>'+
-  '<table><thead><tr><th>'+t('Woche','Week')+'</th><th>'+t('Spieler','Player')+'</th><th>Ø</th><th>n</th></tr></thead><tbody>'+
+  '<details><summary>'+t('weeklyRecords')+'</summary><p>'+
+  t('averageNote')+'</p>'+
+  '<table><thead><tr><th>'+t('week')+'</th><th>'+t('player')+'</th><th>Ø</th><th>n</th></tr></thead><tbody>'+
   rows.map(r=>'<tr><th>'+r.week+'</th><td>'+format(r[key].value)+'</td><td>'+format(r[key].mean)+'</td><td>'+format(r[key].n)+'</td></tr>').join('')+'</tbody></table></details>';
 }

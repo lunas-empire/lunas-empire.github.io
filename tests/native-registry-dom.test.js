@@ -76,9 +76,18 @@ test('Registry preserves conflicting edits, reloads explicitly, and submits the 
  assert.match(q('#native-person').textContent,/R1/);
  assert.match(q('#native-person').textContent,/<Synthetic Officer>/);
  assert.equal(q('#native-person synthetic'),null);
- assert.equal(q('.native-member-aliases').nextElementSibling,q('[data-lw-profile]'));
- assert.equal(q('[data-lw-profile]').nextElementSibling.className,'native-evidence-note');
- assert.equal(q('[data-lw-profile] h4').textContent,'Werte & Entwicklung');
+ const details=q('.oc-lw-values');
+ assert.equal(q('.native-member-aliases').nextElementSibling,details);
+ assert.equal(details.open,false);
+ assert.equal(details.querySelector('summary').textContent,'Werte & Entwicklung');
+ assert.equal(details.querySelector('[data-lw-profile]'),q('[data-lw-profile]'));
+ const conflict=q('.native-profile .native-evidence-note');
+ assert.match(conflict.textContent,/Abweichender Import/);
+ assert.equal(conflict.closest('details'),null);
+ assert.equal(conflict.nextElementSibling,q('.oc-measures'));
+ const origin=details.querySelector('[data-oc-source]');
+ assert.match(origin.textContent,/member_id: synthetic-member/);assert.equal(origin.open,false);
+ details.open=true;
  assert.equal(q('[data-lw-profile]').querySelector('[data-officer-tab=lwImport]'),null);
  assert.equal(q('[data-lw-profile]').querySelectorAll('.native-lw-points li').length,5);
  q('[data-lw-profile] details').open=true;
@@ -95,7 +104,8 @@ test('Registry preserves conflicting edits, reloads explicitly, and submits the 
 
  emptyLw=true;q('[data-native-member-close]').click();await until(()=>!q('.native-profile')&&q('[data-native-member]'));q('[data-native-member]').click();
  await until(()=>q('[data-lw-profile] button[data-officer-tab=lwImport]'));
- assert.equal(q('.native-member-aliases').nextElementSibling,q('[data-lw-profile]'));
+ assert.equal(q('.native-member-aliases').nextElementSibling,q('.oc-lw-values'));
+ assert.equal(q('.oc-lw-values').open,false);q('.oc-lw-values').open=true;
  assert.equal(q('[data-lw-profile]').querySelectorAll('[data-lw-kpi]').length,6);
  assert.equal(q('[data-lw-profile]').querySelectorAll('circle').length,4);
  assert.equal(q('[data-lw-kpi=donations_weekly]')?.tagName,'BUTTON');

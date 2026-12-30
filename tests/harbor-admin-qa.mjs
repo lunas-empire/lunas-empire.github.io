@@ -95,7 +95,7 @@ async function verify(role,lang,theme,width,height){
  assert.equal(await p.inputValue('#native-vs-week'),week);
  await see('[data-native-vs-category=unknown][aria-pressed=true]');await see('[data-native-vs-day="0"][aria-pressed=true]');
  assert.match(await p.textContent('.native-vs-single-results'),/Test Ostwind/);
- await admin('lwImport');await click('[data-lw-batches] summary');await click('[data-lw-batch-id]');
+ await admin('lwImport');await click('[data-lw-batch-id]:visible');
  await see('[data-lw-search]');await p.fill('[data-lw-search]','Nord');await p.selectOption('[data-lw-filter]','matched');
  await click('[data-lw-group=matched]>summary');await click('[data-lw-row]>summary');
  assert.match(await p.textContent('[data-lw-row] .native-lw-source'),/Power0/);

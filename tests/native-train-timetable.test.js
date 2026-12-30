@@ -282,7 +282,7 @@ test('Authenticated setup is read-only; explicit alias confirmation handles conf
  q('[data-train-use-member="m3"]').click();
  assert.equal(q('[data-train-message-name]').value,'Member C');
  assert.equal(q('[data-train-use-member="m3"]').getAttribute('aria-pressed'),'true');
- assert.match(q('[data-train-selected-status]').textContent,/not saved/);
+ assert.match(q('[data-train-selected-status]').textContent,/Entwurf · Member C · Nicht gespeichert/);
  assert.equal(q('[data-train-message-vip="1"] option[value="m3"]'),null);
  const vip1=q('[data-train-message-vip="1"]'),vip2=q('[data-train-message-vip="2"]');
  input(vip1,'m1');assert.equal(vip2.querySelector('option[value="m1"]').disabled,true);

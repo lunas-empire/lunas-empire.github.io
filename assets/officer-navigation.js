@@ -61,9 +61,11 @@ export function officerStrip(language,officer,escape,panel){
     <button class="cc-find" type="button" data-oc-find aria-controls="oc-search" aria-label="${t('search')}">${icon('search')}<span>${t('search')}</span></button>
     <details class="cc-account"><summary>${escape(officer.role)} <bdi>${escape(officer.name)}</bdi></summary>
       <div class="native-officer-controls"><span class="native-officer-badge">${escape(officer.role)} · ${escape(officer.name)}${officer.siteOwner===true?' · '+t('owner'):''}</span>
-        <button type="button" data-officer-tab="access">${t('account')}</button><button type="button" data-officer-logout>${t('logout')}</button>
+        <button type="button" data-officer-tab="access">${t('account')}</button>
+        ${panel==='overview'?'':'<button type="button" data-officer-logout>'+t('logout')+'</button>'}
       </div>
-    </details></div>`;
+    </details>
+    ${panel==='overview'?'<button class="oc-logout" type="button" data-officer-logout title="'+t('logout')+'" aria-label="'+t('logout')+'">'+icon('logout')+'<span>'+t('logout')+'</span></button>':''}</div>`;
 }
 
 export function officerMenu(workspace,open,focus=false){

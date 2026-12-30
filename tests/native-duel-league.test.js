@@ -159,7 +159,7 @@ test('current duel stays on top while collapsed history can be sorted without ch
   {...base,id:'older',iso_week:'2026-W42',opponent_name_snapshot:'Alpha'},
   {...base,id:'current',iso_week:'2026-W44',opponent_name_snapshot:'Zulu'}
  ];
- const dom=new JSDOM(renderDuelLeague({...sample,matches},'de'));
+ const dom=new JSDOM(renderDuelLeague({...sample,matches},'de','week_desc',false,'2026-W44'));
  const current=dom.window.document.querySelector('.native-dl-current .native-dl-match');
  assert.match(current.querySelector('summary').textContent,/2026-W44/);assert.equal(current.open,true);
  const history=dom.window.document.querySelector('.native-dl-history');
@@ -167,7 +167,7 @@ test('current duel stays on top while collapsed history can be sorted without ch
  assert.deepEqual([...history.querySelectorAll('.native-dl-match')].map(node=>node.open),[false,false]);
  dom.window.close();
  const live=new JSDOM('<main id="root"></main>',{url:'https://example.test'});t.after(()=>live.window.close());
- const root=live.window.document.querySelector('#root'),controller=createDuelLeagueController({root,api:{read:async()=>({...sample,matches})},language:'de'});
+ const root=live.window.document.querySelector('#root'),controller=createDuelLeagueController({root,api:{read:async()=>({...sample,matches})},language:'de',currentWeek:'2026-W44'});
  await controller.load();const select=root.querySelector('[data-native-dl-history-sort]');
  root.querySelector('.native-dl-history').open=true;
  select.value='week_asc';select.dispatchEvent(new live.window.Event('change',{bubbles:true}));
@@ -175,5 +175,20 @@ test('current duel stays on top while collapsed history can be sorted without ch
  const summaries=[...root.querySelectorAll('.native-dl-history .native-dl-match summary')].map(node=>node.textContent);
  assert.match(summaries[0],/2026-W42/);assert.match(summaries[1],/2026-W43/);
  assert.match(root.querySelector('.native-dl-current summary').textContent,/2026-W44/);
+ const sort=root.querySelector('[data-native-dl-history-sort]');
+ sort.value='opponent';sort.dispatchEvent(new live.window.Event('change',{bubbles:true}));
+ assert.match(root.querySelector('.native-dl-history .native-dl-match summary').textContent,/Alpha/);
  controller.destroy();
+});
+
+test('The latest saved or a future match never substitutes for the current server week',()=>{
+ const matches=[{...sample.matches[0],iso_week:'2026-W52',status:'final'},{...sample.matches[0],iso_week:'2027-W01',status:'scheduled'}];
+ const dom=new JSDOM(renderDuelLeague({matches},'de','week_desc',undefined,'2026-W53'));
+ const d=dom.window.document;
+ assert.match(d.querySelector('.native-dl-current h3').textContent,/2026-W53/);
+ assert.equal(d.querySelector('.native-dl-current .native-dl-match'),null);
+ assert.match(d.querySelector('.native-dl-planned').textContent,/2027-W01/);
+ assert.match(d.querySelector('.native-dl-history[open]').textContent,/2026-W52/);
+ assert.doesNotMatch(d.querySelector('.native-dl-history').textContent,/2027-W01/);
+ dom.window.close();
 });

@@ -746,8 +746,9 @@ function allianceTrendsView(target){
   renderWeekLeaders(vsWeek,donationWeek,{metric:cache.weekLeaderMetric||'combined',trends:cache.allianceTrends,selectedWeek,previousVsWeek,previousDonationWeek,language:officerLanguage(target.ownerDocument),esc:e,numberText})+'</div>';
 }
 function readinessView(target){
- target.innerHTML='<div class="native-row native-data-heading"><div><h2>Season- & Kampfbereitschaft</h2><p class="native-muted">Angewandte LW-Importe im Vergleich, ohne automatische Aufstellung.</p></div></div><div id="native-readiness-body">'+
-  renderReadiness(cache.readiness,{metric:cache.readinessMetric||'power',language:officerLanguage(target.ownerDocument),esc:e,numberText})+'</div>';
+ const language=officerLanguage(target.ownerDocument),t=officerCopy(language);
+ target.innerHTML='<div data-native-no-translate class="native-row native-data-heading"><h2>'+t('readiness')+'</h2><button type="button" data-native-action="member-find">'+t('findMember')+' ›</button></div><div id="native-readiness-body" data-native-no-translate>'+
+  renderReadiness(cache.readiness,{metric:cache.readinessMetric||'power',language,esc:e})+'</div>';
 }
 function weeklyReportView(target,data){
  const {lang,format}=detailOptions(target),t=officerCopy(lang);
@@ -970,9 +971,9 @@ export function renderLwProfile(data,memberId,metric='power',range='5',sundaySta
  if(!lwMetrics.some(([key])=>key===metric))metric='power';
  const title=lwMetrics.find(([key])=>key===metric)[1];
  const recentChange=key=>latestActualMetricChange(timelines[key],key);
- let html='<section class="native-lw-profile" aria-label="Werte und Entwicklung"><h4 class="native-section-heading">Werte &amp; Entwicklung</h4><p class="native-muted" data-native-no-translate>member_id: '+e(memberId)+'</p>';
+ let html='<section class="native-lw-profile" aria-label="Werte &amp; Entwicklung">';
  if(!latest)html+='<p>Noch keine LW-Werte freigegeben. LW-exklusive Werte sind nicht erfasst.</p><button type="button" data-officer-tab="lwImport">LW Import \u00f6ffnen</button>';
- html+='<p class="native-lw-summary">'+snapshots.length+' \u00fcbernommene LW-Berichte \u00b7 Sonntagsprofil &amp; LW Import</p><div class="native-lw-kpis">'+lwMetrics.map(([key,label])=>{
+ html+='<div class="native-lw-kpis">'+lwMetrics.map(([key,label])=>{
   const change=recentChange(key),current=change.latest;
   return '<button type="button" class="native-profile-metric-card" data-lw-kpi="'+key+'" aria-pressed="'+(metric===key)+'" title="'+e(label+': '+lwValue(current?.value))+'"><small>'+label+'</small><strong title="'+e(lwValue(current?.value))+'">'+lwCardValue(current?.value)+'</strong><span class="native-lw-card-change">'+e(change.text)+'</span>'+
    (change.unchangedSince?'<small class="native-lw-card-stable">Seit '+e(change.unchangedSince)+' unver\u00e4ndert</small>':'')+
@@ -1000,23 +1001,38 @@ export function renderLwProfile(data,memberId,metric='power',range='5',sundaySta
   (points.length?'<text x="20" y="165">'+e(points[0].report_date)+'</text><text x="580" y="165" text-anchor="end">'+e(points.at(-1).report_date)+'</text>':'')+'</svg>'+
   '<div class="native-lw-point-detail" data-lw-point-detail aria-live="polite">'+renderMetricPointDetail(reports,memberId,metric,selectedDate)+'</div>'+
   '<details class="native-lw-all-points"><summary>Alle '+points.length+' Zeitpunkte anzeigen</summary><ol class="native-lw-points">'+points.map(p=>'<li><button type="button" data-lw-point-list="'+e(p.report_date)+'" '+(Number.isSafeInteger(p.values[metric])?'':'disabled')+'><time>'+e(p.report_date)+'</time> / '+e(title)+': '+lwValue(p.values[metric])+'</button></li>').join('')+'</ol></details></div>';
+ html+='<details class="native-fold" data-oc-source><summary>Quelle</summary><div class="native-fold-body">'+
+  '<p class="native-muted" data-native-no-translate>member_id: '+e(memberId)+'</p>'+
+  '<p class="native-lw-summary">'+snapshots.length+' übernommene LW-Berichte · Sonntagsprofil &amp; LW Import</p></div></details>';
  if(!latest)return html+'</section>';
  html+='<details class="native-fold"><summary>Profil &amp; Allianz</summary><div class="native-fold-body">HQ: '+lwValue(latest.values.hq)+' / VIP: '+lwValue(latest.values.vip)+' · Profession: '+e(latest.values.Profession??'nicht erfasst')+' · Coords: '+e(latest.values.Coords??'nicht erfasst')+'<br>Schild: '+e(latest.values.Shield??'nicht erfasst')+' / Abwesenheit (Quelle): '+e(latest.values['Left / away']??'nicht erfasst')+'</div></details>';
  html+='<details class="native-fold"><summary>Teams T1–T4</summary><div class="native-fold-body native-lw-teams">'+[1,2,3,4].map(n=>'<section><h5>T'+n+'</h5><p>Power: '+lwValue(latest.values['t'+n+'_power'])+'</p><p>Type: '+e(latest.values['T'+n+' type']??'nicht erfasst')+'</p><p>Heroes: '+e(latest.values['T'+n+' heroes']??'nicht erfasst')+'</p></section>').join('')+'</div></details>';
  return html+'<details class="native-fold"><summary>Originalquelle · '+snapshots.length+'</summary><div class="native-fold-body">'+snapshots.slice().reverse().map(p=>'<p data-native-no-translate>LW Import · '+e(p.report_date)+' · member_id '+e(p.member_id)+'<br>Batch '+e(p.batch_id)+' · Quellzeile '+e(p.source_row)+'<br>SHA256 '+e(p.sha256)+'<br>Übernommen: '+e(p.applied_at)+' · Review: '+e(p.resolved_at??'nicht erfasst')+'<br>Reviewer: '+e(p.reviewer??p.reviewed_by??p.resolved_by??p.applied_by??'nicht erfasst')+'</p>').join('')+'</div></details></section>';
 }
 
-export function renderMembershipEvents(events=[]){
- return '<h4>Mitgliedschaft · Spielereignisse</h4><div class="native-profile-timeline">'+(events.length?events.map(item=>'<p><time>'+e(item.recorded_at)+'</time> · '+e(item.event)+'<br>Vorher: '+e(item.previous)+' · Jetzt: '+e(item.current)+'</p>').join(''):'<p>Keine Mitgliedschaftsereignisse übermittelt.</p>')+'</div>';
+export function renderMembershipEvents(events=[],language='de'){
+ const t=officerCopy(language);
+ const state=value=>value==='active'?t('active'):value==='former'?t('formerShort'):!value||value==='none'?'—':e(value);
+ const rows=events.map(item=>{
+  const label=item.event==='joined'?t('memberJoined'):item.event==='left'?t('memberLeft'):t('history');
+  return '<details data-native-no-translate><summary><time>'+e(item.recorded_at)+'</time> · '+label+' · '+state(item.previous)+' → '+state(item.current)+'</summary>'+
+   '<p>'+t('source')+' · '+e(item.event)+' · '+e(item.previous)+' → '+e(item.current)+'</p></details>';
+ });
+ return '<h4>'+t('history')+'</h4><div class="native-profile-timeline">'+(rows.join('')||'<p>'+(language==='de'?'Keine Mitgliedschaftsereignisse übermittelt.':t('missing'))+'</p>')+'</div>';
 }
 export async function loadMemberActivity(holder,id,fetchHistory=request){
- holder.textContent='Änderungen werden geladen …';
+ const lang=officerLanguage(holder.ownerDocument),t=officerCopy(lang);
+ holder.textContent=lang==='de'?'Änderungen werden geladen …':t('finding');
  try{
   const response=await fetchHistory('/api/activity?limit=100&member_id='+encodeURIComponent(id));
   const history=response.filter(item=>item.member_id==null||item.member_id===id);
   if(!holder.isConnected)return;
-  holder.innerHTML='<h4>Änderungsprotokoll</h4>'+(history.length?history.map(item=>'<p><b>'+e(item.actor||'Akteur nicht erfasst')+'</b> · '+e(item.action)+' · '+e(formatOfficerTime(item.at))+'</p>').join(''):'<p>Keine Verwaltungsänderungen zu dieser Spieler-ID übermittelt.</p>');
- }catch{if(holder.isConnected)holder.textContent='Verwaltungsprotokoll konnte nicht geladen werden. Über Änderungen anzeigen erneut versuchen.'}
+  holder.innerHTML='<h4>'+t('activity')+'</h4>'+(history.length?history.map(item=>{
+   const title=item.action==='rank_update'||item.action==='rank'?t('rankUpdate'):auditCategoryName(auditCategory(item),t);
+   return '<details data-native-no-translate><summary><bdi>'+e(item.actor||t('unknown'))+'</bdi> · '+e(title)+' · '+e(formatOfficerTime(item.at))+'</summary>'+
+    '<p>'+t('source')+' · '+e(item.action)+'</p></details>';
+  }).join(''):'<p>'+(lang==='de'?'Keine Verwaltungsänderungen zu dieser Spieler-ID übermittelt.':t('missing'))+'</p>');
+ }catch{if(holder.isConnected)holder.textContent=lang==='de'?'Verwaltungsprotokoll konnte nicht geladen werden. Über Änderungen anzeigen erneut versuchen.':t('unavailable')+' · '+t('retry')}
 }
 
 async function initLwImport(target){
@@ -1048,8 +1064,10 @@ async function initLwImport(target){
  try{
   const result=await request('/api/lw-import');if(!live())return;
   const host=target.querySelector('[data-lw-batches]');
-  host.innerHTML=`<details class="native-fold" data-native-no-translate><summary>${t('priorImports')}</summary><div class="native-fold-body">
-   ${result.batches.map(b=>`<button type="button" data-lw-batch-id="${e(b.id)}">${e(b.report_date)} · ${t('rows')} ${e(b.row_count??b.rows?.length??'—')}</button>`).join('')||t('noResults')}</div></details>`;
+  const sorted=[...result.batches].sort((a,b)=>String(b.report_date||'').localeCompare(String(a.report_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  const entry=b=>`<button type="button" data-lw-batch-id="${e(b.id)}">${e(b.report_date)} · ${t('rows')} ${e(b.row_count??b.rows?.length??'—')}</button>`;
+  host.innerHTML=`<div data-native-no-translate><h3>${t('priorImports')}</h3>${sorted.length?entry(sorted[0]):t('noResults')}
+   ${sorted.length>1?'<details class="native-fold"><summary>'+t('moreResults')+'</summary><div class="native-fold-body">'+sorted.slice(1).map(entry).join('')+'</div></details>':''}</div>`;
   async function load(id,button){
    const ticket=++requestId;
    if(button)button.disabled=true;
@@ -1059,7 +1077,7 @@ async function initLwImport(target){
     if(!live()||ticket!==requestId)return;
     if(batch.id!==id)throw Error(t('unavailable'));
     show(batch,ticket);status.textContent='';
-    if(button){host.querySelector('details').open=false;revealOfficerItem(target.querySelector('[data-lw-batch] h3'))}
+    if(button){const list=host.querySelector('details');if(list)list.open=false;revealOfficerItem(target.querySelector('[data-lw-batch] h3'))}
    }catch(error){if(live()&&ticket===requestId)status.textContent=error.message}
    finally{if(button)button.disabled=false}
   }
@@ -1480,8 +1498,9 @@ function bindLwReviewCard(card){
   revealOfficerItem(feedback);
  });
 }
+const formatWeeks=(language,value)=>new Intl.NumberFormat(language,{style:'unit',unit:'week',unitDisplay:'long'}).format(value);
 function populatePlayerTrends(host,id,profile,day,away){
- const lang=officerLanguage(host.ownerDocument),t=(de,en)=>lang==='de'?de:en;
+ const lang=officerLanguage(host.ownerDocument),copy=officerCopy(lang);
  const generation=sessionGeneration;
  // Reuse a single short-lived set of alliance readings while browsing profiles.
  const read=path=>request(path,{signal:globalThis.AbortSignal?.timeout?.(10000)}).catch(err=>{
@@ -1502,21 +1521,15 @@ function populatePlayerTrends(host,id,profile,day,away){
   const rows=playerSeries(id,profile,trends,vs,size);
   host.querySelector('.cc-plot').innerHTML=playerChart(rows,metric,lang);
   const status=host.querySelector('.cc-advice');
-  if(pending){status.textContent=t('Lade Vergleichswerte …','Loading comparisons …');return}
+  if(pending){status.textContent=copy('finding');return}
   const signal=memberSignals(vs?.weeks||[],gifts,cache.ops,trainIsoWeek(day),size);
   const item=signal.rows.find(x=>x.id===id);
-  const reasons={
-   support:t('Unterstützung bei VS und Spenden anbieten','Offer help with VS and donations'),
-   up:t('Fortschritt loben','Recognise progress'),down:t('Rückgang gemeinsam besprechen','Discuss the decline together'),
-   top:t('6/6 und Spendenziel erreicht · für eine Belohnung prüfen','6/6 and donation goal met · consider for a reward'),
-   steady:t('Kein besonderer Handlungsbedarf','No specific follow-up'),
-   review:t('Angaben prüfen, keine Wertung','Check records before assessing'),
-   new:t('Neue Mitgliedschaft berücksichtigen','Allow for the join date'),absent:t('Abwesenheit berücksichtigen','Account for absence')
-  };
-  const msg=profile.member?.status!=='active'?t('Nur Verlauf','History only'):away?t('Aktuell abwesend','Currently away'):
-   item?signal.week+' · '+reasons[item.kind]+(item.complete?' · '+item.met+'/6':'')+(item.kind==='support'?' · '+item.repeated+t(' Wochen unter beiden Zielen',' weeks below both targets'):''):
-   t('Kein belastbarer Wochenvergleich','No reliable weekly comparison');
-  status.textContent=msg+(!trends||!vs||!gifts?t(' · Daten teilweise nicht verfügbar',' · Some sources unavailable'):'');
+  const reasons={support:'signalSupport',up:'signalUp',down:'signalDown',top:'signalTop',steady:'signalSteady',review:'pending',new:'signalNew',absent:'away'};
+  const repeated=item?.kind==='support'?' · '+copy('belowBoth')+' · '+formatWeeks(lang,item.repeated):'';
+  const msg=profile.member?.status!=='active'?copy('history'):away?copy('away'):
+   item?signal.week+' · '+copy(reasons[item.kind]||'pending')+(item.complete?' · '+item.met+'/6':'')+repeated:
+   copy('readyNoDelta');
+  status.textContent=msg+(!trends||!vs||!gifts?' · '+copy('partial'):'');
  };
  let values=[null,null,null,true];
  host.onchange=()=>draw(...values);
@@ -1524,7 +1537,7 @@ function populatePlayerTrends(host,id,profile,day,away){
  cache.playerReadings.read.then(data=>{
   if(!host.isConnected||generation!==sessionGeneration)return;
   values=[...data,false];draw(...values);
- }).catch(()=>{if(host.isConnected)host.querySelector('.cc-advice').textContent=t('Vergleich nicht verfügbar','Comparison unavailable')});
+ }).catch(()=>{if(host.isConnected)host.querySelector('.cc-advice').textContent=copy('readyNoDelta')});
 }
 
 async function showPerson(target,id){
@@ -1586,14 +1599,13 @@ async function showPerson(target,id){
  const dice=(p.dice_wins||[]).slice().sort((a,b)=>b.ride_date.localeCompare(a.ride_date));
  const measures=profileMeasures(p,journeys,now);
  cache.currentProfile={member:{...member,id},measures};
- const copy=officerCopy(officerLanguage(target.ownerDocument));
- const t=(de,en)=>officerLanguage(target.ownerDocument)==='de'?de:en;
+ const language=officerLanguage(target.ownerDocument),copy=officerCopy(language);
  const rewards=rewardDays({history:journeys.ridesKnown?rides.map(x=>({...x,member_id:x.member_id??id})):null,
   vips:vipKnown?vipRides.map(x=>({...x,vip_member_id:x.vip_member_id??id,vip_status:x.vip_status??'selected'})):null,
   dice:p.dice_wins?.map(x=>({...x,winner_id:x.winner_id??id})),until:now})(id);
- const rewardNames={train:t('Zug','Train'),vip:'VIP',dice:'Dice'};
- const rewardLog='<details class="cc-benefits"><summary>'+t('Belohnungstage · letzte 8 Wochen','Reward days · last 8 weeks')+' · '+(rewards.recent??'—')+'</summary>'+
-  '<p>'+t('Bis gestern. Pro Tag einmal, nur bestätigte Fahrten und erfasste VIPs oder Siege. Alle bekannten Tage:','Through yesterday. Each day counts once. Confirmed rides, recorded VIPs and wins only. All recorded dates:')+'</p>'+
+ const rewardNames={train:copy('Zug'),vip:'VIP',dice:'Dice'};
+ const rewardLog='<details class="cc-benefits" data-native-no-translate><summary>'+copy('daysEarned')+' · '+formatWeeks(language,8)+' · '+(rewards.recent??'—')+'</summary>'+
+  '<p>'+copy('daysNote')+'</p>'+
   rewards.events.map(([date,kinds])=>'<p><time>'+e(date)+'</time> · '+[...kinds].map(k=>rewardNames[k]).join(' + ')+'</p>').join('')+'</details>';
  const achievements=p.achievements||[];
  const line=(date,detail,sub)=>'<div><time>'+e(date)+'</time><b>'+e(detail)+'</b><small>'+e(sub||'')+'</small></div>';
@@ -1610,9 +1622,12 @@ async function showPerson(target,id){
  node.innerHTML='<section class="native-profile"><div class="native-profile-header">'+
   '<button type="button" class="native-back" data-native-member-close data-native-no-translate><span class="oc-arrow" aria-hidden="true">‹</span> '+copy('back')+'</button>'+
   '<span class="native-profile-rank" aria-label="Allianzrang">'+e(member.rank||'?')+'</span>'+
-  '<div class="native-profile-identity"><span class="native-kicker">SPIELERAKTE · '+e(member.status==='active'?'AKTIV':member.status==='former'?'ARCHIV':'STATUS UNGEKLÄRT')+'</span>'+
-  '<h3>'+e(member.name||'Unbekannt')+'</h3><p>'+e(member.state_source==='registry'?'Verwalteter Rang':'Letzter importierter Rang')+
-  (member.blacklisted?' · Manuell gesperrt':'')+'</p></div></div>'+
+  '<div class="native-profile-identity" data-native-no-translate><span class="native-kicker">'+copy('profile')+' · '+copy(member.status==='active'?'active':member.status==='former'?'archive':'unclear')+'</span>'+
+  '<h3><bdi>'+e(member.name||copy('unknown'))+'</bdi></h3><p>'+copy(member.state_source==='registry'?'Verwalteter Rang':'Letzter importierter Rang')+
+  (member.blacklisted?' · '+copy('Blacklist'):'')+'</p></div></div>'+
+  (active.length?'<p class="native-absence-warning" data-native-no-translate>'+copy('profileAway')+'</p>':'')+
+  (member.source_difference?'<p class="native-evidence-note" data-native-no-translate>'+copy('rankSource')+' · '+e(member.imported_rank||copy('Rang unbekannt'))+' · '+
+   e(member.source_status==='active'?copy('active'):member.source_status==='former'?copy('formerShort'):member.source_status||copy('unclear'))+'. '+copy('rankPriority')+'</p>':'')+
   profileTiles(measures,detailOptions(target))+
   '<div class="oc-profile-actions" data-native-no-translate>'+
    '<button type="button" data-native-add-absence="'+e(id)+'">+ '+copy('absence')+'</button>'+
@@ -1620,9 +1635,9 @@ async function showPerson(target,id){
    '<button type="button" data-oc-history>'+copy('history')+' ›</button></div>'+
   '<div id="native-person-absence-form"></div><div id="registry-form"></div>'+
   rewardLog+
-  '<section class="cc-player-trends"><h4>'+t('Entwicklung','Progress')+'</h4><div class="cc-switch">'+
-   '<select data-cc-metric aria-label="'+t('Messwert','Metric')+'"><option value="power">'+t('Stärke','Power')+'</option><option value="kills">Kills</option><option value="vs">VS</option><option value="donations_weekly">'+t('Wochenspenden','Weekly donations')+'</option></select>'+
-   '<select data-cc-span aria-label="'+t('Zeitraum','Range')+'"><option value="4">'+t('4 Wochen','4 weeks')+'</option><option value="8">'+t('8 Wochen','8 weeks')+'</option></select></div>'+
+  '<section class="cc-player-trends" data-native-no-translate><h4>'+copy('trend')+'</h4><div class="cc-switch">'+
+   '<select data-cc-metric aria-label="'+copy('metric')+'"><option value="power">'+copy('power')+'</option><option value="kills">'+copy('kills')+'</option><option value="vs">VS</option><option value="donations_weekly">'+copy('weekGifts')+'</option></select>'+
+   '<select data-cc-span aria-label="'+copy('period')+'"><option value="4">'+formatWeeks(language,4)+'</option><option value="8">'+formatWeeks(language,8)+'</option></select></div>'+
    '<div class="cc-plot"></div><p class="cc-advice" role="status"></p></section>'+
   '<details class="native-fold native-member-aliases" data-native-alias-member="'+e(id)+'"><summary><span>Frühere Spielernamen</span> · <span data-native-alias-count>…</span></summary>'+
    '<div class="native-fold-body"><div data-native-alias-list><p class="native-muted">Frühere Spielernamen werden geladen …</p></div>'+
@@ -1633,14 +1648,12 @@ async function showPerson(target,id){
     '<label class="native-alias-ack"><input name="ack" type="checkbox" required> Ich habe die historische Schreibweise anhand einer Quelle geprüft.</label>'+
     '<div class="native-alias-actions"><button type="submit">Namen bestätigen</button><button type="button" data-native-alias-cancel>Abbrechen</button></div></form>':'')+
    '</div></details>'+
-  '<div data-lw-profile>'+renderLwProfile(p.lw_import,id,'power','5',p.stats||[],p.weeks||[],p.days||[])+'</div>'+
-  (active.length?'<p class="native-absence-warning">Aktuell als abwesend eingetragen. Zugvorschläge berücksichtigen diesen Zeitraum.</p>':'')+
-  (member.source_difference?'<p class="native-evidence-note">Abweichender Import: '+e(member.imported_rank||'Rang unbekannt')+' · '+e(member.source_status||'Status ungeklärt')+'. Der bestätigte Verwaltungsstand hat Vorrang.</p>':'')+
-  (member.registry_updated_by?'<p class="native-muted">Letzte Rang-/Statusänderung: '+e(member.registry_updated_by)+' · '+e(formatOfficerTime(member.registry_updated_at))+'</p>':'')+
+  '<details class="native-fold oc-lw-values"><summary>Werte &amp; Entwicklung</summary>'+
+   '<div data-lw-profile>'+renderLwProfile(p.lw_import,id,'power','5',p.stats||[],p.weeks||[],p.days||[])+'</div></details>'+
   '<details class="native-fold"><summary>VS-Erfolge & Wochen · '+weeks.length+'</summary>'+
    '<div class="native-fold-body">'+weekSummary+'</div></details>'+
-  '<h4 class="native-section-heading">Züge & Dice Game</h4>'+historyCards+
-  '<h4 class="native-section-heading">Persönliche Erfolge</h4>'+achievementHtml+
+  '<details class="native-fold"><summary>Züge &amp; Dice Game</summary>'+historyCards+'</details>'+
+  (achievements.length?achievementHtml:'<details class="native-fold"><summary>Persönliche Erfolge</summary>'+achievementHtml+'</details>')+
   '<section class="native-person-absence"><div class="native-inline-heading"><h4>Abwesenheit</h4>'+
    '</div>'+
    (attendance.length?'<div class="native-person-absence-list">'+attendance.map(a=>
@@ -1652,7 +1665,8 @@ async function showPerson(target,id){
    '<div class="native-fold-body"><div class="native-profile-actions">'+
 
     '<button type="button" data-native-member-log="'+e(id)+'">Änderungen anzeigen</button></div>'+
-    renderMembershipEvents(p.events||[])+ '<div id="native-person-log" role="status" aria-live="polite">Verwaltungsprotokoll wird beim \u00f6ffnen geladen.</div></div></details></section>';
+  (member.registry_updated_by?'<p class="native-muted">Letzte Rang-/Statusänderung: '+e(member.registry_updated_by)+' · '+e(formatOfficerTime(member.registry_updated_at))+'</p>':'')+
+    renderMembershipEvents(p.events||[],language)+ '<div id="native-person-log" role="status" aria-live="polite">Verwaltungsprotokoll wird beim \u00f6ffnen geladen.</div></div></details></section>';
  populatePlayerTrends(node.querySelector('.cc-player-trends'),id,p,now,active.length>0);
  node.querySelector('[data-native-member-history]').addEventListener('toggle',event=>{if(event.target.open&&!event.target.dataset.loaded){event.target.dataset.loaded='true';loadMemberActivity(node.querySelector('#native-person-log'),id)}});
  node.scrollIntoView?.({behavior:'auto',block:'start'});
@@ -2386,7 +2400,7 @@ function organizeTrainView(root,state,lang){
  const history=panels.get('history');
  const past=history.querySelector('.rz-history');if(past)history.prepend(past);
  const headline=heading.querySelector('h2'),todayTitle=headline.textContent;
- const titles={team:t('Mitglieder & Vergaben','Members & assignments'),plan:t('Zugplan & Rotation','Schedule & rotation'),handover:t('Nachrichten & Dienst','Messages & handover'),history:t('Zugverlauf','Train history')};
+ const titles={team:copy('team')+' · '+copy('rewards'),plan:copy('plan'),handover:copy('handover'),history:copy('history')};
  const show=(id,scroll=false)=>{
   state.trainView=id;root.dataset.activeView=id;
   headline.textContent=titles[id]||todayTitle;
@@ -3921,10 +3935,10 @@ export function initNativeAdmin(mount){
    if(key==='trainMessageName'){
     cache.trainSheet.selectedMemberId=null;cache.trainSheet.messageReason='';
     const section=event.target.closest('[data-native-train-timetable]');
-    section.querySelector('[data-train-selected-status]').textContent='Manual name draft; identity and eligibility not verified.';
+    section.querySelector('[data-train-selected-status]').textContent=officerCopy(officerLanguage(mount.ownerDocument))('draftManual');
     section.querySelector('[data-train-message-reason]').value='';
     const draftLabel=section.querySelector('[data-train-selected-label]');if(draftLabel)draftLabel.remove();
-    section.querySelectorAll('[data-train-use-member]').forEach(b=>{b.setAttribute('aria-pressed','false');b.textContent=b.closest('[data-train-recommendation]')?'Choose':'Choose & prepare';});
+    section.querySelectorAll('[data-train-use-member]').forEach(b=>{b.setAttribute('aria-pressed','false');b.textContent=officerCopy(officerLanguage(mount.ownerDocument))('choose');});
    }
   }
   if(event.target.matches?.('[data-train-message-vip]')){
@@ -3967,7 +3981,7 @@ export function initNativeAdmin(mount){
   }
  });
  mount.addEventListener('click',async event=>{
-  const control=event.target.closest?.('[data-oc-metric],[data-oc-donation],[data-oc-history],[data-oc-panel],[data-oc-ride],[data-oc-record]');
+  const control=event.target.closest?.('[data-oc-metric],[data-oc-donation],[data-oc-history],[data-oc-panel],[data-oc-ride],[data-oc-record]:not([data-native-action])');
   if(control){
    if(!sessionToken)return;
    const content=mount.querySelector('#native-admin-content');
@@ -4165,7 +4179,7 @@ export function initNativeAdmin(mount){
     organizeTrainView(wrapper.firstElementChild,state,officerLanguage(mount.ownerDocument));
     const replacement=wrapper.firstElementChild;
     section.replaceWith(replacement);localizeOfficerTree(replacement);
-    replacement.querySelector('[data-train-copy-status]').textContent='Selected draft only. Check availability in game; no assignment saved.';
+    replacement.querySelector('[data-train-copy-status]').textContent=officerCopy(officerLanguage(mount.ownerDocument))('draftNote');
     replacement.querySelector('.rz-message').open=true;replacement.querySelector('[data-train-message-name]').focus();return;
    }
    if(trainSheetControl.hasAttribute('data-train-copy')){
@@ -4183,9 +4197,10 @@ export function initNativeAdmin(mount){
     const value=state.stale&&['praise','summary','next','vip'].includes(kind)?'':invalidVip&&['vip','summary','next'].includes(kind)?'':kind==='next'?trainHandover({next,date:state.model?.nextDutyDate,checked:[...(state.checked||[])],name,vipNames,notes}):
      kind==='summary'&&day?['Date: '+day.date,'Train 1: '+(day.slots[0].member?.name||day.slots[0].source||'Not confirmed'),'Train 2 draft: '+(name||'Not selected'),'VIP drafts: '+vipNames.map(x=>x||'Not selected').join(' / '),'Notes: '+notes,'Draft only; verify in game before recording.'].join('\n'):['praise','invitation','vip'].includes(kind)?trainMessage(kind,name,section.querySelector('[data-train-message-reason]').value,Number(section.querySelector('[data-duty-style]').value)):copyTrainText(kind,name,next,section.querySelector('[data-train-message-reason]').value);
     const notice=section.querySelector('[data-train-copy-status]'),fallback=section.querySelector('[data-train-copy-fallback]');
-    if(!value){notice.textContent=state.stale?'Refresh the plan successfully before copying this draft.':invalidVip?'Choose distinct VIPs who are not the conductor.':'Enter the required name and contribution first.';return;}
-    try{await window.navigator.clipboard.writeText(value);notice.textContent='Copied.';fallback.hidden=true;}
-    catch{fallback.value=value;fallback.hidden=false;fallback.focus();fallback.select();notice.textContent='Select and copy the text.';}
+    const copy=officerCopy(officerLanguage(mount.ownerDocument));
+    if(!value){fallback.value='';fallback.hidden=true;notice.textContent=copy(state.stale?'draftRefresh':invalidVip?'distinctVIP':'draftRequired');return;}
+    try{await window.navigator.clipboard.writeText(value);notice.textContent=copy('copied');fallback.hidden=true;fallback.value='';}
+    catch{fallback.value=value;fallback.hidden=false;fallback.focus();fallback.select();notice.textContent=copy('selectCopy');}
     return;
    }
    const preview=autoPreview.delete(trainSheetControl);
