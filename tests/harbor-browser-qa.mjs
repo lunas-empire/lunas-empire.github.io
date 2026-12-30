@@ -12,6 +12,7 @@ import {GUIDE_TEXT} from '../assets/guide-text.js';
 const playwright=createRequire(import.meta.url)(process.env.RZSN_PLAYWRIGHT||'playwright');
 const engine=process.argv.includes('--webkit')?'webkit':'chromium';
 const live=process.argv.includes('--staging');
+const matrix=process.argv.includes('--matrix');
 const server=live?null:createPublicServer();
 if(server)await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base=live?'https://lunas-empire.github.io/':'http://127.0.0.1:'+server.address().port+'/';
@@ -89,6 +90,12 @@ async function inspect(page,paths,lang,theme,articles=false){
         if(lang==='de'&&innerHeight>=812&&innerWidth===375&&cards[4].getBoundingClientRect().bottom>innerHeight)bad(path,'fold 5');
         if(innerHeight>=568&&cards[2].getBoundingClientRect().bottom>innerHeight)bad(path,'fold 3');
       }
+      const periods=main.querySelector('.week-links');
+      if(periods){
+        if(periods.querySelectorAll('a').length!==14)bad(path,'S2 week count');
+        periods.querySelector('details').open=true;
+        if(periods.scrollWidth>periods.clientWidth+1)bad(path,'S2 weeks clipped');
+      }
       if(path==='quick'){
         const list=main.querySelectorAll('[data-check]');
         if(list.length!==3||!main.querySelector('[data-shield-check]'))bad(path,'quick');
@@ -98,12 +105,12 @@ async function inspect(page,paths,lang,theme,articles=false){
       if(document.documentElement.scrollWidth>innerWidth+1)bad(path,'scroll');
       for(const el of document.querySelectorAll('main h1,main h2,main h3,main p,main button,main a,main summary,main .task-text,main li,main strong,main .topic-row,main figure,main img,.site-header a,.site-header select,.site-header button,main .port-link span')){
         if(el.closest('details:not([open])')&&!el.matches('details:not([open])>summary'))continue;
-        if(el.closest('[hidden],.week-selector,.week-links,.reader-table,.guide-context-bar,.sr-only'))continue;
+        if(el.closest('[hidden],.week-selector,.reader-table,.guide-context-bar,.sr-only'))continue;
         const rect=el.getBoundingClientRect();
         if(rect.width<1||rect.height<1)continue;
         if(rect.left< -2||rect.right>innerWidth+2||el.clientWidth>0&&el.scrollWidth>el.clientWidth+3&&getComputedStyle(el).overflowX==='hidden')
           bad(path,'overflow '+el.tagName+' '+el.className+' '+Math.round(rect.left)+'..'+Math.round(rect.right));
-        if(el.matches('button,summary,.port-link,.topic-row,.site-header a,.site-header select')&&(rect.height<43.95||rect.width<43.95))bad(path,'touch '+el.tagName+' '+el.className+' '+Math.round(rect.width)+'x'+Math.round(rect.height));
+        if(el.matches('button,summary,.port-link,.topic-row,.week-links a,.site-header a,.site-header select')&&(rect.height<43.95||rect.width<43.95))bad(path,'touch '+el.tagName+' '+el.className+' '+Math.round(rect.width)+'x'+Math.round(rect.height));
       }
     }
     return [...issues];
@@ -119,15 +126,16 @@ async function layouts(){
       for(const theme of ['dark','light']){
         if(theme==='light')await page.click('#theme-toggle');
         for(const [width,height] of sizes){
-          if(!['de','ar'].includes(lang)&&![320,390,1440].includes(width))continue;
+          if(!matrix&&!['de','ar'].includes(lang)&&![320,390,1440].includes(width))continue;
           if(engine==='webkit'&&pending>=48){
             await page.context().close();
             page=await openPage(lang,theme);
             pending=0;
           }
-          pending+=width===320?views.length+subviews.length:views.length;
+          const paths=width===320||matrix?[...views,...subviews]:views;
+          pending+=paths.length;
           await page.setViewportSize({width,height});
-          await inspect(page,width===320?[...views,...subviews]:views,lang,theme);
+          await inspect(page,paths,lang,theme);
         }
       }
       console.log(lang,'layouts',counts.layouts,'issues',problems.size);
@@ -136,11 +144,13 @@ async function layouts(){
 }
 async function guides(){
   for(const lang of Object.keys(LANGUAGES)){
-    const page=await openPage(lang);
-    try{
-      await inspect(page,ids.map(id=>'guides/'+id),lang,'dark',true);
-      console.log(lang,'guides',counts.guides,'issues',problems.size);
-    }finally{await page.context().close();}
+    for(const theme of matrix?['dark','light']:['dark']){
+      const page=await openPage(lang,theme);
+      try{
+        await inspect(page,ids.map(id=>'guides/'+id),lang,theme,true);
+        console.log(lang,theme,'guides',counts.guides,'issues',problems.size);
+      }finally{await page.context().close();}
+    }
   }
 }
 async function images(){

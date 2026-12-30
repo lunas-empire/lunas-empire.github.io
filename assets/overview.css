@@ -646,6 +646,13 @@ main .mission-icon .port-art{width:100%;height:100%;border-radius:inherit}
 .port-art:is([data-art="18"],[data-art="22"]){--art-x:66.667%}
 .port-art:is([data-art="19"],[data-art="23"]){--art-x:100%}
 .port-art:is([data-art="20"],[data-art="21"],[data-art="22"],[data-art="23"]){--art-y:100%}
+.port-art:is([data-art="24"],[data-art="25"],[data-art="26"],[data-art="27"],[data-art="28"],[data-art="29"],[data-art="30"],[data-art="31"],[data-art="32"],[data-art="33"],[data-art="34"],[data-art="35"],[data-art="36"],[data-art="37"],[data-art="38"],[data-art="39"]){background-image:url('./port/guide-motifs.webp')}
+.port-art:is([data-art="25"],[data-art="29"],[data-art="33"],[data-art="37"]){--art-x:33.333%}
+.port-art:is([data-art="26"],[data-art="30"],[data-art="34"],[data-art="38"]){--art-x:66.667%}
+.port-art:is([data-art="27"],[data-art="31"],[data-art="35"],[data-art="39"]){--art-x:100%}
+.port-art:is([data-art="28"],[data-art="29"],[data-art="30"],[data-art="31"]){--art-y:33.333%}
+.port-art:is([data-art="32"],[data-art="33"],[data-art="34"],[data-art="35"]){--art-y:66.667%}
+.port-art:is([data-art="36"],[data-art="37"],[data-art="38"],[data-art="39"]){--art-y:100%}
 main .voyage-sheet,main .voyage-notes>section,main .port-quick .save-note,main .task-group{border:0}
 main .voyage-sheet .task-row,main .task-group .task-row{box-shadow:none;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0}
 main .task-row .mission-icon{width:40px;height:40px;border-radius:9px}
@@ -730,8 +737,14 @@ main .topic-row small{display:block;color:var(--link);font-size:.875rem}
 main .topic-group{margin:20px auto}
 main .topic-group h3{margin:0;color:var(--link);font-size:1.0625rem;line-height:1.35}
 main .topic-group .topic-row:last-child{border:0}
-main .week-links{display:flex;gap:6px;max-width:100%;margin:12px 0;overflow:auto;padding:6px 4px;scroll-padding:6px}
-main .week-links a{flex:none;display:grid;place-items:center;min-height:44px;min-width:44px;padding-inline:8px;border-radius:8px;background:var(--surface);color:var(--ink);text-decoration:none;border:1px solid var(--control-border)}
+main .week-links{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 48px;column-gap:6px;margin:12px 0}
+main .week-links :is(a,summary){display:grid;place-items:center;min-height:44px;min-width:44px;padding:4px 8px;border-radius:8px;background:var(--surface);color:var(--ink);text-decoration:none;border:1px solid var(--control-border);text-align:center;overflow-wrap:anywhere;line-height:1.3}
+main .week-links details{grid-column:1/-1;position:static;border:0;background:none;margin:0;padding:0;box-shadow:none}
+main .week-links details>summary{position:absolute;inset-inline-end:0;top:0;width:48px;line-height:1;font-size:1.4rem;list-style:none;padding:0}
+main .week-links details>summary::after,main .week-links details>summary::-webkit-details-marker{display:none}
+main .week-links details>summary span{width:10px;height:10px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+main .week-links details[open]>summary span{transform:translateY(2px) rotate(225deg)}
+main .week-links details>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:6px;margin-block-start:6px}
 main .week-links a[aria-current]{background:var(--active);color:var(--active-ink);font-weight:700}
 main .local-back,main .article-category,main .text-link{display:inline-flex;align-items:center;color:var(--link);gap:8px;min-height:44px;max-width:100%;font-size:.9375rem;font-weight:600;line-height:1.35}
 main .local-back span{font-size:1.5rem}
@@ -820,6 +833,7 @@ html[data-officer-mode=false] .site-header #menu>summary:focus-visible,html[data
 html[data-officer-mode=false] .site-header .menu-panel :focus-visible{outline-color:var(--focus)}
 html[data-officer-mode=false] .port-quick .task-line label{align-items:center}
 html[data-officer-mode=false] .port-quick .save-note{border-inline-start:3px solid var(--active)}
+main .guide-library{margin-block:12px}
 main .guide-topic-section{margin:0;padding:0}
 main .guide-topic-section h2{border:0}
 main .guide-reader :is(.guide-text__block-body p,li,.practical-guide p){font-size:1rem}

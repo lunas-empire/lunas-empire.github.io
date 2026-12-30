@@ -6,7 +6,7 @@ import { STORAGE_KEY,BASES,TYPES,MODES,JOBS,INCOME,normalize,quickProfile,factor
 import { combat,evaluation,targets,firstTarget,nextEnemy,rally,reportSummary,compareReport,references,timelineTarget,ceiling } from './resistance-combat.js';
 import { comparePlans,immediate,factoryChoices,cost,current,canBuild,tableFor,goalBudget } from './resistance-plan.js';
 
-const art={elites:21,rally:6,dig:1,furnace:8,factory:4,bases:22};
+const art={elites:21,rally:6,dig:28,furnace:27,factory:29,bases:22};
 const sections=['progress','elites','rally','dig','furnace','factory','bases'];
 const path=key=>'#season/resistance'+(key==='progress'?'':'/'+key);
 const valueAt=(o,key)=>key.split('.').reduce((a,k)=>a?.[k],o);

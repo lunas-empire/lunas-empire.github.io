@@ -62,3 +62,40 @@ test('Tech and Profession explanatory copy exists for all 15 public languages',(
     }
   }
 });
+
+test('speed bonuses apply to speed, and the guide distinguishes the instant effect',()=>{
+ for(const lang of Object.keys(LANGUAGES)){
+  const copy=specialGuideCopy(lang).speedText;
+  assert.match(copy,/50\s*%/,lang);
+  assert.match(copy,/20\s*%/,lang);
+  assert.match(copy,/1[ ,.]*200/,lang);
+ }
+ assert.match(specialGuideCopy('de').speedText,/50 % Forschungstempo/);
+ assert.match(specialGuideCopy('en').speedText,/50% research speed/);
+});
+test('all localized names point to the existing Resistance Center in guide search',async()=>{
+ const {centerTitle}=await import('../assets/resistance-title.js');
+ const {searchIndex,rankGuides}=await import('../assets/guide-library-filter.js');
+ for(const lang of Object.keys(LANGUAGES)){
+  const title=centerTitle(lang);
+  const index=searchIndex([{id:'s2-virus',title:'Viral resistance guide'},{id:'resistance',title}],lang);
+  assert.equal(rankGuides(index,title,lang)[0]?.id,'resistance',lang);
+  for(const term of ['residenz zentrum','doom elite','furnace calculator','resistenzrechner'])
+   assert.equal(rankGuides(index,term,lang)[0]?.id,'resistance',term);
+ }
+});
+test('long illustrated guide paragraphs retain the entire explanation and grouped numbers',async()=>{
+ const {prepareArticle}=await import('../assets/guide-library-ui.js');
+ const {JSDOM}=await import('jsdom');
+ for(const locale of ['th','km','de','fr']){
+  const s=('Alpha (Season 2) → Beta 1 200 '+('ทดสอบระบบความต้านทาน '.repeat(3))+'→ Gamma ').repeat(4);
+  const dom=new JSDOM('<div id="a"><article><p></p></article></div>');
+  const root=dom.window.document.getElementById('a');
+  root.querySelector('p').textContent=s;
+  prepareArticle(root,{id:'s2-test',locale,title:'Demo',t:k=>k});
+  const texts=Array.from(root.querySelectorAll('p'),e=>e.textContent);
+  assert.ok(texts.length>1);assert.equal(texts.join(''),s);
+  for(const text of texts)assert.doesNotMatch(text,/^200|^2\)|1 $/);
+  dom.window.close();
+ }
+});

@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {createPublicServer} from '../scripts/serve.js';
 import {BUILD_VERSION_BASE} from '../assets/config.js';
+import {STORAGE_KEY} from '../assets/resistance-profile.js';
 import {readFileSync} from 'node:fs';
 
 const {chromium}=createRequire(import.meta.url)(process.env.RZSN_PLAYWRIGHT||'playwright');
@@ -90,7 +91,16 @@ try{
   // From .10 onward VS links into the same daily checklist.
   if(await page.locator('[data-task-bridge="vs"]').count())await page.locator('[data-task-bridge="vs"][data-scope="today"]').click();
   await page.locator('[data-check="groupWar"]').evaluate(input=>input.click());
+  const hasCenter=Number(previousVersion.split('harbor.')[1])>=17;
+  if(hasCenter){
+    await page.goto(base+'#season/resistance');
+    await page.locator('[data-rc-form=quick] [name=furnace]').fill('11');
+    await page.locator('[data-rc-form=quick] [name=weekly]').check();
+    await page.click('[data-rc-form=quick] .rc-save');
+    await page.waitForSelector('.rc-results');
+  }
   const old=await page.evaluate(()=>({...localStorage}));
+  if(hasCenter)assert.equal(JSON.parse(old[STORAGE_KEY]).furnace,11);
   assert.equal(old['rzsn-enemy-buster-shield-2026-12-26'],'true');
   assert.equal(JSON.parse(old['rzsn-vs-2026-12-26']).groupWar,true);
   await page.goto(base+'#quick');
@@ -144,12 +154,21 @@ try{
   assert.equal(await tab.isChecked('[data-shield-check]'),false);
   await tab.goto(base+'#guides/s2-heat');
   assert.equal(await tab.locator('main [data-guide-id]').count(),1);
+  await tab.goto(base+'#season/resistance');
+  if(hasCenter){
+    await tab.waitForSelector('.rc-results');
+    assert.equal(await tab.evaluate(key=>localStorage.getItem(key),STORAGE_KEY),old[STORAGE_KEY]);
+    assert.match(await tab.innerText('.rc-lead'),/2\s*250/);
+  }else{
+    await tab.waitForSelector('[data-rc-form=quick]');
+    assert.equal(await tab.evaluate(key=>localStorage.getItem(key),STORAGE_KEY),null);
+  }
   await tab.goto(base+'s1/');
   await tab.waitForURL(/#season\/archive/);
   await context.setOffline(false);
   await tab.waitForSelector('.offline-notice',{state:'hidden'});
   assert.deepEqual(errors,[]);
-  console.log('PASS activation, preserved previous tab and unrelated data, French, theme, shield and task, offline, archive, cache boundaries');
+  console.log('PASS activation, preserved previous tab and unrelated data, French, theme, shield and task, offline resistance, archive, cache boundaries');
 }finally{
   await browser.close();
   server.close();

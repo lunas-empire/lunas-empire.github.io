@@ -151,6 +151,7 @@ export async function scenarios(openPage){
   const queries={'Ofen':'s2-heat','Kohle':'s2-alliance',Radar:'vs-monday',T10:'t10','Drohne':'drone-chips-components',
     Blueprint:'ur-gear-blueprints','Ghost Ops':'ghost-ops',Zug:'train',VIP:'store-buy-priorities',
     Forschung:'tech','Season 2':'polar-storm','Black Market':'black-market',Schild:'vs-saturday','فحم':'s2-alliance',
+    'Resistenzzentrum':'resistance','Ofenrechner':'resistance','Residenz zentrum':'resistance','Doom Elite':'resistance',
     '  GHOST-OPS  ':'ghost-ops','Baupläne':'ur-gear-blueprints','Unit X':'t10','S2':'polar-storm'};
   for(const [q,expected] of Object.entries(queries)){
     await p.fill('#search',q);
@@ -161,6 +162,12 @@ export async function scenarios(openPage){
     if(q==='VIP')assert.ok(matches.every(m=>['store-buy-priorities','s2-preparation','gold-farming','train'].includes(m)));
   }
   assert.equal(await p.evaluate(()=>history.length),depth+1);
+  await p.fill('#search','Resistenzzentrum');
+  await topResult(p).click();
+  await p.waitForSelector('#polar-center .rc-summary');
+  await p.click('.local-back[href="#guides/search?q=Resistenzzentrum"]');
+  await p.waitForSelector('#search');
+  assert.equal(await p.inputValue('#search'),'Resistenzzentrum');
   await p.fill('#search','<img src=x onerror=alert(1)> & ?#+');
   assert.ok(await p.isVisible('#no-results'));
   assert.ok(await p.isVisible('[data-guide-home]'));
@@ -203,6 +210,16 @@ export async function scenarios(openPage){
   await tap(p,'guides');
   await p.click('[data-guide-topic-select=season]');
   assert.equal(await p.locator('[data-guide-link]').count(),27);
+  const weeks=p.locator('.week-links');
+  assert.equal(await weeks.locator('a').count(),14);
+  assert.equal(await weeks.locator('a:visible').count(),2);
+  await weeks.locator('summary').click();
+  assert.ok(await weeks.evaluate(nav=>nav.scrollWidth<=nav.clientWidth+1));
+  assert.equal(await weeks.locator('a:visible').count(),14);
+  await weeks.locator('[href$="/week/12"]').click();
+  await assertPage(p,'guides/topic/season/week/12');
+  await back(p,'guides/topic/season');
+  assert.equal(await weeks.locator('a:visible').count(),14);
   await p.click('[href="#guides/topic/season/week/1"]');
   await topResult(p).click();
   const id=memberRoute(new URL(p.url()).hash).guideId;
@@ -289,6 +306,24 @@ export async function checklistScenarios(openPage){
    assert.equal(await p.locator('.polar-launch').count(),0);
    assert.deepEqual(await values(p),['minister','construction','s2FuelTask']);
  },'de','light',new Date(Date.parse(GUIDE_CONFIG.season2Start)-1000).toISOString());
+ await run(openPage,'Q6 · VS actions keep the same group, storage key and count across a full S2 week',async p=>{
+   const focus='[data-disclosure=vs-tasks] [data-check]';
+   const records=()=>p.locator(focus).evaluateAll(rows=>rows.map(el=>el.closest('[data-task-row]').dataset.refs));
+   for(let d=1;d<=7;d++){
+     await advance(p,day(d));
+     await go(p,'daily?filter=all');
+     const expected=await records(),all=await values(p);
+     assert.equal(all.length,new Set(all).size);
+     assert.equal(all.length,(await grade(p))[1]);
+     await go(p,'vs');
+     const link=p.locator('[data-task-bridge="vs"][data-scope=today]');
+     const max=await link.locator('progress').evaluate(el=>el.max);
+     await link.click();await settled(p);
+     assert.deepEqual(await records(),expected);
+     assert.equal((await grade(p))[1],max);
+     assert.equal((await values(p)).length,max);
+   }
+ });
  await run(openPage,'Q6 · common references, disabled and completed tasks, stable final row, undo',async p=>{
   await tap(p,'quick');
   await p.check(todayTask);

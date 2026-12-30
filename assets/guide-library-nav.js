@@ -30,15 +30,18 @@ export const POLAR_TOPICS=Object.freeze({
 export function guideArt(id){
   if(id.startsWith('vs-'))return {sunday:0,monday:16,tuesday:4,wednesday:3,thursday:10,friday:18,saturday:5}[id.slice(3)]??11;
   const cells={
-    train:17,'ghost-ops':11,'free-teleport':14,'generals-trial':18,'zombie-siege':21,'marshals-guard':10,
-    'rally-combat-fundamentals':6,'desert-storm':22,'alliance-tech-donations':19,
-    'hero-squad-formations':10,'drone-chips-components':16,'ur-gear-blueprints':11,
-    'waterfall-troop-training':18,'minister-capitol-buffs':2,tech:3,t10:19,
-    'store-buy-priorities':13,'gold-farming':1,'hot-deals-events':12,'black-market':20,
-    's2-heat':8,'s2-alliance':8,'s2-dig-sites':8,'s2-city':22,'s2-beasts':21,'s2-dishes':9,
-    's2-violet':10,'s2-rewards':13,'s2-market':13,'s2-pvp':6,'s2-war':6,'s2-duel':6,'s2-virus':3,
-    's2-factories':4,'s2-preparation':0,'s2-supplies':1,'s2-profession':19,'s2-weapons':10,
-    virus:3,weather:7,serum:3,cityClash:22,rewards:13,profession:19,legion:6,farmsVri:1,warDeclaration:6
+    train:24,'ghost-ops':38,'free-teleport':14,'generals-trial':18,'zombie-siege':21,'marshals-guard':10,
+    'rally-combat-fundamentals':6,'desert-storm':22,'alliance-tech-donations':39,
+    'hero-squad-formations':36,'drone-chips-components':16,'ur-gear-blueprints':25,
+    'waterfall-troop-training':18,'minister-capitol-buffs':2,tech:39,t10:19,
+    'store-buy-priorities':13,'gold-farming':1,'hot-deals-events':12,'black-market':26,
+    'polar-storm':32,'s2-day-one':32,'s2-heat':27,'s2-alliance':27,'s2-dig-sites':28,'s2-city':22,
+    's2-temperature':33,'s2-cold':7,'s2-purge':21,'s2-beasts':21,'s2-dishes':9,
+    's2-violet':37,'s2-rewards':13,'s2-market':26,'s2-pvp':6,'s2-war':6,'s2-duel':34,'s2-virus':30,
+    's2-factories':29,'s2-preparation':0,'s2-supplies':1,'s2-profession':19,'s2-weapons':35,
+    's2-factions':34,'s2-oil':31,'s2-nuclear':35,'s2-showdown':20,
+    virus:3,weather:7,serum:3,cityClash:22,rewards:13,profession:19,legion:6,farmsVri:1,warDeclaration:34,
+    purge:21,weapons:35,wishHero:37,mason:10,troopBoost:36,outposts:32,octagon:22,builder:4,'season-celebration':20
   };
   return cells[id]??(id.startsWith('s2-')||id==='polar-storm'?7:11);
 }

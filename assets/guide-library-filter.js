@@ -5,6 +5,10 @@ function fold(value,locale) {
     .replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
 }
 const primary={
+  resistance:['resistenz','resistenzzentrum','resistenz zentrum','residenz zentrum','residenzzentrum','resistenzrechner','virusresistenz','ofenrechner',
+    'resistance center','resistance calculator','virus resistance','furnace calculator','doom elite','doom elites','rally simulator','rally rechner','factory planner',
+    'опір','калькулятор опору','耐性','ウイルス耐性','résistance','calculateur de résistance','resistenza','resistansi','المقاومة','مقاومة الفيروس',
+    '저항력','바이러스 저항력','resistens','resistência','resistentie','weerstand','ความต้านทาน','ភាពធន់','resistensya'],
   'vs-saturday':['enemy buster','schild','schild aktivieren','shield','щит','シールド','bouclier','scudo','perisai','درع','الدرع','쉴드','보호막','sköld','escudo','schild activeren','โล่','ខែល','kalasag'],
   's2-heat':['ofen','heizung','wärme','smeltoven','oven','ugn','เตา','เตาหลอม','ឡកម្តៅ','pugon','الفرن','hochofen','furnace','fourneau','forno','печь','піч','炉','용광로','فرن','tungku'],
   's2-alliance':['kohle','kol','ถ่านหิน','ធ្យូងថ្ម','uling','الفحم','coal','charbon','carbone','carvão','steenkool','вугілля','石炭','석탄','فحم','batu bara'],

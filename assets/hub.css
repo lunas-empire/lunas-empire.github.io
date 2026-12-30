@@ -1,6 +1,6 @@
 /* Shared foundation for the member site and the protected officer workspace.
    Harbor pages and the article reader load their own rules in overview.css. */
-@import url('./tokens.css?v=2026.12.30-harbor.17');
+@import url('./tokens.css?v=2026.12.30-harbor.18');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}
@@ -2737,7 +2737,7 @@ html[data-theme=light] #native-officer-root .cc-workspace .cc-ride :is(b,em,.cc-
 #native-officer-root .oc-workspace{font:400 1rem/1.45 var(--font-body)}
 #native-officer-root .oc-workspace [hidden]{display:none!important}
 #native-officer-root .oc-workspace :is(button,input,summary,select,a):focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
-#native-officer-root .oc-workspace .native-officer-strip :is(.oc-start,.oc-menu,.cc-find){
+#native-officer-root .oc-workspace .native-officer-strip :is(.oc-start,.oc-menu,.cc-find,.oc-logout){
  display:inline-flex;align-items:center;justify-content:center;gap:.45rem;width:auto;min-width:44px;min-height:44px;
  font:600 .94rem/1.15 var(--font-body);letter-spacing:normal;color:var(--port-white);
  background:var(--port-shadow);text-shadow:none;box-shadow:none;border:0;border-radius:.5rem;
@@ -2850,7 +2850,7 @@ html[data-theme=light] #native-officer-root .cc-workspace .cc-ride :is(b,em,.cc-
 #native-officer-root .oc-workspace .oc-hub.native-hub-section{padding:0;background:none;border:0;box-shadow:none}
 #native-officer-root .oc-workspace .native-officer-strip .cc-account summary{display:flex;gap:.45rem}
 #native-officer-root .oc-workspace .oc-hub-list button{justify-self:stretch}
-#native-officer-root .oc-workspace .oc-scope{font-weight:700;color:var(--port-gold);padding-inline-start:.75rem}
+#native-officer-root .oc-workspace .oc-scope{min-width:0;overflow-wrap:anywhere;font-weight:700;color:var(--port-gold);padding-inline-start:.75rem}
 #native-officer-root .oc-workspace[data-area=overview] .native-officer-strip{
  background:var(--port-fade),var(--port-art) 72% 54%/cover var(--port-sea);
  border-radius:.6rem;border-bottom:2px solid var(--port-orange);color:var(--port-white);
@@ -2858,6 +2858,10 @@ html[data-theme=light] #native-officer-root .cc-workspace .cc-ride :is(b,em,.cc-
 }
 #native-officer-root .oc-workspace .native-admin-nav .native-primary-tab svg{flex-shrink:0}
 @media(min-width:960px){#native-officer-root .oc-workspace .native-officer-strip .oc-start{display:none}}
+@media(max-width:640px){
+ #native-officer-root .oc-workspace .oc-logout span{display:none}
+ #native-officer-root .oc-workspace .native-officer-strip .oc-logout{width:44px;padding:0;flex-shrink:0}
+}
 @media(max-width:420px){
  html[data-officer-mode=true] .site-header #menu summary{font-size:0;justify-content:center;padding:0}
  html[data-officer-mode=true] .site-header #menu summary:after{font-size:1.3rem;margin:0}

@@ -19,6 +19,33 @@ export function guideTopicSection(topic,lang,escape,html,label){
 
 
 // Preserve text and ordering, including localized punctuation, inline links and source values.
+// Some guides use arrow sequences. Thai often separates thoughts with spaces,
+// without sentence punctuation. Break only at existing boundaries and retain
+// every character so the in-game names, amounts, and references stay intact.
+function readingParts(segment,locale){
+  const parts=[];
+  while(segment.length>260){
+    const choices=[];
+    let depth=0;
+    for(const match of segment.matchAll(/[()（）]|\s+/gu)){
+      const [token]=match;
+      const i=match.index+token.length;
+      if(i>240)break;
+      if(/[（(]/u.test(token)){depth++;continue;}
+      if(/[）)]/u.test(token)){depth=Math.max(0,depth-1);continue;}
+      if(depth||i<80||segment.length-i<55)continue;
+      const before=segment[match.index-1],after=segment[i];
+      if(/[\p{N}–-]/u.test(before)||/[\p{N}(%+）)]/u.test(after))continue;
+      const weight=/[.?!។。;:]/u.test(before)?4:after==='→'?3:before===','?2:
+        /^th\b/u.test(locale)&&/[\u0E00-\u0E7F]/u.test(before+after)?1:0;
+      if(weight)choices.push({i,score:weight*200-Math.abs(165-i)});
+    }
+    const cut=choices.sort((a,b)=>b.score-a.score)[0]?.i;
+    if(!cut)break;
+    parts.push(segment.slice(0,cut));segment=segment.slice(cut);
+  }
+  return [...parts,segment];
+}
 function paragraphs(root,locale){
   if(typeof Intl.Segmenter!=='function')return;
   const segments=new Intl.Segmenter(locale,{granularity:'sentence'});
@@ -28,7 +55,7 @@ function paragraphs(root,locale){
     if(!lead&&p.textContent.length<250)continue;
     const chunks=[];
     let part='',sentences=0;
-    for(const {segment} of segments.segment(p.textContent)){
+    for(const {segment:sentence} of segments.segment(p.textContent))for(const segment of readingParts(sentence,locale)){
       if(part&&(sentences>=2||part.length+segment.length>260)){
         chunks.push(part);part='';sentences=0;
       }

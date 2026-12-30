@@ -59,22 +59,22 @@ export function shortTask(id,lang) {
   return shortTasks[id]?.[languages.indexOf(lang)];
 }
 
-// Row-major positions. Cells 16–23 live on the 4 × 2 supplemental sheet.
+// Row-major positions. Cells 16–23 live on the 4 × 2 supplemental sheet, 24–39 on the shared guide sheet.
 const artwork={
   radarSave:0,radarClaim:0,radarSaturday:0,s2StartRadar:0,
   gatheringClaim:1,gatheringPrep:1,prepare:1,minister:2,vip:20,research:3,tech1:19,tech2:19,
-  construction:4,buildings:4,s2StartFactory:4,shield:5,s2BeastTask:21,s2CityTask:22,boss:21,doom:21,trucks:17,bases:22,groupWar:6,rallies:6,
-  s2FuelTask:8,s2ClaimsTask:13,s2StartHeat:8,s2KitchenTask:9,s2KitchenLast:9,
+  construction:4,buildings:4,s2StartFactory:29,shield:5,s2BeastTask:21,s2CityTask:22,boss:21,doom:21,trucks:17,bases:22,groupWar:6,rallies:6,
+  s2FuelTask:8,s2ClaimsTask:13,s2StartHeat:27,s2KitchenTask:9,s2KitchenLast:9,
   s2PrepTask:18,s2PrepPlace:14,s2PrepRadar:0,s2SkillsTask:19,s2StartKill:21,
-  s2StartJoin:14,s2StartDig:1,s2StartNight:8,s2FactoryTask:4,s2WeekTask:11,s2StormTask:7,
-  s2HeroTask:10,s2VioletTask:10,s2FactionTask:14,s2CapitalTask:22,s2NuclearTask:8,
-  s2ShowTask:6,s2DuelTask:6,s2RewardTask:13,s2OilTask:1,
-  hero:10,star:11,phone:11,radar:0,orange:17,mobilize:18,drone:16,stamina1:23,stamina2:23
+  s2StartJoin:14,s2StartDig:28,s2StartNight:27,s2FactoryTask:29,s2WeekTask:11,s2StormTask:7,
+  s2HeroTask:36,s2VioletTask:37,s2FactionTask:34,s2CapitalTask:22,s2NuclearTask:35,
+  s2ShowTask:6,s2DuelTask:34,s2RewardTask:13,s2OilTask:31,s2MarketTask:26,
+  hero:10,star:37,phone:11,radar:0,orange:17,mobilize:18,drone:16,stamina1:23,stamina2:23
 };
 const categoryArt={freebies:13,alliance:14,action:6,map:0,timing:12};
 export function missionArt(task,kind) {
   if (Object.hasOwn(artwork,task.id)) return artwork[task.id];
   if (task.id.startsWith('s2War')) return 6;
-  if (task.id.startsWith('s2Close') || task.id==='s2MarketTask') return 13;
+  if (task.id.startsWith('s2Close')) return 13;
   return categoryArt[task.category] ?? (kind==='season'?7:kind==='vs'?6:11);
 }

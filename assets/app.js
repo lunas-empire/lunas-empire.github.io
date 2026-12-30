@@ -493,6 +493,9 @@ function daySelector(weekState) {
     return `<button type="button" data-day="${index}" data-day-date="${dateKey}" data-current="${dateKey===state.date}" aria-pressed="${index===selectedDay}"${dateKey===state.date?' aria-current="date"':''} aria-label="${escape(longDate(dateKey))} · ${tx(day)}"><span>${escape(label)}</span><small>${escape(dateLabel)}</small></button>`;
   }).join('')}</div>`;
 }
+function taskTopicLabel(topic,items){
+  return topic==='vs'&&items.some(item=>item.kind==='season')?'VS + '+t('season'):t(topic);
+}
 function taskBridge(topic,inventory,scope,goal) {
   const items=taskSelection(inventory,state,{topic,scope});
   if(!items.length)return '';
@@ -500,7 +503,7 @@ function taskBridge(topic,inventory,scope,goal) {
   const target=items.find(item=>item.id===goal?.id);
   const task=target?.id;
   const filter=!stats.total?'unavailable':target?.done||stats.done===stats.total?'all':'open';
-  const label=t(scope==='week'?'thisWeek':'todayView');
+  const label=topic==='vs'&&scope==='today'&&items.some(item=>item.kind==='season')?taskTopicLabel(topic,items):t(scope==='week'?'thisWeek':'todayView');
   return `<a class="task-bridge" data-task-bridge="${topic}" data-scope="${scope}" href="${taskHash(scope,filter,{topic,task})}">
     <span><strong>${escape(label)} · ${tx(stats.total?'viewTasks':'unavailableTasks')}</strong>
     ${stats.total?`<progress value="${stats.done}" max="${stats.total}" aria-label="${escape(label)}"></progress>`:''}</span>
@@ -523,13 +526,15 @@ function daily() {
     else if(focusTask?.done)taskFilter='all';
   }
   const scopeLink=(id,key)=>`<a data-route href="${taskHash(id,'open',{topic})}"${taskScope===id?' aria-current="page"':''}>${tx(key)}</a>`;
-  const vsGroup=()=>taskGroup(items.filter(item=>item.kind==='vs').sort(ministerFirst),`${t('vs')} · ${t(state.weekday)}`,'vs-tasks');
-  const seasonGroup=()=>taskGroup(items.filter(item=>item.kind==='season'),t('season'),'season-routine');
-  const html=topic==='vs'?taskGroup(items,`${t('vs')} · ${t(state.weekday)}`,'vs-tasks'):
-    weekly?taskGroup(items,t('season')+' '+localNumber(state.seasonNumber),'season-week-tasks'):
+  // Shared daily actions keep their canonical keys and appear once, under today's VS focus.
+  const vsRows=topic==='season'||weekly?[]:taskSelection(items,state,{topic:'vs'}).filter(item=>item.kind!=='season');
+  const assigned=new Set(vsRows);
+  const vsGroup=()=>taskGroup(vsRows,`${t('vs')} · ${t(state.weekday)}`,'vs-tasks');
+  const seasonGroup=()=>taskGroup(items.filter(item=>item.kind==='season'),t('season'),'season-routine',{open:topic==='vs'});
+  const html=weekly?taskGroup(items,t('season')+' '+localNumber(state.seasonNumber),'season-week-tasks'):
     (isPolarLaunch(state)?seasonGroup()+vsGroup():vsGroup()+seasonGroup())+
-    ['freebies','alliance','action','map','timing'].map(category=>taskGroup(items.filter(item=>item.category===category),t(category),category)).join('');
-  const context=topic?`<div class="task-context"><strong>${tx(topic)}</strong><a class="text-link" href="${taskHash(taskScope)}">${tx('fullList')} ›</a></div>`:'';
+    ['freebies','alliance','action','map','timing'].map(category=>taskGroup(items.filter(item=>!assigned.has(item)&&item.category===category),t(category),category)).join('');
+  const context=topic?`<div class="task-context"><strong>${escape(taskTopicLabel(topic,items))}</strong><a class="text-link" href="${taskHash(taskScope)}">${tx('fullList')} ›</a></div>`:'';
   return `<header class="port-section voyage-title"><p>${escape(longDate(state.date))}</p><h1>${tx('dayList')}</h1></header>
     ${notice()}${enemyBusterBanner()}
     ${context}${weekly?'':launchNote()}
@@ -714,7 +719,8 @@ function season() {
   if(route.center){
     const from=entry().from;
     const guide=/^#guides\/(s2-virus|s2-purge|s2-dig-sites|s2-heat|s2-factories|s2-day-one)$/.exec(from||'');
-    const back=guide?localBack(from,shortGuideTitle(guide[1])):route.center==='progress'?
+    const back=guide?localBack(from,shortGuideTitle(guide[1])):memberRoute(from).query?
+      localBack(from,guideNavText(lang,'results')):from==='#season/topic/survival'?localBack(from,t('survival')):route.center==='progress'?
       localBack('#season',t('season')+' 2 · Polar Storm'):localBack('#season/resistance',centerTitle(lang));
     return back+notice()+enemyBusterBanner()+`<section class="rc" id="polar-center" aria-busy="true"><h1>${escape(centerTitle(lang))}</h1></section>`;
   }
@@ -835,6 +841,8 @@ function guideIndex() {
     }
     return {id,title:shortGuideTitle(id),terms:terms.join(' '),headings,body,sections,archive:archiveIds.includes(id)};
   });
+  // A tool can be found through the same search without adding a 75th article or loading the calculator.
+  entries.push({id:'resistance',title:centerTitle(lang),terms:'Polar Storm S2',body:''});
   const index=searchIndex(entries,LOCALES[lang]);
   cachedSearch={identity,index};
   return index;
@@ -843,6 +851,8 @@ function topicTitle(topic) {
   return topic==='season'?t('season')+' 2':guideNavText(lang,topic);
 }
 function guideRow(id,match) {
+  if(id==='resistance')return `<a class="topic-row" data-guide-link="resistance" href="#season/resistance">
+    ${art(30)}<span><small>${escape(topicTitle('season'))}</small><strong>${escape(centerTitle(lang))}</strong></span><b aria-hidden="true">›</b></a>`;
   const topic=archiveIds.includes(id)?harborCopy(lang).archive:topicTitle(guideTopicOf(id));
   const subtitle=match?`<small>${escape(topic)}</small>`:'';
   const excerpt=match?.excerpt?`<span class="result-excerpt">${escape(match.excerpt)}</span>`:'';
@@ -860,8 +870,14 @@ function archiveLink(){
   return `<a class="text-link" data-disclosure="season-1-guide-archive" href="#guides/topic/season/archive">${escape(seasonTransitionText(lang,'archiveTitle'))} ›</a>`;
 }
 function weekLinks(base,chosen){
-  return `<nav class="week-links" aria-label="${tx('week')}">${Array.from({length:14},(_,week)=>
-    `<a data-route aria-label="${escape(polarLabel(week))}" href="${base}/week/${week}"${week===chosen?' aria-current="page"':''}>${week>0?new Intl.NumberFormat(LOCALES[lang]).format(week):escape(polarLabel(week))}</a>`).join('')}</nav>`;
+  const featured=chosen||Math.min(13,Math.max(1,state.week));
+  const link=(week,title)=>`<a data-route aria-label="${escape(polarLabel(week))}" href="${base}/week/${week}"${week===chosen?' aria-current="page"':''}>${escape(title)}</a>`;
+  const more=Array.from({length:13},(_,i)=>i+1).filter(week=>week!==featured);
+  return `<nav class="week-links" aria-label="${tx('week')}">
+    ${link(0,polarLabel(0))}${link(featured,t('week')+' '+localNumber(featured))}
+    <details data-disclosure="polar-week-links"><summary aria-label="${tx('week')} ${localNumber(1)}–${localNumber(13)}"><span aria-hidden="true"></span></summary>
+      <div>${more.map(week=>link(week,localNumber(week))).join('')}</div>
+    </details></nav>`;
 }
 function seasonWiki(){
   if(route.archive){
