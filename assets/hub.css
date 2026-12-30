@@ -1,6 +1,6 @@
 /* Shared foundation for the member site and the protected officer workspace.
    Harbor pages and the article reader load their own rules in overview.css. */
-@import url('./tokens.css?v=2026.12.29-harbor.16');
+@import url('./tokens.css?v=2026.12.30-harbor.17');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}

@@ -2,7 +2,7 @@ import { LOCALES } from './i18n.js';
 import { centerTitle } from './resistance-title.js';
 import { centerCopy } from './resistance-copy.js';
 import { FURNACE,FACTORY,BASE,ELITES,DIG,COUNTERS,elite } from './resistance-data.js';
-import { STORAGE_KEY,BASES,TYPES,MODES,JOBS,INCOME,normalize,factoryRate,actualRate,resistanceAt,passActive,minimumFurnace } from './resistance-profile.js';
+import { STORAGE_KEY,BASES,TYPES,MODES,JOBS,INCOME,normalize,quickProfile,factoryRate,actualRate,resistanceAt,passActive,minimumFurnace } from './resistance-profile.js';
 import { combat,evaluation,targets,firstTarget,nextEnemy,rally,reportSummary,compareReport,references,timelineTarget,ceiling } from './resistance-combat.js';
 import { comparePlans,immediate,factoryChoices,cost,current,canBuild,tableFor,goalBudget } from './resistance-plan.js';
 
@@ -53,7 +53,10 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  const vr=resistanceAt(p,now),groupNow=rally(p,now);
  const reached=s=>s.target===s.initial&&(p.target!=='vr'||vr>=p.goalVR);
  const completion=s=>reached(s)?c.achieved:s.target===s.initial?c.checkNow:eta(s.target?.at);
- const personal=targets(p,vr,now),enemyId=nextEnemy(p),enemy=elite(enemyId);
+ const personal=targets(p,vr,now);
+ const enemyId=p.selected||(!p.highest&&!p.claimed.length&&personal.full)||nextEnemy(p);
+ // Personal readings can show damage for one missing target, never rewards or global recommendations.
+ const enemy=elite(enemyId)??(p.enemyReadings[enemyId]?{level:enemyId,required:p.enemyReadings[enemyId],evidence:'ownReading'}:null);
  const outcome=evaluation(p,enemy,vr,groupNow);
  const summary=reportSummary(references('elite',19,'rally')[0]);
  const pass=passActive(p,now);
@@ -67,35 +70,52 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  const marker=(n)=>`<span class="rc-flag">${c[n]}</span>`;
  const switchModel=()=>select('rc-model',c.forecast,['A','B','C'],k=>k+' · '+c['model'+k],model);
  const filters=['all','solo','lead','join','highRisk','unclaimed'];
- const nav=()=>`<nav class="rc-index" aria-label="${centerTitle(lang)}">${sections.slice(1).map(key=>
+ const nav=keys=>`<nav class="rc-index" aria-label="${keys[0]==='furnace'?c.buildingTools:centerTitle(lang)}">${keys.map(key=>
    `<a href="${path(key)}" data-route><span class="port-art rc-symbol" data-art="${art[key]}" aria-hidden="true"></span><strong>${c[key]}</strong><b aria-hidden="true">›</b></a>`).join('')}</nav>`;
  function overview(){
-  const suggestion=personal.rally??personal.solo??personal.full;
-   const pending=personal.next;
-   const target=elite(pending),result=target?evaluation(p,target,vr,groupNow):null;
-   const detail=plan.trace[0]?.bill;
-   const initial=active?list([
-    p.furnace!==null&&p.furnace<30&&[c.nextVR,fmt(newVR)],
-    p.highest&&[c.highest,lv(p.highest)+(p.winMode?' · '+c[p.winMode]:'')],
-    p.highest&&[c.nextKill,pending?lv(pending)+(target?'':'<small>'+c.unknown+'</small>'):c.noFurther],
-    suggestion&&[personal.rally?c.rallyTarget:personal.solo?c.soloCheck:c.full,two(c.elite,lv(suggestion))],
-    p.furnace!==null&&[c.nextUpgrade,reached(plan)?c.achieved:detail?two(label(detail.job),lv(detail.level)):goalName],
-    !reached(plan)&&p.furnace!==null&&[c.finish,completion(plan)]
-   ]):'';
-  return `<section class="rc-summary">
-   <div class="rc-lead"><div><h2>${c.resistance}</h2>${active?`<strong dir="auto">${fmt(vr)}</strong><small>${pass?c.weekly+' +250':c.progress}</small>`:`<p>${c.intro}</p>`}</div><img src="/assets/port/polar-resistance.webp" width="148" height="100" alt=""></div>
-   ${initial}${active&&p.highest&&result?info(two(c.nextKill,c[result.signal])):''}
-   ${routeLink('profile',c.profile,'rc-save')}</section>`+nav()+
-   (active?group('at',c.measured,info(date(p.at))+info(c.local)):info(c.local));
+  const shield='<img src="/assets/port/polar-resistance.webp" width="148" height="100" alt="">';
+  const byVR=p.resistance!==null&&(p.furnace===null||resistanceAt({...p,resistance:null},now)!==vr);
+  const fields=`<input type="hidden" name="entry" value="${byVR?'resistance':'furnace'}">
+   <div data-rc-input="furnace" ${byVR?'hidden':''}>
+    ${field('furnace',c.furnaceLevel+' (0–30)',30)}${check('weekly',c.weekly+' (+250)',pass)}
+   </div>
+   <div data-rc-input="resistance" ${byVR?'':'hidden'}>${field('resistance',c.readingLabel,1e6,0,1,byVR?vr:p.resistance)}</div>
+   <button class="rc-save" type="submit">${c.showTargets}</button>
+   <button type="button" data-rc-switch>${byVR?c.byLevel:c.byReading}</button>`;
+  const quick=`<form data-rc-form="quick" autocomplete="off">${fields}</form>`;
+  const lead=`<div class="rc-lead"><div>${active?heading(c.resistance)+`<strong dir="auto">${fmt(vr)}</strong>`+
+    (byVR?'':`<small>${c.furnace} ${fmt(p.furnace)}${pass?' · '+c.weekly:''}</small>`):heading(c.which)}</div>${shield}</div>`;
+  const row=(key,name,value,level)=>`<a class="rc-result" href="${path(key)}" data-route ${level?'data-rc-level="'+level+'"':''}>
+    <span>${name}</span><strong>${value}</strong><b aria-hidden="true">›</b></a>`;
+  const full=personal.full;
+  const next=personal.next;
+  const picked=personal.rally??personal.ambitious;
+  const attempt=personal.rally?c.rallyTarget:c.ambitious;
+  const results=active?`<div class="rc-results">${
+   full?row('elites',c.full,c.elite+' '+fmt(full),full):
+   row('elites',c.elite+' '+fmt(ELITES[0].level),c.missing+' · '+fmt(ELITES[0].required-vr),ELITES[0].level)
+  }${picked&&picked>full?row('rally',attempt,c.elite+' '+fmt(picked),picked):''}${
+   p.highest&&next?row('elites',c.nextKill,lv(next)+(elite(next)?'':'<small>'+(p.enemyReadings[next]?c.ownReading:c.unknown)+'</small>'),next):''
+  }${p.furnace===30?row('bases',c.furnace,c.finished):newVR!==null&&(!byVR||newVR>=vr)?
+   row('furnace',c.furnace+' '+fmt(p.furnace+1),fmt(newVR)+' '+c.resistance):''}</div>`+
+   (full?info(c.quickNote):''):'';
+  const details=active?list([
+   p.highest&&[c.highest,lv(p.highest)+(p.winMode?' · '+c[p.winMode]:'')],
+   p.furnace!==null&&[c.nextUpgrade,reached(plan)?c.achieved:goalName],
+   !reached(plan)&&plan.target&&[c.finish,completion(plan)],
+   [c.measured,date(p.at)]
+  ]):'';
+  return `<section class="rc-summary${active?'':' rc-start'}">${lead}${results}${active?group('quick',c.editValues,quick):quick}</section>`+
+    nav(['elites','rally','dig'])+group('buildings',c.buildingTools,nav(['furnace','factory','bases']))+
+    routeLink('profile',c.otherValues,'rc-profile')+(active?group('at',c.progress,details):'')+info(c.onlyHere);
  }
  function profile(){
-  const basics=grid(field('resistance',c.resistance,1e6),field('furnace',c.furnace,30),
-   field('alloy',c.alloy),field('coal',c.coal),field('alloyRate',c.alloy+' / h',1e9,0,'any'),field('coalRate',c.coal+' / h',1e9,0,'any'))+
-   check('weekly',c.weekly+' (+250)',p.weekly)+check('instant',c.instant,p.instant)+stamp('at',c.measured,p.at,true)+
-   info(c.reading)+`<button type="button" class="rc-minor" data-rc-now>${c.now}</button>`;
+  const basics=grid(field('resistance',c.readingLabel,1e6),field('furnace',c.furnaceLevel,30))+check('weekly',c.weekly+' (+250)',p.weekly);
+  const stock=grid(field('alloy',c.alloy),field('coal',c.coal),field('alloyRate',c.alloy+' / h',1e9,0,'any'),field('coalRate',c.coal+' / h',1e9,0,'any'))+
+   stamp('at',c.measured,p.at,true)+info(c.reading)+`<button type="button" class="rc-minor" data-rc-now>${c.now}</button>`;
   const goals=select('target',c.goal,['furnace','vr',...BASES],k=>k==='vr'?c.resistance:label(k))+grid(
    field('goal',c.furnace,30,1),field('goalVR',c.resistance,1e6,1),field('goalBase',c.base,30,1));
-  const options=stamp('passEnd',c.expires,p.passEnd)+check('renew',c.renew,p.renew)+check('seasonPass',c.seasonPass,p.seasonPass)+
+  const options=check('instant',c.instant,p.instant)+stamp('passEnd',c.expires,p.passEnd)+check('renew',c.renew,p.renew)+check('seasonPass',c.seasonPass,p.seasonPass)+
    grid(field('discount',c.discount+' (%)',100,0,'any'),field('coalUse',c.consumption+' / h',1e9,0,'any'))+info(c.net)+info(c.rateNote);
   const build=grid(select('paid',c.paid,JOBS,label,undefined,true),field('minutes',c.remainingMinutes,1e6))+
    info(c.paidNote)+grid(select('custom',c.manual,JOBS,label,undefined,true),field('customLevel',c.level,30,1),
@@ -103,8 +123,8 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   const history=grid(field('highest',c.highest,999,1),select('winMode',c.mode,MODES,undefined,undefined,true),
    field('winResistance',c.resistance,1e6),field('winEffective',c.effective,1e6),field('winCount',c.fought,5,1),
    field('winPower',c.average+' (M)',1e6,.001,'any'),field('ownLoss',c.loss,1e7),field('enemyLoss',c.defeated,1e7));
-  return info(c.local)+form('profile',basics+group('goal',c.goal,goals)+group('squad',c.squad,squad())+
-   group('history',c.lastWin,history)+group('pass',c.advanced,options,!!p.weekly)+group('paid',c.paid,build),
+  return info(c.local)+form('profile',basics+group('stock',c.stock,stock)+group('goal',c.goal,goals)+group('squad',c.squad,squad())+
+   group('history',c.lastWin,history)+group('pass',c.advanced,options)+group('paid',c.paid,build),
    c.save)+routeLink('factory',c.factory)+group('reset',c.reset,info(c.confirmReset)+`<button type="button" data-rc-reset>${c.reset}</button>`);
  }
  function damageInfo(vr,required){
@@ -116,37 +136,52 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  function reward(e){
   return e?list([[c.coal,fmt(e.coal)],[c.alloy,fmt(e.alloy)],[c.diamonds,fmt(e.diamonds)],[c.tickets,fmt(e.tickets)]]):info(c.unknown);
  }
- function eliteView(level){
+ function manualEnemy(){
+  const required=p.enemyReadings[enemyId];
+  return info(c.unknownLevel)+(required?marker('ownReading')+damageInfo(vr,required)+info(c.caution):'')+
+   form('enemy',field('enemyVR',c.enemyReading,1e6,1,1,required).replace('<input','<input required data-level="'+enemyId+'"'),c.calculate)+
+   (required?`<button type="button" data-rc-clear-reading="${enemyId}">${c.remove} · ${c.ownReading}</button>`:'')+
+   mark(enemyId)+routeLink('rally',c.rally).replace(' data-route',' data-route data-rc-level="'+enemyId+'"');
+ }
+ function eliteView(level,scope){
   const e=elite(level),done=p.claimed.includes(level);
-  if(!e)return info(c.unknownLevel)+mark(level);
+  if(!e)return scope==='chosen'?manualEnemy():info(c.unknownLevel)+mark(level);
   const result=evaluation(p,e,vr,groupNow);
-  const from=timelineTarget(plan.steps,e.required,4);
-  return marker(e.evidence)+damageInfo(vr,e.required)+list([
-   [c.recommended,power(e.power)],groupNow.length>1&&!groupNow[0].leader&&[c.join,pct(result.joined.damage)],
-   [c.nextVR,fmt(newVR)+' · '+pct(combat(newVR,e.required).reduction)+' '+c.reduction],
-   [c.advice,[...new Set([c[result.solo.risk],c[result.signal]])].join(' · ')],[c.testAt,eta(from)],[c.full,eta(timelineTarget(plan.steps,e.required))]
-  ])+mark(level)+(done?'':reward(e))+routeLink('rally',c.rally).replace(' data-route',' data-route data-rc-level="'+level+'"');
+  const from=timelineTarget(plan.steps,e.required,4),noLoss=timelineTarget(plan.steps,e.required);
+  const advice=[...new Set([c[result.solo.risk],c[result.signal],p.power!==null&&!result.hasPower?c.weakPower:''])].filter(Boolean).join(' · ');
+  const after=combat(newVR,e.required);
+  return list([
+   [c.required,fmt(e.required)],[c.recommended,power(e.power)],
+   vr!==null&&[c.remaining,pct(result.solo.damage)],
+   groupNow.length>1&&!groupNow[0].leader&&[c.join,pct(result.joined.damage)],
+   vr!==null&&[c.advice,advice]
+  ])+(vr!==null?info(c.caution):'')+
+   group('damage'+scope,c.calculation,marker(e.evidence)+damageInfo(vr,e.required)+list([
+    newVR!==null&&[c.nextVR,fmt(newVR)+(after.reduction===null?'':' · '+pct(after.reduction)+' '+c.reduction)],
+    from&&[c.testAt,eta(from)],noLoss&&[c.full,eta(noLoss)]
+   ]))+group('reward'+scope,c.firstRewards+(done?' ✓':''),reward(e)+info(c.firstNote))+
+   mark(level)+routeLink('rally',c.rally).replace(' data-route',' data-route data-rc-level="'+level+'"');
  }
  function elites(){
-  const recommendation=list([[c.full,lv(personal.full)],[c.soloCheck,lv(personal.solo)],[c.rallyTarget,lv(personal.rally)],
-   [c.ambitious,lv(personal.ambitious)],[c.nextKill,lv(personal.next)],
-   [c.highest,p.highest?two(lv(p.highest),c[p.winMode]||c.unknown):'—']]);
+  const recommendation=list([[c.full,lv(personal.full)],personal.solo&&[c.soloCheck,lv(personal.solo)],
+   personal.rally&&[c.rallyTarget,lv(personal.rally)],personal.ambitious&&[c.ambitious,lv(personal.ambitious)],
+   personal.next&&[c.nextKill,lv(personal.next)],p.highest&&[c.highest,two(lv(p.highest),c[p.winMode]||c.unknown)]]);
   const rows=ELITES.filter(e=>{
    const r=evaluation(p,e,vr,groupNow);
    return filter==='all'||filter==='solo'&&r.soloFit||filter==='lead'&&r.lead||filter==='join'&&r.join||
     filter==='highRisk'&&r.solo.ratio!==null&&(r.solo.damage??0)<10||filter==='unclaimed'&&!p.claimed.includes(e.level);
   });
   const upcoming=[...new Set([personal.next,...ELITES.filter(e=>!p.claimed.includes(e.level)&&e.level>=personal.next).map(e=>e.level)])].filter(Boolean).slice(0,3);
-  return block(c.which,recommendation+info(c.caution))+personalRecord()+
-   form('elite',field('selected',c.elite,999,1,1,enemyId),c.show)+
-   group('chosen',two(c.elite,lv(enemyId)),eliteView(enemyId),true)+
-   group('upcoming',c.nextKill,info(c.firstNote)+upcoming.map(n=>group('future'+n,lv(n),eliteView(n))).join(''))+
+  return form('elite',field('selected',c.elite,999,1,1,enemyId),c.attack)+
+   group('chosen',two(c.elite,lv(enemyId)),eliteView(enemyId,'chosen'),true)+
+   (vr!==null?group('recommend',c.which,recommendation+info(c.caution)+personalRecord()):'')+
+   group('upcoming',c.nextKill,info(c.firstNote)+upcoming.map(n=>group('future'+n,lv(n),eliteView(n,'future'+n))).join(''))+
    group('received',c.claimed+' · '+fmt(p.claimed.length),p.claimed.map(mark).join('')||info(c.empty))+
-   heading(c.elites)+switchModel()+select('rc-filter',c.filter,filters,undefined,filter)+info(c.gaps)+
+   heading(c.elites)+select('rc-filter',c.filter,filters,undefined,filter)+info(c.gaps)+
    (rows.map(e=>{
     const r=evaluation(p,e,vr,groupNow);
-    return group('elite'+e.level,`<span>${lv(e.level)} · ${fmt(e.required)} ${c.resistance}</span><small>${pct(r.solo.damage)} · ${c[r.signal]}${p.claimed.includes(e.level)?' ✓':''}</small>`,eliteView(e.level));
-   }).join('')||info(c.empty))+explain();
+    return group('elite'+e.level,`<span>${lv(e.level)} · ${fmt(e.required)} ${c.resistance}</span><small>${r.solo.damage===null?'':pct(r.solo.damage)+' · '}${vr!==null?c[r.signal]:c[e.evidence]}${p.claimed.includes(e.level)?' ✓':''}</small>`,eliteView(e.level,'elite'+e.level));
+   }).join('')||info(c.empty))+explain()+group('models',c.forecast,switchModel());
  }
  function explain(){
   return group('curve',c.calculation,
@@ -177,25 +212,30 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   const editor=grid(field('selected',c.elite,999,1,1,enemyId),select('size',c.size,[1,2,3,4,5],fmt),
     select('leader',c.leader,[0,1,2,3,4],person))+people;
   const verdict=own.leader?outcome.solo:outcome.joined;
-  return block(two(c.elite,lv(enemyId)),list([[c.required,fmt(enemy?.required)],[c.recommended,power(enemy?.power)],
-   [c.solo,pct(outcome.solo.damage)],[c.lead,pct(outcome.solo.damage)],[c.join,own.leader?'—':pct(outcome.joined.damage)],
-   [c.advice,[...new Set([c[verdict.risk],outcome.signal===verdict.risk?'':c[outcome.signal],enemy&&p.power!==null&&!outcome.hasPower?c.weakPower:''])].filter(Boolean).join(' · ')]])+info(c.caution))+form('rally',editor,c.calculate)+
-   block(c.effective,cap+info(c.leaderNote)+info(c.reserveNote))+
-   group('help',c.rallyHelp,info(c.startNote)+info(c.joinNote)+info(c.firstNote)+info(c.penalty)+info(c.resend))+
+  const advice=[...new Set([c[verdict.risk],c[outcome.signal],enemy?.power&&p.power!==null&&!outcome.hasPower?c.weakPower:''])].filter(Boolean).join(' · ');
+  const known=enemy?.evidence==='ownReading'?marker('ownReading'):'';
+  const basics=enemy?block(two(c.elite,lv(enemyId)),known+list([
+   [c.required,fmt(enemy.required)],enemy.power&&[c.recommended,power(enemy.power)],
+   vr!==null&&[two(c.solo,c.lead),pct(outcome.solo.damage)],
+   !own.leader&&[c.join,pct(outcome.joined.damage)],vr!==null&&[c.advice,advice]
+  ])+(vr!==null?info(c.caution):'')):info(c.unknownLevel)+routeLink('elites',c.attack);
+  return basics+form('rally',editor,c.calculate)+
+   (groupNow.length>1?block(c.effective,cap+info(c.leaderNote)+info(c.reserveNote)):'')+
+   group('help',c.rallyHelp,(groupNow.length===1?info(c.leaderNote):'')+info(c.startNote)+info(c.joinNote)+info(c.firstNote)+info(c.penalty)+info(c.resend))+
    group('example',c.battles+' · '+lv(19),report(),enemyId===19)+explain();
  }
  function dig(){
   const [type,against]=COUNTERS[p.boss];
   return select('boss',c.boss,Object.keys(COUNTERS))+
-   list([[c.squad,c[type]],[c.counter,c[against]],[c.resistance,fmt(vr)]])+info(c.digNote)+switchModel()+
+   list([[c.squad,c[type]],[c.counter,c[against]]])+
    DIG.slice(1).map(d=>{
     const damage=combat(vr,d.required);
-    return group('dig'+d.level,`<span>${lv(d.level)} · ${c[p.boss]} ${fmt(d.boss)}</span><small>${fmt(d.required)} · ${pct(damage.damage)} ${c.remaining}</small>`,
+    return group('dig'+d.level,`<span>${lv(d.level)} · ${c[p.boss]} ${fmt(d.boss)}</span><small>${fmt(d.required)} ${c.resistance}${vr===null?'':' · '+(damage.damage===null?c[damage.risk]:pct(damage.damage)+' '+c.remaining)}</small>`,
      damageInfo(vr,d.required)+list([[c.recommended,power(d.power)],[c.power,p.power===null?'—':fmt(p.power)+' M'],
       [c.advice,[c[damage.risk],p.power!==null&&p.power*1e6<d.power?c.weakPower:'',p.type===against?two(c.counter,c[against]):''].filter(Boolean).join(' · ')],[c.coal+' / h','+'+fmt(d.output)],[c.coal+' / '+c.day,'+'+fmt(24*d.output)]])+
       group('thresholds'+d.level,c.remaining,list([30,50,75,100].map(n=>[pct(n),eta(timelineTarget(plan.steps,d.required,n))])))+
       (d.level===1&&p.boss==='gorilla'?info(c.gorillaNote):'')+routeLink('factory',c.events));
-   }).join('')+explain();
+   }).join('')+info(c.digNote)+group('models',c.forecast,switchModel())+explain();
  }
  const price=bill=>!bill?'—':[bill.coal?fmt(bill.coal)+' '+c.coal:'',bill.alloy?fmt(bill.alloy)+' '+c.alloy:''].filter(Boolean).join(' · ')||'0';
  function next(job){
@@ -203,8 +243,8 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   if(!b)return info(current(p,job)===30?c.finished:c.notSet);
   const atLevel=plan.trace.find(step=>step.bill.job===job&&step.bill.level===b.level);
   return list([[two(label(job),lv(b.level)),b.paid?c.paid:price(b)],
-   b.coal>0&&[c.missing+' · '+c.coal,fmt(b.missingCoal)],b.alloy>0&&[c.missing+' · '+c.alloy,fmt(b.missingAlloy)],
-   b.bottleneck&&[c.bottleneck,c[b.bottleneck]],[c.time,duration(b.duration)],[c.finish,eta(atLevel?.at)]]);
+   b.coal>0&&b.missingCoal!==null&&[c.missing+' · '+c.coal,fmt(b.missingCoal)],b.alloy>0&&b.missingAlloy!==null&&[c.missing+' · '+c.alloy,fmt(b.missingAlloy)],
+   b.bottleneck&&b.bottleneck!=='unknown'&&[c.bottleneck,c[b.bottleneck]],[c.time,duration(b.duration)],atLevel&&[c.finish,eta(atLevel.at)]]);
  }
  function models(){
   const base=all[0].target;
@@ -214,7 +254,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
    budget.coal>0&&[c.missing+' · '+c.coal,fmt(budget.missingCoal)],
    budget.alloy>0&&[c.missing+' · '+c.alloy,fmt(budget.missingAlloy)]
   ]):'';
-  return block(goalName,fees+all.map(s=>{
+  return group('models',c.compare,heading(goalName)+fees+all.map(s=>{
    const gain=base&&s.target?base.at-s.target.at:null;
    return list([[s.model+' · '+c['model'+s.model],completion(s)],
     gain&&[gain>0?c.earlier:c.later,duration(Math.abs(gain))]]);
@@ -247,8 +287,8 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  }
  function furnace(){
   const minimum=plan.steps.find(s=>s.resistance>=p.goalVR)?.furnace??minimumFurnace(p.goalVR,pass&&(!p.passEnd||p.renew));
-  return block(c.nextUpgrade,next('furnace')+list([[c.resistance,fmt(vr)],[c.nextVR,fmt(newVR)],
-   p.target==='vr'&&p.goalVR!==null&&[c.minimum,lv(minimum)]])+(p.furnace===0?info(c.disputed):''))+
+  return block(c.nextUpgrade,list([newVR!==null&&[c.nextVR,fmt(newVR)],
+   p.target==='vr'&&p.goalVR!==null&&[c.minimum,lv(minimum)]])+next('furnace')+(p.furnace===0?info(c.disputed):''))+
    form('goal',select('target',c.goal,['furnace','vr',...BASES],k=>k==='vr'?c.resistance:label(k))+
     grid(field('goal',c.furnace,30,1),field('goalVR',c.resistance,1e6,1),field('goalBase',c.base,30,1)),c.calculate)+models()+road()+
    levelList('furnace')+explain()+routeLink('factory',c.factory);
@@ -271,10 +311,13 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
    [c.finish,eta(x.at)],[c.alloy+' / h','+'+fmt(x.gain)],[c.alloy+' / '+c.day,'+'+fmt(24*x.gain)],
    [x.saved<0?c.later:c.earlier,x.saved===0?'0':x.saved===null?'—':duration(Math.abs(x.saved))],
    x.unlock&&[c.unlock,label('f'+(x.i+1))]])+(x.level===17?info(c.disputed):''),x===pick));
-  return block(c.production,list([[c.alloy+' / h',fmt(stock)],[c.alloy+' / '+c.day,fmt(stock*24)],
-    [c.coal+' / h',fmt(p.coalRate)],[c.coal+' / '+c.day,fmt(p.coalRate===null?null:p.coalRate*24)],
-    [c.factoryName+' / h',fmt(factoryRate(p,now))],[c.nextUpgrade,pick?two(label(pick.job),lv(pick.level)):'—']]))+
-    form('works',p.factories.map((_,i)=>row(i)).join('')+info(c.unlockNote),c.calculate)+
+  const recorded=p.alloyRate!==null||p.factories.some(Boolean);
+  return (recorded||p.coalRate!==null?block(c.production,list([
+    recorded&&[c.alloy+' / h',fmt(stock)],recorded&&[c.alloy+' / '+c.day,fmt(stock*24)],
+    p.coalRate!==null&&[c.coal+' / h',fmt(p.coalRate)],p.coalRate!==null&&[c.coal+' / '+c.day,fmt(p.coalRate*24)],
+    p.factories.some(Boolean)&&stock!==factoryRate(p,now)&&[c.factoryName+' / h',fmt(factoryRate(p,now))],
+    pick&&[c.nextUpgrade,two(label(pick.job),lv(pick.level))]])):info(c.unlockNote))+
+    form('works',p.factories.map((_,i)=>row(i)).join('')+(recorded||p.coalRate!==null?info(c.unlockNote):''),c.calculate)+
     heading(c.nextUpgrade)+options.join('')+extraIncome()+models()+
     group('jobs',c.timepoint,plan.trace.filter(step=>step.bill.job.startsWith('f')&&step.bill.job!=='furnace')
      .map(s=>list([[two(label(s.bill.job),lv(s.bill.level)),eta(s.at)],[c.alloy+' / h',fmt(s.rate)]])).join('')||info(c.empty))+
@@ -284,7 +327,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   const job=BASES.includes(p.target)?p.target:'air';
   const step=p.furnace===30?plan.initial:plan.steps.find(s=>s.furnace===30);
   const level=p.goalBase||1;
-  return block(c.unlock,list([[lv(30)+' · '+c.furnace,eta(step?.at)],[two(label(job),lv(level)),pct(BASE[level].bonus)]]))+
+  return block(c.unlock,list([[c.furnaceLevel,step&&p.furnace!==30?two(lv(30),eta(step.at)):lv(30)],[two(label(job),lv(level)),pct(BASE[level].bonus)]]))+
    form('bases',select('target',c.goal,BASES,label,job)+grid(field('goalBase',c.base,30,1,1,level),
     ...BASES.map((k,i)=>field('bases.'+i,label(k),30))),c.calculate)+
    (BASES.includes(p.target)?models()+(reached(plan)?'':next(job))+group('basePath',c.milestones,plan.trace.filter(s=>s.bill.job===job)
@@ -299,7 +342,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  return `<div class="rc-header"><h1 tabindex="-1">${onMain?title:c[section]}</h1>${go}</div>
   <div role="status" data-error="${failed}" aria-live="polite" tabindex="-1">${failed?c.memory:saved?c.saved:''}</div>`+
   (p.weekly&&!pass?info(c.expired):pass&&(!p.passEnd||p.renew)&&section==='profile'?info(c.passNote):'')+
-  (!onMain&&section!=='profile'?routeLink('profile',vr===null?c.notSet:two(c.profile,fmt(vr)+' '+c.resistance)):'')+
+  (!onMain&&section!=='profile'?(vr===null?routeLink('progress',c.notSet):routeLink('profile',two(c.profile,fmt(vr)+' '+c.resistance))):'')+
   method();
 }
 
@@ -335,6 +378,18 @@ export function mountCenter(root,{lang,storage,storageFailed,section,visit,draft
  let filter=['all','solo','lead','join','highRisk','unclaimed'].includes(opts?.filter)?opts.filter:'all';
  let model=['A','B','C'].includes(opts?.model)?opts.model:'A';
  function controls(){
+  const quick=root.querySelector('[data-rc-form=quick]');
+  if(quick){
+   const source=quick.elements.entry.value;
+   for(const area of quick.querySelectorAll('[data-rc-input]')){
+    area.hidden=area.dataset.rcInput!==source;
+    for(const input of area.querySelectorAll('input')){
+     input.disabled=area.hidden;
+     input.required=!area.hidden&&input.type==='number';
+    }
+   }
+   quick.querySelector('[data-rc-switch]').textContent=source==='resistance'?c.byLevel:c.byReading;
+  }
   const size=root.querySelector('[name=size]'),leader=root.querySelector('[name=leader]');
   if(leader&&size){
    for(const opt of leader.options)opt.disabled=+opt.value>=+size.value;
@@ -414,6 +469,16 @@ export function mountCenter(root,{lang,storage,storageFailed,section,visit,draft
   if(level&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){p.selected=+level;storage.set(STORAGE_KEY,p)}
   const btn=event.target.closest('button');
   if(!btn)return;
+  if(btn.hasAttribute('data-rc-switch')){
+   const fields=btn.form.elements;
+   fields.entry.value=fields.entry.value==='resistance'?'furnace':'resistance';
+   controls();fields[fields.entry.value].focus();
+  }
+  if(btn.hasAttribute('data-rc-clear-reading')){
+   const level=Number(btn.dataset.rcClearReading);
+   const enemyReadings={...p.enemyReadings};delete enemyReadings[level];
+   save({...p,enemyReadings});return;
+  }
   if(btn.hasAttribute('data-rc-now'))btn.form.elements.at.value=localISO(Date.now());
   if(btn.hasAttribute('data-rc-reset')){
    p=normalize();stored=false;model='A';filter='all';
@@ -457,8 +522,23 @@ export function mountCenter(root,{lang,storage,storageFailed,section,visit,draft
    model='C';storage.set(STORAGE_KEY+'-view',{filter,model});
    save(normalize({...p,events:[...p.events,values]}));return;
   }
+  if(mode==='enemy'){
+   const level=Number(f.querySelector('[name=enemyVR]').dataset.level);
+   if(elite(level)||!Number.isInteger(level)||level<1)return;
+   const enemyReadings={...p.enemyReadings};
+   enemyReadings[level]=values.enemyVR;
+   save(normalize({...p,selected:level,enemyReadings}));return;
+  }
+  if(mode==='quick'){
+   const quick=quickProfile(p,values);
+   if(p.paid==='furnace'&&p.furnace!==quick.furnace)return invalid(el.furnace,c.verifyBuild);
+   if(p.paid==='f4'&&p.weekly!==quick.weekly)return invalid(el.weekly,c.verifyBuild);
+   save(quick);return;
+  }
   const updated=merge(p,values);
+  if('resistance' in values&&values.resistance!==p.resistance)updated.resistanceReadAt=Date.now();
   if(mode==='profile'){
+   if(updated.paid==='furnace'&&p.paid==='furnace'&&updated.furnace!==p.furnace)return invalid(el.paid,c.verifyBuild);
    if(updated.custom&&updated.customLevel===null&&current(updated,updated.custom)!==null)updated.customLevel=Math.min(30,current(updated,updated.custom)+1);
    if(!Number.isFinite(values.at)||updated.at>Date.now()+60000)return invalid(el.at,c.invalidDate);
    if(updated.paid&&(updated.minutes===null||updated.furnace===null&&updated.paid==='furnace'||

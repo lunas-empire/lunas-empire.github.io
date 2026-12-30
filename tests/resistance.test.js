@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FURNACE,FACTORY,BASE,DIG,ELITES,REPORTS,elite} from '../assets/resistance-data.js';
-import {normalize,factoryRate,actualRate,resistanceAt,minimumFurnace} from '../assets/resistance-profile.js';
+import {normalize,quickProfile,factoryRate,actualRate,resistanceAt,minimumFurnace} from '../assets/resistance-profile.js';
 import {compareReport,combat,risk,ceiling,effective,rally,reportSummary,references,targets,firstTarget,evaluation,timelineTarget} from '../assets/resistance-combat.js';
 import {goalBudget,forecast,immediate,canBuild,cost,comparePlans,factoryChoices,HOUR,DAY} from '../assets/resistance-plan.js';
 
@@ -235,4 +235,36 @@ test('center routes, strings and dynamic views cover all languages without exter
    }
   }
  }
+});
+
+test('quick entry takes a single measurement and preserves paid work, resources and individual rewards',()=>{
+ const p=profile({at,claimed:[5,19],paid:'f0',minutes:37,events:[{kind:'mine',at:at+DAY,level:2}]});
+ const original=JSON.stringify(p);
+ const updated=quickProfile(p,{entry:'furnace',furnace:12,weekly:true},at+HOUR);
+ assert.equal(JSON.stringify(p),original);
+ assert.equal(resistanceAt(updated,at+HOUR),2500);assert.equal(updated.resistance,null);
+ assert.equal(updated.at,p.at);
+ for(const key of ['claimed','events','peers','paid','minutes','coal','coalRate','alloy','alloyRate','factories','discount','highest'])
+  assert.deepEqual(updated[key],p[key],key);
+ const only=quickProfile(normalize({},at),{entry:'resistance',resistance:2250},at+HOUR);
+ assert.equal(only.furnace,null);assert.equal(resistanceAt(only,at+HOUR),2250);
+ assert.equal(resistanceAt(quickProfile(p,{entry:'resistance',resistance:2250},at),at),2250);
+});
+test('a later resistance reading does not lose an expired pass twice or change the resource clock',()=>{
+ const p=profile({passEnd:at+HOUR});
+ assert.equal(resistanceAt(p,at+HOUR),2000);
+ const updated=quickProfile(p,{entry:'resistance',resistance:2000},at+HOUR);
+ assert.equal(resistanceAt(normalize(updated),at+DAY),2000);
+ assert.equal(updated.at,at);
+ assert.equal(resistanceAt(quickProfile(p,{entry:'furnace',furnace:11,weekly:true},at+DAY),at+DAY),2250);
+});
+test('an optional missing enemy reading only supports the selected damage comparison',()=>{
+ const p=profile({selected:20,enemyReadings:{20:4500,19:1,foo:15,0:2000,22:'5000',25:-1}});
+ assert.deepEqual(p.enemyReadings,{19:1,20:4500});
+ const render=(section,selected)=>renderCenter({...p,selected},{lang:'en',section,now:at,stored:true});
+ assert.match(render('elites',20),/Your entry/);assert.match(render('rally',20),/Your entry/);
+ assert.doesNotMatch(render('rally',19),/Your entry/);
+ assert.equal(elite(20),undefined);
+ assert.equal(targets(p,2250,at).rally,19);
+ assert.equal(forecast({...p,alloy:0,events:[{kind:'firstKill',level:20,at:at+HOUR}]},'C').receipts.length,0);
 });

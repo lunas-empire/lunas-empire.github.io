@@ -56,7 +56,12 @@ async function ready(p,k){
 async function go(p,k){
  if(new URL(p.url()).hash!==hash(k)){
   if(await p.locator('[name=rc-nav]').count())await p.selectOption('[name=rc-nav]',k);
-  else if(await p.locator(rc+' a[href="'+hash(k)+'"]').count())await p.click(rc+' a[href="'+hash(k)+'"]');
+  else if(await p.locator(rc+' a[href="'+hash(k)+'"]').count()){
+     const link=p.locator(rc+' .rc-index a[href="'+hash(k)+'"],'+rc+' a.rc-profile[href="'+hash(k)+'"]').first();
+     if(!await link.isVisible()&&['furnace','factory','bases'].includes(k))
+      await p.click('[data-disclosure=rc-buildings] > summary');
+     await link.click();
+   }
   else await p.goto(url+hash(k));
  }
  await ready(p,k);
@@ -106,6 +111,28 @@ async function actions(p){
  await p.click('a[href="#season/resistance"]');
  await ready(p,'progress');await validate(p,'progress');
  assert.equal(await stored(),null);
+ await screen(p,'de-entry-375');
+ assert.equal(await p.locator('.rc-summary input[type=number]:visible').count(),1);
+ await save('quick');assert.equal(await stored(),null);
+ await fill('furnace',31);await save('quick');assert.equal(await stored(),null);
+ await fill('furnace',11);await input('weekly').check();await save('quick');
+ assert.equal((await stored()).furnace,11);
+ assert.equal((await stored()).resistance,null);
+ assert.match(await p.innerText('.rc-lead'),/2\.250/);
+ assert.match(await p.innerText('.rc-results'),/Elite 10/);
+ assert.match(await p.innerText('.rc-results'),/2\.500/);
+ await p.click('[data-rc-level="10"]');await ready(p,'elites');
+ assert.equal(await input('selected').inputValue(),'10');
+ await p.goBack();await ready(p,'progress');
+ await open('quick');await p.click('[data-rc-switch]');
+ assert.equal(await input('furnace').isVisible(),false);
+ await fill('resistance',2250);await p.selectOption('#language','en');
+ await p.waitForFunction(()=>document.documentElement.lang==='en'&&document.querySelector('[data-rc-switch]'));
+ assert.ok(await input('resistance').isVisible());assert.equal(await input('resistance').inputValue(),'2250');
+ await save('quick');assert.equal((await stored()).resistance,2250);
+ await p.reload();await ready(p,'progress');assert.match(await p.innerText('.rc-lead'),/2,250/);
+ await p.selectOption('#language','de');
+ await p.waitForFunction(()=>document.documentElement.lang==='de'&&document.querySelector('.rc-summary'));
  await go(p,'profile');
  await fill('furnace',11);await fill('resistance',2250);
  await p.selectOption('#language','fr');
@@ -113,7 +140,9 @@ async function actions(p){
  assert.equal(await input('resistance').inputValue(),'2250');
  await p.selectOption('#language','de');
  await p.waitForFunction(()=>document.documentElement.lang==='de'&&document.querySelector('.rc-header'));
+ await open('stock');
  for(const [k,v] of Object.entries({coal:97000,coalRate:2736,alloy:0,alloyRate:49680}))await fill(k,v);
+ await open('pass');
  for(const k of ['weekly','instant'])await input(k).check();
  await open('squad');await fill('power',30.96);await input('type').selectOption('airHybrid');
  await open('history');await fill('highest',19);await input('winMode').selectOption('lead');await fill('winEffective',2250);
@@ -141,13 +170,20 @@ async function actions(p){
  assert.ok(await event.locator('[name=level]').evaluate(el=>!el.validity.valid));
  await go(p,'elites');
  await fill('selected',19);await save('elite');
+ await open('damagechosen');
  assert.match(await p.innerText('[data-disclosure=rc-chosen]'),/96%/);
  assert.match(await p.innerText('[data-disclosure=rc-chosen]'),/4%/);
  const mark=p.locator('[data-disclosure=rc-chosen] [data-rc-kill="19"]');
  await mark.check();assert.deepEqual((await stored()).claimed,[19]);
  await p.reload();await ready(p,'elites');assert.ok(await mark.isChecked());
  await mark.uncheck();assert.deepEqual((await stored()).claimed,[]);
- await fill('selected',20);await save('elite');await open('elite19');
+ await fill('selected',20);await save('elite');
+ await fill('enemyVR',4500);await save('enemy');
+ assert.deepEqual((await stored()).enemyReadings,{20:4500});assert.match(await p.innerText('[data-disclosure=rc-chosen]'),/Deine Angabe/);
+ await p.click('[data-disclosure=rc-chosen] a[href$="/rally"]');await ready(p,'rally');
+ assert.match(await p.innerText('.rc-block:first-of-type'),/Deine Angabe/);await p.goBack();await ready(p,'elites');
+ await p.click('[data-rc-clear-reading]');assert.deepEqual((await stored()).enemyReadings,{});
+ await open('elite19');
  await p.click('[data-disclosure=rc-elite19] a[href$="/rally"]');await ready(p,'rally');
  assert.equal(await input('selected').inputValue(),'19');
  await input('size').selectOption('5');await input('leader').selectOption('1');
@@ -174,6 +210,26 @@ async function actions(p){
   await p.click('.local-back[href="#guides/'+id+'"]');
   await p.waitForURL('**/#guides/'+id);
  }
+}
+async function startLayouts(){
+ const p=await setup();
+ await go(p,'progress');
+ for(const [i,lang] of Object.keys(LANGUAGES).entries()){
+  await p.selectOption('#language',lang);
+  await p.waitForFunction(([lang,title])=>document.documentElement.lang===lang&&document.querySelector('.rc-index strong')?.textContent===title,[lang,centerCopy(lang).elites]);
+  for(const [w,h] of [[320,568],[768,1024]]){
+   const theme=(i+Number(w>320))%2?'light':'dark';
+   if(await p.getAttribute('html','data-theme')!==theme)await p.click('#theme-toggle');
+   await p.setViewportSize({width:w,height:h});
+   for(const name of ['furnace','resistance']){
+    if(!await p.isVisible('[name='+name+']'))await p.click('[data-rc-switch]');
+    assert.equal(await p.locator('.rc-summary input[type=number]:visible').count(),1);
+    await validate(p,'progress');
+   }
+  }
+ }
+ assert.equal(await p.evaluate(key=>localStorage.getItem(key),STORAGE_KEY),null);
+ await p.context().close();
 }
 async function layouts(first){
  // WebKit throttles more than 100 History API calls per ten seconds per page.
@@ -231,7 +287,7 @@ try{
  try{
   await actions(p);
   console.log('OK personal storage, rally, events, goals, history, six guide links');
-  if(!process.argv.includes('--quick'))await layouts(p);
+  if(!process.argv.includes('--quick')){await startLayouts();await layouts(p)}
   if(screenshotDir)await capture(p);
   assert.deepEqual(errors,[]);
   console.log('OK',engine,url,BUILD_VERSION_BASE,checks,'layout checks');
