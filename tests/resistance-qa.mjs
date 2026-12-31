@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {resolve,relative} from 'node:path';
+import {publicStagingAsset} from './harbor-staging-assets.mjs';
 import {createPublicServer} from '../scripts/serve.js';
 import {BUILD_VERSION_BASE} from '../assets/config.js';
 import {LANGUAGES} from '../assets/i18n.js';
@@ -39,7 +40,7 @@ async function setup(){
  p.on('response',r=>{if(r.status()>=400)errors.push([r.status(),r.url()])});
  await p.route('**/*',r=>{
   const q=r.request();
-  if(q.method()==='GET'&&q.url().startsWith(url)&&!q.url().includes('/api/'))return r.continue();
+  if(q.method()==='GET'&&q.url().startsWith(url)&&!q.url().includes('/api/'))return publicStagingAsset(r);
   errors.push('blocked '+q.method()+' '+new URL(q.url()).pathname);return r.abort();
  });
  await p.clock.setFixedTime(new Date(fixture.at));
@@ -135,6 +136,12 @@ async function actions(p){
  assert.match(await p.innerText('.rc-results'),/Elite 10/);
  assert.match(await p.innerText('.rc-results'),/2\.500/);
  await screen(p,'de-simple-375');
+ const example=p.locator('[data-disclosure=rc-rallyCase]');
+ assert.equal(await example.evaluate(e=>e.open),false);
+ await open('rallyCase');assert.ok(await example.locator('.rc-report').isVisible());
+ assert.deepEqual(await example.locator('meter').evaluateAll(a=>a.map(x=>x.value)),[1520,865,199,0]);
+ assert.deepEqual((await stored()).claimed,[]);
+ await example.locator(':scope > summary').click();
  await p.click('[data-rc-level="10"]');await ready(p,'elites');
  assert.equal(await input('selected').inputValue(),'10');
  await p.goBack();await ready(p,'progress');
@@ -172,7 +179,10 @@ async function actions(p){
  assert.equal(await input('enemyVR').inputValue(),'');
  await p.goBack();await ready(p,'progress');
  await go(p,'factory');
+ assert.equal(await p.locator('[data-rc-form=works] input:visible').count(),5);
+ assert.equal(await input('targets.3').isVisible(),false);
  for(const [i,lvl] of [16,15,15,12,11].entries())await fill('factories.'+i,lvl);
+ await open('factoryGoals');
  await fill('targets.3',13);await save('works');
  assert.deepEqual((await stored()).factories,[16,15,15,12,11]);
  await open('f3');
@@ -180,10 +190,16 @@ async function actions(p){
  assert.match(out,/103\.012/);assert.match(out,/6\.012/);assert.match(out,/2.*12/);
  const stock=await p.innerText('.rc-block:first-of-type');assert.match(stock,/1\.192\.320/);assert.match(stock,/65\.664/);
  await open('events');
+ await open('factoryGoals');await fill('targets.3',14);
+ await fill('dailyCoal',71);
  await input('kind').selectOption('firstKill');
  const event=p.locator('[data-rc-form=event]');
  await event.locator('[name=at]').fill('2026-12-29T15:00');
  await event.locator('[name=level]').fill('19');await save('event');assert.equal((await stored()).events.length,1);
+ assert.equal(await input('targets.3').inputValue(),'14');
+ assert.equal(await input('dailyCoal').inputValue(),'71');
+ assert.equal((await stored()).targets[3],13);
+ assert.equal((await stored()).dailyCoal,null);
  await open('events');await input('kind').selectOption('firstKill');
  await event.locator('[name=at]').fill('2026-12-29T16:00');await event.locator('[name=level]').fill('19');await save('event');
  assert.equal((await stored()).events.length,1);
@@ -218,7 +234,9 @@ async function actions(p){
  await go(p,'dig');await open('dig1');assert.match(await p.innerText('[data-disclosure=rc-dig1]'),/28%/);
  await input('boss').selectOption('bear');assert.equal((await stored()).boss,'bear');
  await go(p,'furnace');await input('target').selectOption('vr');await fill('goalVR',4050);await save('goal');
- assert.match(await p.innerText('.rc-block:first-of-type'),/Stufe 17/);
+ assert.match(await p.innerText('.rc-block:first-of-type'),/4\.050.*202[67]/s);
+ assert.match(await p.innerText('[data-rc-form=goal]'),/Virusresistenz/);
+ assert.match(await p.innerText('#polar-center'),/Kleinste passende Ofenstufe\s*Stufe 17/);
  await go(p,'bases');await input('target').selectOption('tank');await fill('goalBase',3);await save('bases');assert.equal((await stored()).goalBase,3);
  await go(p,'profile');await open('reset');await p.click('[data-rc-reset]');
  assert.equal(await stored(),null);assert.equal(await input('resistance').inputValue(),'');
@@ -230,6 +248,30 @@ async function actions(p){
   await p.click('.local-back[href="#guides/'+id+'"]');
   await p.waitForURL('**/#guides/'+id);
  }
+}
+async function paymentAndRewards(){
+ const p=await setup();
+ try{
+  const read=()=>p.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORAGE_KEY);
+  const set=profile=>p.evaluate(([key,profile])=>localStorage.setItem(key,JSON.stringify(profile)),[STORAGE_KEY,profile]);
+  for(const [paid,section,field,level] of [['f3','factory','factories.3',13],['f4','factory','factories.4',12],['air','bases','bases.0',2]]){
+   await go(p,'progress');
+   const original={...fixture,paid,minutes:120,furnace:30,bases:[1,0,0],target:'air',goalBase:4,factories:[16,15,15,12,11],targets:[]};
+   await set(original);await go(p,section);
+   const input=p.locator('#polar-center [name="'+field+'"]');
+   await input.fill(String(level));
+   await p.click('[data-rc-form] .rc-save');
+   assert.ok(await input.evaluate(e=>e.validity.customError));
+   assert.deepEqual(await read(),original);
+  }
+  await set({at:fixture.at,furnace:11,weekly:true,selected:19});
+  await go(p,'elites');
+  await p.check('[data-disclosure=rc-chosen] [data-rc-kill="19"]');
+  await go(p,'progress');await p.reload();await ready(p,'progress');
+  assert.equal(await p.locator('.rc-results [data-rc-level="20"]').count(),1);
+  assert.deepEqual((await read()).claimed,[19]);
+  assert.equal((await read()).winMode,'');
+ }finally{await p.context().close()}
 }
 async function startLayouts(){
  const p=await setup();
@@ -305,7 +347,7 @@ async function capture(p){
 try{
  const p=await setup();
  try{
-  await actions(p);
+  await actions(p);await paymentAndRewards();
   console.log('OK personal storage, rally, events, goals, history, six guide links');
   if(!process.argv.includes('--quick')){await startLayouts();await layouts(p)}
   if(screenshotDir)await capture(p);

@@ -268,3 +268,62 @@ test('an optional missing enemy reading only supports the selected damage compar
  assert.equal(targets(p,2250,at).rally,19);
  assert.equal(forecast({...p,alloy:0,events:[{kind:'firstKill',level:20,at:at+HOUR}]},'C').receipts.length,0);
 });
+
+test('individual first kills advance the suggested level without filling gaps or attributing a solo win',()=>{
+ const p=profile({highest:null,winMode:'',power:null,claimed:[19]});
+ assert.equal(firstTarget(p),20);
+ const t=targets(p,2250,at);
+ assert.equal(t.highest,19);assert.equal(t.solo,null);
+ assert.deepEqual(p.claimed,[19]);
+ const html=renderCenter(p,{lang:'de',section:'progress',stored:true,now:at});
+ assert.match(html,/data-rc-level="20"/);assert.match(html,/Gegnerwert eingeben/);
+ assert.equal(firstTarget({...p,claimed:[]}),1);
+ const later={...p,highest:11,winMode:'solo'};
+ assert.equal(firstTarget(later),20);
+ assert.doesNotMatch(renderCenter(later,{lang:'de',section:'progress',stored:true,now:at}),/Stufe 19 · Solo/);
+ assert.equal(firstTarget({...p,claimed:[999]}),null);
+});
+
+test('quick results link a matching RZSN rally as an example, never as a personal win',()=>{
+ const p=normalize({furnace:11,weekly:true},at);
+ const html=q=>renderCenter(q,{lang:'de',section:'progress',stored:true,now:at});
+ assert.match(html(p),/Rally-Beispiel/);
+ assert.match(html(p),/Elite 10/);
+ assert.match(html(p),/data-rc-level="19"/);
+ assert.doesNotMatch(html(p),/Schon mit Rally besiegt|Rally-Ziel/);
+ assert.doesNotMatch(html({...p,weekly:false}),/Rally-Beispiel/);
+ assert.doesNotMatch(html({...p,claimed:[19]}),/Rally-Beispiel/);
+ assert.equal(targets(p,2250,at).rally,null);
+});
+
+test('returning after a pass ends re-evaluates goals and offers from the same resource clock',()=>{
+ const p=profile({passEnd:at+HOUR,target:'vr',goalVR:2250,alloy:0,targets:[16,15,15,12,12]});
+ const before=forecast(p),now=at+2*HOUR,all=comparePlans(p,now);
+ assert.equal(before.target,before.initial);
+ for(const plan of all){
+  assert.equal(plan.initial.at,at);
+  assert.equal(plan.initial.resistance,2000);
+  assert.equal(plan.target.furnace,12);
+  assert.equal(plan.target.at,at+HOUR+Math.ceil((369278-49680)*HOUR/41760));
+  assert.equal(goalBudget(p,plan).alloy,369278);
+  assert.equal(plan.trace.some(s=>s.bill.job==='f4'),false);
+ }
+ assert.equal(factoryChoices(p,all[0]).some(x=>x.job==='f4'),false);
+ const page=renderCenter(p,{stored:true,lang:'de',now,section:'factory'});
+ assert.doesNotMatch(page,/data-disclosure="rc-f4"/);
+ const level=renderCenter(p,{stored:true,lang:'de',now,section:'furnace'});
+ assert.match(level,/Kleinste passende Ofenstufe[^]*?Stufe 12/);
+ assert.equal(resistanceAt(p,at),2250);
+ assert.equal(p.at,at);
+});
+
+test('the 24-hour factory estimate includes only hours covered by the pass',()=>{
+ const p=profile({passEnd:at+HOUR,alloy:0});
+ const html=q=>renderCenter(q,{lang:'de',section:'factory',now:at,stored:true});
+ assert.match(html(p),/1\.010\.160/); // 49,680 + 23 × 41,760
+ assert.match(html({...p,renew:true}),/1\.192\.320/);
+ const weekly=factoryChoices(p).find(x=>x.job==='f4');
+ assert.equal(weekly.dailyGain,720);
+ assert.equal(factoryChoices({...p,renew:true}).find(x=>x.job==='f4').dailyGain,17280);
+ assert.match(html({...p,factories:[30,30,30,30,30]}),/Höchste Stufe erreicht/);
+});

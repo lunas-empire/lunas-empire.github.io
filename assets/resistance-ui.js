@@ -4,7 +4,7 @@ import { centerCopy } from './resistance-copy.js';
 import { FURNACE,FACTORY,BASE,ELITES,DIG,COUNTERS,elite } from './resistance-data.js';
 import { STORAGE_KEY,BASES,TYPES,MODES,JOBS,INCOME,normalize,quickProfile,factoryRate,actualRate,resistanceAt,passActive,minimumFurnace } from './resistance-profile.js';
 import { combat,evaluation,targets,firstTarget,nextEnemy,rally,reportSummary,compareReport,references,timelineTarget,ceiling } from './resistance-combat.js';
-import { comparePlans,immediate,factoryChoices,cost,current,canBuild,tableFor,goalBudget } from './resistance-plan.js';
+import { comparePlans,immediate,factoryChoices,cost,current,canBuild,tableFor,goalBudget,dailyOutput } from './resistance-plan.js';
 
 const art={elites:21,rally:6,dig:28,furnace:27,factory:29,bases:22};
 const sections=['progress','elites','rally','dig','furnace','factory','bases'];
@@ -44,12 +44,12 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  const eta=ms=>!Number.isFinite(ms)?c.unknown:date(ms)+'<small>'+(ms>now?duration(ms-now):c.checkNow)+'</small>';
  const baseName=k=>c[k]+' · '+c.base;
  const label=k=>/^f[0-4]$/.test(k)?(k==='f4'?two(c.factoryName,c.weekly):c.factoryName+' '+fmt(+k[1]+1)):BASES.includes(k)?baseName(k):c[k];
- const field=(key,title,max=1e12,min=0,step=1,value=valueAt(p,key))=>`<label>${title}<input type="number" inputmode="${step===1?'numeric':'decimal'}" name="${key}" min="${min}" max="${max}" step="${step}" value="${value??''}"></label>`;
+ const field=(key,title,max=1e12,min=0,step=1,value=valueAt(p,key),placeholder=null)=>`<label>${title}<input type="number" inputmode="${step===1?'numeric':'decimal'}" name="${key}" min="${min}" max="${max}" step="${step}" value="${value??''}"${placeholder===null?'':' placeholder="'+fmt(placeholder)+'"'}></label>`;
  const stamp=(key,title,value,required=false)=>`<label class="rc-time">${title}<input type="datetime-local" placeholder="${localISO(now)}" name="${key}" value="${localISO(value)}" ${required?'required':''} min="2000-01-01T00:00" max="2099-12-31T23:59"></label>`;
  const select=(key,title,keys,get=k=>c[k],selected=valueAt(p,key),nullable=false)=>`<label>${title}<select name="${key}">${nullable?option('','—',selected):''}${keys.map(k=>option(k,get(k),selected)).join('')}</select></label>`;
  const squad=(prefix='')=>grid(field(prefix+'power',c.power+' (M)',1e6,.001,'any'),select(prefix+'type',c.squad,TYPES,undefined,undefined,true),
   field(prefix+'tier',c.tier,99,1),field(prefix+'troops',c.troops,1e7,1));
- const all=comparePlans(p),plan=all.find(s=>s.model===model)??all[0];
+ const all=comparePlans(p,now),plan=all.find(s=>s.model===model)??all[0];
  const vr=resistanceAt(p,now),groupNow=rally(p,now);
  const reached=s=>s.target===s.initial&&(p.target!=='vr'||vr>=p.goalVR);
  const completion=s=>reached(s)?c.achieved:s.target===s.initial?c.checkNow:eta(s.target?.at);
@@ -58,10 +58,15 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  // Personal readings can show damage for one missing target, never rewards or global recommendations.
  const enemy=elite(enemyId)??(p.enemyReadings[enemyId]?{level:enemyId,required:p.enemyReadings[enemyId],evidence:'ownReading'}:null);
  const outcome=evaluation(p,enemy,vr,groupNow);
- const summary=reportSummary(references('elite',19,'rally')[0]);
+ const reference=references('elite',19,'rally').find(r=>r.won);
+ const summary=reportSummary(reference);
+ const bestWin=personal.highest&&[c.highest,lv(personal.highest)+(p.highest===personal.highest&&p.winMode?' · '+c[p.winMode]:'')];
  const pass=passActive(p,now);
  const newVR=p.furnace!==null&&p.furnace<30?resistanceAt(p,Math.max(now,plan.steps[1]?.at??0),p.furnace+1):null;
- const goalName=p.target==='vr'?two(c.resistance,fmt(p.goalVR)):p.target==='furnace'?two(c.furnace,lv(p.goal??(p.furnace===null?null:Math.min(30,p.furnace+1)))):two(baseName(p.target),lv(p.goalBase??1));
+ const defaultGoal=p.furnace===null?null:Math.min(30,p.furnace+1);
+ const goalName=p.target==='vr'?two(c.resistance,fmt(p.goalVR)):p.target==='furnace'?two(c.furnace,lv(p.goal??defaultGoal)):two(baseName(p.target),lv(p.goalBase??1));
+ const needStock=p.alloy===null||(section==='factory'||BASES.includes(p.target))&&p.coal===null;
+ const goalEstimate=!plan.target&&needStock?c.notSet:completion(plan);
  const active=stored&&(p.resistance!==null||p.furnace!==null);
  const personalRecord=()=>p.highest?group('personal',two(c.history,lv(p.highest)),list([
    [c.mode,c[p.winMode]||c.unknown],[c.resistance,fmt(p.winResistance)],[c.effective,fmt(p.winEffective)],
@@ -91,16 +96,19 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   const next=personal.next;
   const picked=personal.rally??personal.ambitious;
   const attempt=personal.rally?c.rallyTarget:c.ambitious;
+  const example=reference&&vr===reference.effective&&!picked&&!personal.highest?
+   group('rallyCase',two(c.rallyExample,c.elite+' '+fmt(reference.level)),report()+
+    row('rally',c.rally,c.elite+' '+fmt(reference.level),reference.level)):'';
   const results=active?`<div class="rc-results">${
    full?row('elites',c.full,c.elite+' '+fmt(full),full):
    row('elites',c.elite+' '+fmt(ELITES[0].level),c.missing+' · '+fmt(ELITES[0].required-vr),ELITES[0].level)
   }${picked&&picked>full?row('rally',attempt,c.elite+' '+fmt(picked),picked):''}${
-   p.highest&&next?row('elites',c.nextKill,lv(next)+(elite(next)?'':'<small>'+(p.enemyReadings[next]?c.ownReading:c.addEnemyReading)+'</small>'),next):''
+   personal.highest&&next?row('elites',c.nextKill,lv(next)+(elite(next)?'':'<small>'+(p.enemyReadings[next]?c.ownReading:c.addEnemyReading)+'</small>'),next):''
   }${p.furnace===30?row('bases',c.furnace,c.finished):newVR!==null&&(!byVR||newVR>=vr)?
    row('furnace',c.furnace+' '+fmt(p.furnace+1),fmt(newVR)+' '+c.resistance):''}</div>`+
-   (full?info(c.quickNote):''):'';
+   (full?info(c.quickNote):'')+example:'';
   const details=active?list([
-   p.highest&&[c.highest,lv(p.highest)+(p.winMode?' · '+c[p.winMode]:'')],
+   bestWin,
    p.furnace!==null&&[c.nextUpgrade,reached(plan)?c.achieved:goalName],
    !reached(plan)&&plan.target&&[c.finish,completion(plan)],
    [c.measured,date(p.at)]
@@ -114,7 +122,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   const stock=grid(field('alloy',c.alloy),field('coal',c.coal),field('alloyRate',c.alloy+' / h',1e9,0,'any'),field('coalRate',c.coal+' / h',1e9,0,'any'))+
    stamp('at',c.measured,p.at,true)+info(c.reading)+`<button type="button" class="rc-minor" data-rc-now>${c.now}</button>`;
   const goals=select('target',c.goal,['furnace','vr',...BASES],k=>k==='vr'?c.resistance:label(k))+grid(
-   field('goal',c.furnace,30,1),field('goalVR',c.resistance,1e6,1),field('goalBase',c.base,30,1));
+   field('goal',c.furnaceLevel,30,1,1,p.goal,defaultGoal),field('goalVR',c.resistance,1e6,1),field('goalBase',c.base,30,1));
   const options=check('instant',c.instant,p.instant)+stamp('passEnd',c.expires,p.passEnd)+check('renew',c.renew,p.renew)+check('seasonPass',c.seasonPass,p.seasonPass)+
    grid(field('discount',c.discount+' (%)',100,0,'any'),field('coalUse',c.consumption+' / h',1e9,0,'any'))+info(c.net)+info(c.rateNote);
   const build=grid(select('paid',c.paid,JOBS,label,undefined,true),field('minutes',c.remainingMinutes,1e6))+
@@ -165,7 +173,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  function elites(){
   const recommendation=list([[c.full,lv(personal.full)],personal.solo&&[c.soloCheck,lv(personal.solo)],
    personal.rally&&[c.rallyTarget,lv(personal.rally)],personal.ambitious&&[c.ambitious,lv(personal.ambitious)],
-   personal.next&&[c.nextKill,lv(personal.next)],p.highest&&[c.highest,two(lv(p.highest),c[p.winMode]||c.unknown)]]);
+   personal.next&&[c.nextKill,lv(personal.next)],bestWin]);
   const rows=ELITES.filter(e=>{
    const r=evaluation(p,e,vr,groupNow);
    return filter==='all'||filter==='solo'&&r.soloFit||filter==='lead'&&r.lead||filter==='join'&&r.join||
@@ -188,7 +196,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
    info(c.modelNote)+info(c.floor)+info(c.penalty)+list([[c.threshold,fmt(ceiling(vr))]])+info(c.fourNote));
  }
  function report(){
-  const r=references('elite',19,'rally')[0];
+  const r=reference;
   const cmp=compareReport(groupNow,enemy,r);
   const related=!cmp?'':list([[c.usable,c[cmp.complete?'match':'limited']],
     [c.power,cmp.power.map(fmt).join(' – ')+' M'],[c.troops,cmp.troops.map(fmt).join(' – ')]]);
@@ -222,7 +230,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   return basics+form('rally',editor,c.calculate)+
    (groupNow.length>1?block(c.effective,cap+info(c.leaderNote)+info(c.reserveNote)):'')+
    group('help',c.rallyHelp,(groupNow.length===1?info(c.leaderNote):'')+info(c.startNote)+info(c.joinNote)+info(c.firstNote)+info(c.penalty)+info(c.resend))+
-   group('example',c.battles+' · '+lv(19),report(),enemyId===19)+explain();
+   (reference?group('example',c.battles+' · '+lv(reference.level),report(),enemyId===reference.level):'')+explain();
  }
  function dig(){
   const [type,against]=COUNTERS[p.boss];
@@ -244,7 +252,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   const atLevel=plan.trace.find(step=>step.bill.job===job&&step.bill.level===b.level);
   return list([[two(label(job),lv(b.level)),b.paid?c.paid:price(b)],
    b.coal>0&&b.missingCoal!==null&&[c.missing+' · '+c.coal,fmt(b.missingCoal)],b.alloy>0&&b.missingAlloy!==null&&[c.missing+' · '+c.alloy,fmt(b.missingAlloy)],
-   b.bottleneck&&b.bottleneck!=='unknown'&&[c.bottleneck,c[b.bottleneck]],[c.time,duration(b.duration)],atLevel&&[c.finish,eta(atLevel.at)]]);
+   b.coal>0&&b.alloy>0&&b.bottleneck&&b.bottleneck!=='unknown'&&[c.bottleneck,c[b.bottleneck]],[c.time,duration(b.duration)],atLevel&&[c.finish,eta(atLevel.at)]]);
  }
  function models(){
   const base=all[0].target;
@@ -286,11 +294,13 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   }).join('')||info(c.unknown));
  }
  function furnace(){
-  const minimum=plan.steps.find(s=>s.resistance>=p.goalVR)?.furnace??minimumFurnace(p.goalVR,pass&&(!p.passEnd||p.renew));
-  return block(c.nextUpgrade,list([newVR!==null&&[c.nextVR,fmt(newVR)],
-   p.target==='vr'&&p.goalVR!==null&&[c.minimum,lv(minimum)]])+next('furnace')+(p.furnace===0?info(c.disputed):''))+
+  const withPass=plan.target?passActive(p,Math.max(now,plan.target.at)):pass&&(!p.passEnd||p.renew);
+  const minimum=minimumFurnace(p.goalVR,withPass);
+  const separateGoal=p.target!=='furnace'||(p.goal!==null&&p.goal!==defaultGoal);
+  const goal=separateGoal?block(c.goal,list([[goalName,goalEstimate],p.target==='vr'&&p.goalVR!==null&&[c.minimum,lv(minimum)]])):'';
+  return goal+block(c.nextUpgrade,list([newVR!==null&&[c.nextVR,fmt(newVR)]])+next('furnace')+(p.furnace===0?info(c.disputed):''))+
    form('goal',select('target',c.goal,['furnace','vr',...BASES],k=>k==='vr'?c.resistance:label(k))+
-    grid(field('goal',c.furnace,30,1),field('goalVR',c.resistance,1e6,1),field('goalBase',c.base,30,1)),c.calculate)+models()+road()+
+    grid(field('goal',c.furnaceLevel,30,1,1,p.goal,defaultGoal),field('goalVR',c.resistance,1e6,1),field('goalBase',c.base,30,1)),c.calculate)+models()+road()+
    levelList('furnace')+explain()+routeLink('factory',c.factory);
  }
  function extraIncome(){
@@ -305,20 +315,22 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  function factory(){
   const choices=factoryChoices(p,all[0]),pick=choices.find(ch=>ch.at!==null);
   const stock=actualRate(p,now);
-  const row=i=>grid(field('factories.'+i,label('f'+i),30),field('targets.'+i,c.goal,30));
+  const inputs=key=>grid(...p[key].map((level,i)=>field(key+'.'+i,label('f'+i),30,0,1,level||null,0)));
+  const planned=p.targets.filter((level,i)=>level>p.factories[i]).length;
   const options=choices.map(x=>group(x.job,two(label(x.job),lv(x.level)),list([
    [c.afterDiscount,x.paid?c.paid:price(x)],[c.missing+' · '+c.coal,fmt(x.missingCoal)],[c.wait,duration(x.wait)],
-   [c.finish,eta(x.at)],[c.alloy+' / h','+'+fmt(x.gain)],[c.alloy+' / '+c.day,'+'+fmt(24*x.gain)],
+   [c.finish,eta(x.at)],[c.alloy+' / h','+'+fmt(x.gain)],[c.alloy+' / '+c.day,x.dailyGain===null?'—':'+'+fmt(x.dailyGain)],
    [x.saved<0?c.later:c.earlier,x.saved===0?'0':x.saved===null?'—':duration(Math.abs(x.saved))],
    x.unlock&&[c.unlock,label('f'+(x.i+1))]])+(x.level===17?info(c.disputed):''),x===pick));
   const recorded=p.alloyRate!==null||p.factories.some(Boolean);
   return (recorded||p.coalRate!==null?block(c.production,list([
-    recorded&&[c.alloy+' / h',fmt(stock)],recorded&&[c.alloy+' / '+c.day,fmt(stock*24)],
+    recorded&&[c.alloy+' / h',fmt(stock)],recorded&&[c.alloy+' / '+c.day,fmt(dailyOutput(p,now))],
     p.coalRate!==null&&[c.coal+' / h',fmt(p.coalRate)],p.coalRate!==null&&[c.coal+' / '+c.day,fmt(p.coalRate*24)],
     p.factories.some(Boolean)&&stock!==factoryRate(p,now)&&[c.factoryName+' / h',fmt(factoryRate(p,now))],
     pick&&[c.nextUpgrade,two(label(pick.job),lv(pick.level))]])):info(c.unlockNote))+
-    form('works',p.factories.map((_,i)=>row(i)).join('')+(recorded||p.coalRate!==null?info(c.unlockNote):''),c.calculate)+
-    heading(c.nextUpgrade)+options.join('')+extraIncome()+models()+
+    form('works',inputs('factories')+group('factoryGoals',planned?two(c.factoryGoals,fmt(planned)):c.factoryGoals,inputs('targets'))+
+      (recorded||p.coalRate!==null?info(c.unlockNote):''),c.calculate)+
+    heading(c.nextUpgrade)+(options.join('')||info(c.finished))+extraIncome()+models()+
     group('jobs',c.timepoint,plan.trace.filter(step=>step.bill.job.startsWith('f')&&step.bill.job!=='furnace')
      .map(s=>list([[two(label(s.bill.job),lv(s.bill.level)),eta(s.at)],[c.alloy+' / h',fmt(s.rate)]])).join('')||info(c.empty))+
     levelList('f0');
@@ -327,7 +339,8 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
   const job=BASES.includes(p.target)?p.target:'air';
   const step=p.furnace===30?plan.initial:plan.steps.find(s=>s.furnace===30);
   const level=p.goalBase||1;
-  return block(c.unlock,list([[c.furnaceLevel,step&&p.furnace!==30?two(lv(30),eta(step.at)):lv(30)],[two(label(job),lv(level)),pct(BASE[level].bonus)]]))+
+  return block(c.unlock,list([[c.furnaceLevel,step&&p.furnace!==30?two(lv(30),eta(step.at)):lv(30)],[two(label(job),lv(level)),pct(BASE[level].bonus)]])+
+   (BASES.includes(p.target)?list([[c.finish,goalEstimate]]):''))+
    form('bases',select('target',c.goal,BASES,label,job)+grid(field('goalBase',c.base,30,1,1,level),
     ...BASES.map((k,i)=>field('bases.'+i,label(k),30))),c.calculate)+
    (BASES.includes(p.target)?models()+(reached(plan)?'':next(job))+group('basePath',c.milestones,plan.trace.filter(s=>s.bill.job===job)
@@ -342,7 +355,7 @@ export function renderCenter(p,{lang,section,now=Date.now(),filter='all',model='
  return `<div class="rc-header"><h1 tabindex="-1">${onMain?title:c[section]}</h1>${go}</div>
   <div role="status" data-error="${failed}" aria-live="polite" tabindex="-1">${failed?c.memory:saved?c.saved:''}</div>`+
   (p.weekly&&!pass?info(c.expired):pass&&(!p.passEnd||p.renew)&&section==='profile'?info(c.passNote):'')+
-  (!onMain&&section!=='profile'?(vr===null?routeLink('progress',c.notSet):routeLink('profile',two(c.profile,fmt(vr)+' '+c.resistance))):'')+
+  (!onMain&&section!=='profile'?(vr===null?routeLink('progress',c.notSet):routeLink('profile',two(needStock&&['furnace','factory','bases'].includes(section)?c.otherValues:c.profile,fmt(vr)+' '+c.resistance))):'')+
   method();
 }
 
@@ -431,15 +444,19 @@ export function mountCenter(root,{lang,storage,storageFailed,section,visit,draft
   }
   controls();
  }
- function draw(saved=false,anchor=null){
+ function draw(saved=false,anchor=null,submitted=''){
   const key=anchor?.name||'',kill=anchor?.dataset.rcKill;
   const old=anchor?.getBoundingClientRect().top;
-  const snapshot=anchor?root.readDraft():null;
+  // Factory levels, daily income and single events are independent forms.
+  // Saving one must neither save nor discard a draft in either of the others.
+  const snapshot=anchor?root.readDraft():saved&&section==='factory'?
+   root.readDraft().filter(([key])=>key!==submitted):null;
   const keep=[...root.querySelectorAll('details[open]')].map(e=>e.dataset.disclosure);
   const scope=anchor?.closest('details')?.dataset.disclosure;
   root.innerHTML=renderCenter(p,{lang,section,filter,model,stored,saved,failed:storageFailed()});
   root.removeAttribute('aria-busy');
   if(anchor)for(const d of root.querySelectorAll('details'))d.open=keep.includes(d.dataset.disclosure);
+  if(saved&&section==='factory'&&keep.includes('rc-events'))root.querySelector('[data-disclosure=rc-events]').open=true;
   applyDraft(snapshot);
   const matches=kill?[...root.querySelectorAll('[data-rc-kill]')].filter(e=>e.dataset.rcKill===kill):[];
   const target=kill?matches.find(e=>e.closest('details')?.dataset.disclosure===scope):
@@ -456,8 +473,8 @@ export function mountCenter(root,{lang,storage,storageFailed,section,visit,draft
  root.addEventListener('invalid',event=>{
   for(let d=event.target.closest('details');d;d=d.parentElement.closest('details'))d.open=true;
  },true);
- const save=(value,anchor=null)=>{
-  p=value;stored=true;storage.set(STORAGE_KEY,p);draw(true,anchor);
+ const save=(value,anchor=null,submitted)=>{
+  p=value;stored=true;storage.set(STORAGE_KEY,p);draw(true,anchor,submitted);
  };
  const invalid=(field,msg)=>{
   field.setCustomValidity(msg);
@@ -520,7 +537,7 @@ export function mountCenter(root,{lang,storage,storageFailed,section,visit,draft
    if(!values.level&&!values.coal&&!values.alloy)return invalid(el.coal,c.positive);
    if(p.events.length>=100)return invalid(el.at,c.limit);
    model='C';storage.set(STORAGE_KEY+'-view',{filter,model});
-   save(normalize({...p,events:[...p.events,values]}));return;
+   save(normalize({...p,events:[...p.events,values]}),null,mode);return;
   }
   if(mode==='enemy'){
    const level=Number(f.querySelector('[name=enemyVR]').dataset.level);
@@ -537,8 +554,13 @@ export function mountCenter(root,{lang,storage,storageFailed,section,visit,draft
   }
   const updated=merge(p,values);
   if('resistance' in values&&values.resistance!==p.resistance)updated.resistanceReadAt=Date.now();
+  // A payment belongs to one specific next level. Editing a current level
+  // must never silently give the following upgrade the same payment.
+  if(p.paid&&updated.paid===p.paid&&current(p,p.paid)!==current(updated,p.paid)){
+   const key=p.paid==='furnace'?'paid':BASES.includes(p.paid)?'bases.'+BASES.indexOf(p.paid):'factories.'+p.paid[1];
+   return invalid(el.namedItem(key),c.verifyBuild);
+  }
   if(mode==='profile'){
-   if(updated.paid==='furnace'&&p.paid==='furnace'&&updated.furnace!==p.furnace)return invalid(el.paid,c.verifyBuild);
    if(updated.custom&&updated.customLevel===null&&current(updated,updated.custom)!==null)updated.customLevel=Math.min(30,current(updated,updated.custom)+1);
    if(!Number.isFinite(values.at)||updated.at>Date.now()+60000)return invalid(el.at,c.invalidDate);
    if(updated.paid&&(updated.minutes===null||updated.furnace===null&&updated.paid==='furnace'||
@@ -554,7 +576,7 @@ export function mountCenter(root,{lang,storage,storageFailed,section,visit,draft
   }
   if(mode==='daily')model='C';
   storage.set(STORAGE_KEY+'-view',{model,filter});
-  save(updated);
+  save(updated,null,mode);
   if(mode==='profile'&&visit)visit(path('progress'));
  });
  draw();

@@ -43,10 +43,12 @@ export function reportSummary(report){
 export function references(kind,level,mode){
  return REPORTS.filter(r=>r.verified&&r.season===2&&r.kind===kind&&r.level===level&&(!mode||r.mode===mode));
 }
+// A claimed reward confirms only its own level. Keep the separately reported
+// battle mode and all unmarked rewards independent of this display value.
+const highestDefeated=p=>p.claimed.reduce((n,level)=>Math.max(n,level),p.highest||0)||null;
 export function firstTarget(p){
- let no=(p.highest||0)+1;
- while(p.claimed.includes(no))no++;
- return no<=999?no:null;
+ const highest=highestDefeated(p)??0;
+ return highest<999?highest+1:null;
 }
 // A reference point for comparison, never a conversion of squad power to losses.
 // Count known observations, not implied participation of the remaining reservists.
@@ -98,7 +100,7 @@ export function targets(p,vr,at){
  const attempt=available.at(-1)?.level??null;
  const best=Math.max(repeat?.level??0,conservative?.level??0)||null;
  return {full,solo,rally:best,ambitious:attempt&&attempt>(best||0)?attempt:null,
-  next:firstTarget(p),highest:p.highest,ceiling:ceiling(vr)};
+  next:firstTarget(p),highest:highestDefeated(p),ceiling:ceiling(vr)};
 }
 export function timelineTarget(steps,required,threshold=100){
  if(!required)return null;

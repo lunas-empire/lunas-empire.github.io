@@ -3,6 +3,14 @@ import {BASES,actualRate,output,passActive,resistanceAt,minimumFurnace} from './
 
 export const HOUR=3600000,DAY=24*HOUR;
 const MAX_TIME=Date.UTC(2100,0,1);
+function passHours(p,from){
+ if(!passActive(p,from))return 0;
+ return p.renew||p.passEnd===null?24:Math.min(24,(p.passEnd-from)/HOUR);
+}
+export function dailyOutput(p,from){
+ const hours=passHours(p,from);
+ return actualRate(p,from)*hours+actualRate(p,from+DAY)*(24-hours);
+}
 const factory=job=>/^f[0-4]$/.test(job);
 export const tableFor=job=>factory(job)?FACTORY:job==='furnace'?FURNACE:BASE;
 export const current=(p,job)=>factory(job)?p.factories[+job[1]]:job==='furnace'?p.furnace:p.bases[BASES.indexOf(job)];
@@ -52,14 +60,14 @@ export function goalReached(p,s){
  if(BASES.includes(p.target))return s.furnace===30&&s.bases[BASES.indexOf(p.target)]>=(p.goalBase??1);
  return p.furnace!==null&&s.furnace>=(p.goal??Math.min(30,p.furnace+1));
 }
-function jobsFor(p,state,model,time){
+function jobsFor(p,state,model,time,asOf){
  const jobs=[];
  if(model!=='A'){
   for(let i=0;i<5;i++){
    const job='f'+i;
    if(p.targets[i]<=state.factories[i]||!canBuild({...p,...state},job,time))continue;
    const bill=cost(p,job,state.factories[i]+1);
-   if(i===4&&!passActive(p,time+bill.duration))continue;
+   if(i===4&&!passActive(p,Math.max(time,asOf)+bill.duration))continue;
    jobs.push(bill);
   }
   jobs.sort((a,b)=>a.coal-b.coal||a.job.localeCompare(b.job));
@@ -75,7 +83,7 @@ function jobsFor(p,state,model,time){
 // Time advances from one saved resource observation. Never write the simulated state
 // back into that observation. All builds use one slot. Pass loss and income still
 // take effect during construction. A started upgrade has already been paid for.
-export function forecast(p,model='A'){
+export function forecast(p,model='A',asOf=p.at){
  let time=p.at,alloy=p.alloy,coal=p.coal,rate=actualRate(p,time);
  let coalRate=(p.coalRate??0)-(p.coalUse??0),hadPass=passActive(p,time);
  const trace=[],receipts=[],used=new Set(p.claimed);
@@ -87,7 +95,9 @@ export function forecast(p,model='A'){
  let reason='';
  if(p.paid&&(!building||building.duration===null||!canBuild(p,p.paid,time)))reason='invalidBuild';
  if(building)building={...building,start:time,finish:time+building.duration};
- const read=()=>({at:time,coal,alloy,rate,coalRate,resistance:resistanceAt(p,time,state.furnace),
+ // A historical pass can produce resources up to its actual expiry. It cannot
+ // satisfy a resistance goal at the time the member returns to the planner.
+ const read=()=>({at:time,coal,alloy,rate,coalRate,resistance:resistanceAt(p,Math.max(time,asOf),state.furnace),
    furnace:state.furnace,factories:state.factories.slice(),bases:state.bases.slice()});
  const initial=read();
  const credit=(c,a)=>{
@@ -147,7 +157,7 @@ export function forecast(p,model='A'){
  while(!reason&&iterations++<20000){
   if(building?.finish===time)complete();
   receive();
-  const picks=building?[]:jobsFor(p,state,model,time);
+  const picks=building?[]:jobsFor(p,state,model,time,asOf);
   if(!building&&!picks.length)break;
   const passEnd=hadPass&&!p.renew&&p.passEnd>time?p.passEnd:Infinity;
   const pending=events.find(e=>e.at>time)?.at??Infinity;
@@ -174,16 +184,16 @@ export function forecast(p,model='A'){
  if(iterations>=20000)reason='horizon';
  const steps=[initial,...trace.filter(s=>s.bill.job==='furnace')];
  const target=[initial,...trace].find(s=>goalReached(p,s))??null;
- return {model,initial,trace,steps,receipts,target,reason:target?'':reason||'unknown'};
+ return {model,asOf,initial,trace,steps,receipts,target,reason:target?'':reason||'unknown'};
 }
-export function comparePlans(p){
- return ['A','B','C'].map(model=>forecast(p,model));
+export function comparePlans(p,asOf=p.at){
+ return ['A','B','C'].map(model=>forecast(p,model,asOf));
 }
 // Sum direct goal costs at the saved reading. Side projects count only when
 // actually scheduled before the selected target in this model.
 export function goalBudget(p,simulation){
  const base=BASES.includes(p.target);
- const goal=p.target==='vr'?simulation.target?.furnace??minimumFurnace(p.goalVR,passActive(p,p.at)):
+ const goal=p.target==='vr'?simulation.target?.furnace??minimumFurnace(p.goalVR,passActive(p,simulation.asOf)):
   base?30:p.goal??Math.min(30,p.furnace+1);
  if(goal===null||p.furnace===null)return null;
  const bills=[];
@@ -208,15 +218,17 @@ export function factoryChoices(p,baseline=forecast(p,'A')){
  const choices=[];
  for(let i=0;i<5;i++){
   const job='f'+i;
-  if(!canBuild(p,job,p.at))continue;
+  if(!canBuild(p,job,baseline.asOf))continue;
   const bill=immediate(p,job);
   const unlock=i<3&&bill.level===15&&p.factories[i+1]===0;
   const targets=p.factories.slice();targets[i]++;
-  const scenario=forecast({...p,targets},'B');
+  const scenario=forecast({...p,targets},'B',baseline.asOf);
   const step=scenario.trace.find(s=>s.bill.job===job);
-  const gain=output(bill.level)-output(bill.level-1);
+  const hours=i!==4?24:step?passHours(p,Math.max(step.at,baseline.asOf)):null;
+  const gain=hours===0?0:output(bill.level)-output(bill.level-1);
+  const dailyGain=hours===null?null:hours*gain;
   const saved=baseline.target&&scenario.target?baseline.target.at-scenario.target.at:null;
-  choices.push({...bill,i,gain,unlock,at:step?.at??null,saved});
+  choices.push({...bill,i,gain,dailyGain,unlock,at:step?.at??null,saved});
  }
  return choices.sort((a,b)=>Number(b.paid||false)-Number(a.paid||false)||
    Number(b.at!==null)-Number(a.at!==null)||Number(b.unlock)-Number(a.unlock)||
