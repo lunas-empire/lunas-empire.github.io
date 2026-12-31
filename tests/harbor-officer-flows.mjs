@@ -9,7 +9,9 @@ const pw=createRequire(import.meta.url)(process.env.RZSN_PLAYWRIGHT||'playwright
 const server=process.argv.includes('--staging')?null:createPublicServer();
 if(server)await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url=server?'http://127.0.0.1:'+server.address().port+'/':'https://lunas-empire.github.io/';
-const browser=await pw[engine].launch();
+// --explore lets a tester use this same synthetic session in an isolated window.
+const explore=process.argv.includes('--explore');
+const browser=await pw[engine].launch({headless:!explore});
 
 import {createHash} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
@@ -28,8 +30,11 @@ const overrides={
   status:'final',official_result:'win',confirmed_vp:13,opponent_confirmed_vp:0,
   days:[1,2,2,2,2,4].map((vp_weight,i)=>({day_index:i+1,vp_weight,our_score:42,opponent_score:0,result:'win'}))}],snapshots:[]}
 };
-try{
+async function run(){
  const ctx=await browser.newContext({locale:'de',viewport:{width:375,height:812},serviceWorkers:'block',colorScheme:'light'});
+ // Only the fixture page has a route handler for public assets and synthetic data.
+ // Block other tabs and popups at the context boundary.
+ await ctx.route('**/*',route=>route.abort());
  const p=await ctx.newPage();
  await p.addInitScript(()=>{globalThis.__GUIDE_TEST_DATE__='2026-12-30T12:00:00Z'});
  const pixel=Buffer.from(await p.evaluate(()=>{
@@ -40,8 +45,13 @@ try{
  const resource='stat-evidence/profile-current/test-north/donations_weekly';
  overrides[resource]={captured_at:'2026-12-27T02:00:00Z',verified_source:{kind:'verified',sha256:createHash('sha256').update(pixel).digest('hex')}};
  overrides[resource+'/image']=()=>({body:pixel,contentType:'image/png'});
- const {calls,errors,misses}=await mockedOfficer(p,url,{theme:'light',overrides});
+ const {calls,errors,misses}=await mockedOfficer(p,url,{theme:'light',overrides,readOnly:true});
  assert.ok((await p.textContent('#build-version')).includes(BUILD_VERSION_BASE+'-staging'));
+ if(explore){
+  console.log('R4-Probe · Nur Testdaten, Änderungen gesperrt. Zum Beenden das Testfenster schließen.');
+  await p.waitForEvent('close',{timeout:0});
+  return;
+ }
  const click=q=>p.locator(q).first().click(),see=q=>p.waitForSelector(q),gone=q=>p.waitForSelector(q,{state:'detached'});
  const content=q=>p.locator(q).first().innerText(),match=async(q,re)=>assert.match(await content(q),re,q);
  const home=async()=>{if(!await p.isVisible('.oc-dashboard')){await click('.oc-start');await see('.oc-dashboard')}};
@@ -163,4 +173,5 @@ try{
  assert.deepEqual(calls.filter(([verb])=>verb==='POST').map(a=>a[1]),['native-login','native-logout']);
  console.log(engine,url,BUILD_VERSION_BASE,'PASS R01–30, R33, R39–40 · synthetic officer');
  await ctx.close();
-}finally{await browser.close();server?.close()}
+}
+try{await run()}finally{await browser.close();server?.close()}

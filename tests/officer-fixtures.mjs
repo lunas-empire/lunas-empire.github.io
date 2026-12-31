@@ -1,4 +1,5 @@
 // Synthetic officer data only. Browser QA fulfills every API request locally.
+import {publicStagingAsset} from './harbor-staging-assets.mjs';
 export const day='2026-12-28',week='2026-W52',previous='2026-W51';
 export const crew=[
  {id:'test-officer',name:'Test Kapitän',rank:'R4',status:'active'},
@@ -80,7 +81,7 @@ export function fixtures(role='R4'){
  };
 }
 
-export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',overrides={}}={}){
+export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',overrides={},readOnly=false}={}){
  const responses={...fixtures(role),...overrides};
  const calls=[],errors=[],misses=[];
  page.setDefaultTimeout(7500);
@@ -96,6 +97,9 @@ export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',
    const path=url.pathname.slice(5);
    calls.push([req.method(),path,url.search]);
    if(req.method()==='OPTIONS')return route.fulfill({status:204});
+   if(readOnly&&req.method()!=='GET'&&!(req.method()==='POST'&&['native-login','native-logout'].includes(path))){
+    return route.fulfill({status:403,json:{ok:false,error:'read_only'}});
+   }
    if(!Object.hasOwn(responses,path))misses.push(path);
    const payload=responses[path];
    if(typeof payload==='function')return route.fulfill(await payload(req,url));
@@ -108,7 +112,7 @@ export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',
     const body=(await response.text()).replace(/export const HISTORY=\[[\s\S]*?\]\.map\(/,'export const HISTORY=[].map(');
     return route.fulfill({response,body});
    }
-   return route.continue();
+   return publicStagingAsset(route);
   }
   errors.push('Unmocked remote '+url.hostname);return route.abort();
  });

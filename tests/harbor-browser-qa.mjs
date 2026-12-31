@@ -1,6 +1,7 @@
 // Run with an existing Playwright installation. No credentials or real member data.
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
+import {publicStagingAsset} from './harbor-staging-assets.mjs';
 import {createPublicServer} from '../scripts/serve.js';
 import {LANGUAGES} from '../assets/i18n.js';
 import {BUILD_VERSION_BASE} from '../assets/config.js';
@@ -29,6 +30,7 @@ const issue=value=>problems.add(value);
 async function openPage(lang='de',theme='dark',date='2026-12-26T12:00:00Z') {
   const context=await browser.newContext({locale:'de-DE',viewport:{width:320,height:568},serviceWorkers:'block',colorScheme:theme,timezoneId:'Europe/Berlin'});
   const page=await context.newPage();
+  if(live)await page.route(base+'**',publicStagingAsset);
   page.setDefaultTimeout(12000);
   page.on('pageerror',err=>issue('Exception '+err.message));
   page.on('console',m=>{if(m.type()==='error')issue(m.text().slice(0,200));});
