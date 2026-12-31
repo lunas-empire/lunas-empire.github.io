@@ -38,3 +38,17 @@ test('HTTP errors fail the matrix and a rate limit stops further public download
  await assert.rejects(serve(route('assets/app.js')),/rate limit/);
  assert.equal(count,1);
 });
+
+test('cold staging runs bound parallel asset requests without dropping any files',async()=>{
+ let active=0,peak=0,total=0;
+ const serve=stagingAssets(async()=>{
+  total++;active++;peak=Math.max(peak,active);
+  await new Promise(resolve=>setImmediate(resolve));
+  active--;
+  return new Response('asset');
+ });
+ const files=await Promise.all(Array.from({length:83},(_,i)=>serve(route('assets/module-'+i+'.js'))));
+ assert.equal(peak,6);
+ assert.equal(total,83);
+ assert.ok(files.every(file=>file.status===200));
+});

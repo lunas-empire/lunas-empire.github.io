@@ -5,7 +5,9 @@ const publicFile=/^\/(?:index\.html|manifest\.webmanifest|assets\/[\w./-]+\.(?:j
 
 export function stagingAssets(read=fetch){
  const entries=new Map();
- let limited=false;
+ // Keep cold imports from opening one connection per module in Node.
+ const lanes=Array.from({length:6},()=>Promise.resolve());
+ let turn=0,limited=false;
  async function load(url){
   if(limited)throw Error('Staging rate limit reached');
   const response=await read(url,{redirect:'error',credentials:'omit'});
@@ -19,7 +21,12 @@ export function stagingAssets(read=fetch){
     url.username||url.password||url.search&&!/^\?v=[\w.-]+$/.test(url.search)||
     request.headers().authorization||request.headers().range)return route.continue();
   url.hash='';
-  if(!entries.has(url.href))entries.set(url.href,load(url));
+  if(!entries.has(url.href)){
+   const lane=turn++%lanes.length;
+   const pending=lanes[lane].then(()=>load(url));
+   entries.set(url.href,pending);
+   lanes[lane]=pending;
+  }
   return route.fulfill(await entries.get(url.href));
  };
 }
