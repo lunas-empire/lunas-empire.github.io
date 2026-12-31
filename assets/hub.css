@@ -1,6 +1,6 @@
 /* Shared foundation for the member site and the protected officer workspace.
    Harbor pages and the article reader load their own rules in overview.css. */
-@import url('./tokens.css?v=2026.12.31-harbor.20');
+@import url('./tokens.css?v=2026.12.31-harbor.21');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}
@@ -2866,6 +2866,8 @@ html[data-theme=light] #native-officer-root .cc-workspace .cc-ride :is(b,em,.cc-
  html[data-officer-mode=true] .site-header #menu summary{font-size:0;justify-content:center;padding:0}
  html[data-officer-mode=true] .site-header #menu summary:after{font-size:1.3rem;margin:0}
  html[data-officer-mode=true] .site-header .header-controls{gap:4px;flex-shrink:0}
+ html[data-officer-mode=true]:has(.cc-workspace) .site-header .header-controls{gap:4px}
+ html[data-officer-mode=true] .site-header .port-back{gap:0}
  html[data-officer-mode=true] .site-header .port-back [data-home-label]{font-size:.875rem;line-height:1.2}
  #native-officer-root .oc-workspace .native-officer-strip .oc-menu{font-size:.875rem}
 }

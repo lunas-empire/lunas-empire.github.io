@@ -29,6 +29,15 @@ async function session(lang,theme){
     const result=await p.evaluate(()=>{
      const bad=[],doc=document.documentElement;
      if(doc.scrollWidth>innerWidth+1)bad.push('page+'+(doc.scrollWidth-innerWidth));
+     const lang=document.querySelector('#language'),label=lang.closest('.language');
+     const code=doc.lang.toUpperCase(),visible=getComputedStyle(label,'::after');
+     if(label.dataset.code!==code||!visible.content.includes(code)||getComputedStyle(lang).appearance!=='none'||visible.color==='rgba(0, 0, 0, 0)')bad.push('language label');
+     for(const ctrl of [lang,document.querySelector('#theme-toggle'),document.querySelector('#menu>summary')]){
+      const box=ctrl.getBoundingClientRect();
+      if(box.width<43.9||box.height<43.9||box.left<-.5||box.right>innerWidth+.5)bad.push((ctrl.id||'menu')+' target');
+     }
+     const back=document.querySelector('.site-header [data-home-label]');
+     if(back.scrollWidth>back.clientWidth+1||back.offsetHeight>back.closest('.site-header').offsetHeight)bad.push('home link overflow');
      const targets='.oc-logout,.oc-action,.oc-shortcuts button,.native-primary-tab,.native-hub-tile,.oc-measure,.oc-profile-actions button,.rz-tab,.oc-open-ride,.oc-crew button,.oc-report-link,.oc-detail .oc-item,.native-readiness-toolbar select';
      for(const el of document.querySelectorAll(targets)){
       const rect=el.getBoundingClientRect();
@@ -47,6 +56,10 @@ async function session(lang,theme){
   };
   const tab=key=>click('.native-primary-tab[data-officer-tab="'+key+'"]');
   await check('home','.oc-dashboard');
+  if(process.argv.includes('--header')){
+   assert.deepEqual(errors,[]);assert.deepEqual(misses,[]);
+   return;
+  }
   await p.fill('#oc-query',crew[1].name);
   await click('[data-oc-result="0"]');await check('profile','.oc-measures');
   assert.equal(await p.innerText('.native-profile h3'),crew[1].name);
