@@ -24,7 +24,8 @@ const keyText=x=>String(x||'').normalize('NFKC').toLowerCase().replace(/\s+/gu,'
 const empty=()=>({view:'today',filters:{},size:20});
 const statusKey=item=>item.row?.assignment_status==='completed'&&item.status==='assigned'?'waitProof':item.status;
 const stateKeys=new Set(['assigned','planned','cancelled','completed','suggestion','open','waitProof']);
-const copyTheme=(theme,t)=>theme==="Members' Day"||theme==='Members Day'?t('membersDay'):theme==='R5 Day'?t('rankDay'):theme;
+const themeKeys={"Members' Day":'membersDay','Members Day':'membersDay','R5 Day':'rankDay','Donation King':'donationDay','Game Day':'gameDay','War Hero':'warDay','VS Hero':'vsDay'};
+const copyTheme=(theme,t)=>themeKeys[theme]?t(themeKeys[theme]):theme;
 
 export function bindTrainDesk(root,state,lang,api){
  const doc=root.ownerDocument,win=doc.defaultView,t=trainCopy(lang);
@@ -36,7 +37,9 @@ export function bindTrainDesk(root,state,lang,api){
  const fallback=()=>buildTrainTimetable({today,rows:[],members:data.train_identities||data.members||[],
   history:data.history||[],vipHistory:data.vip_passengers||null,absences:data.absences||[],diceResults:api.dice,aliasCoverageComplete:false});
  const ledger=trainLedger(data,api.dice,model||fallback(),api.roster);
- const canEdit=['R4','R5'].includes(api.role);
+ const complete=Array.isArray(data.history)&&!data.summary_only&&
+   (data.vip_slots!==2||Array.isArray(data.vip_passengers)&&Array.isArray(api.dice));
+ const canEdit=complete&&['R4','R5'].includes(api.role);
  const fmt=(date,full=false)=>new Intl.DateTimeFormat(lang,{timeZone:'UTC',weekday:full?'short':undefined,day:'numeric',month:'short',year:date.slice(0,4)!==today.slice(0,4)?'numeric':undefined}).format(new Date(date+'T12:00Z'));
  const number=v=>Number.isFinite(v)?v.toLocaleString(lang):'—';
  const when=d=>d?'<time datetime="'+esc(d)+'">'+esc(fmt(d))+'</time>':'—';
@@ -78,7 +81,7 @@ export function bindTrainDesk(root,state,lang,api){
   el.innerHTML='<summary>'+title+'</summary><div class="td-tools"></div>';container.append(el);
   return el.lastElementChild;
  };
- const connection=group(t('source')+' · Google Sheets'),rotation=group(t('duty')),identity=group(t('aliasesCheck')),technical=group(t('logs')),rules=group(t('rules'));
+ const connection=group(t('sheetLink')),rotation=group(t('duty')),identity=group(t('aliasesCheck')),technical=group(t('logs')),rules=group(t('rules'));
  const report=group(t('fair'),panels.history);
  const morePlan=group(t('details'),panels.plan);
  const editor=api.editor;
@@ -87,7 +90,10 @@ export function bindTrainDesk(root,state,lang,api){
  for(const el of original){
   if(el.matches('.rz-message,.rz-check,.rz-note,[data-duty-share],[data-duty-share-status]'))sheets.handover.append(el);
   else if(el.matches('.rz-second,.native-duty-war,.native-duty-candidates,.rz-unserved'))sheets.team.append(el);
-  else if(el.matches('.native-duty-source,.native-duty-source-settings,[data-train-sheet-status],.rz-sync-result,.native-duty-live'))connection.append(el);
+  else if(el.matches('.native-duty-source,.native-duty-source-settings,[data-train-sheet-status],.rz-sync-result,.native-duty-live')){
+   if(el.matches('.native-duty-live')||el.matches('.rz-sync-result')&&(!state.syncNotice||state.syncNotice===t('preview')))el.hidden=true;
+   connection.append(el);
+  }
   else if(el.matches('.native-duty-identity,.native-duty-identity-status,.native-duty-local-links'))identity.append(el);
   else if(el.matches('.rz-month,.native-duty-next-preview'))morePlan.append(el);
   else if(el.matches('.rz-plan,.rz-week'))rotation.append(el);
@@ -97,6 +103,24 @@ export function bindTrainDesk(root,state,lang,api){
   else technical.append(el);
  }
 
+ const sourceSettings=connection.querySelector('.native-duty-source-settings');
+ if(sourceSettings){
+  const summary=sourceSettings.querySelector('summary');
+  summary.textContent='Google Sheets · '+t('edit');
+  const desc=sourceSettings.querySelector('p.native-muted');if(desc)desc.textContent=t('localSheet');
+  const box=sourceSettings.querySelector('.native-fold-body');
+  box.insertAdjacentHTML('beforeend',btn('applySource',t('linkApply'),'','td-secondary')+
+   (data.sheet_url?btn('defaultSource',t('defaultLink'),'','td-secondary'):''));
+  if(state.sourceError)sourceSettings.open=true;
+  const refresh=connection.querySelector('[data-train-sheet-sync]');
+  refresh.textContent=t('refresh');
+  const link=connection.querySelector('a');
+  if(link)link.textContent=t('openSheet');
+  if(state.sourceError)connection.querySelector('[data-train-sheet-url]').value=state.sourceError;
+ }
+ if(state.reopenSource||state.sourceError){
+  connection.parentNode.open=true;delete state.reopenSource;
+ }
  if(model&&canEdit&&state.allowImport){
   const button=doc.createElement('button');button.type='button';button.className='td-secondary';
   button.dataset.trainSheetImport='';button.textContent=t('importPlan');connection.append(button);
@@ -109,6 +133,17 @@ export function bindTrainDesk(root,state,lang,api){
  if(contact){
   contact.querySelector('summary').textContent=t('contact');
   contact.querySelector('h4')?.remove();
+ }
+ if(state.twoTrains){
+  const status=technical.querySelector(':scope > p.native-muted');
+  if(status)status.remove();
+  const open=listSafe(data.appointments).filter(x=>x.status==='appointed_not_completed');
+  if(open.length){
+   const log=section('div','td-audit-list');
+   log.innerHTML=open.map(x=>validDay(x.date)?btn('ride',when(x.date)+' · '+name(x.name||t('personUnknown'))+' ›',attrs(x.date,1),'td-secondary'):'').join('');
+   technical.prepend(log);
+  }
+  if(!identity.querySelector('[data-train-identity-search],.native-duty-identity,.native-duty-local-links'))identity.querySelector('.native-duty-identity-status')?.remove();
  }
  const named=api.extras;
  if(named){
@@ -126,27 +161,30 @@ export function bindTrainDesk(root,state,lang,api){
  const alertText=(text,action='settings')=>btn(action,icon('info')+'<span>'+esc(text)+'</span>'+icon('next'),'','td-alert');
  function summary(day){
   const flags=day.slots.filter(r=>r.conflict).length;
-  const needs=state.stale?t('sourceOffline'):flags?t('compareData'):model?.identityReviews?.some(x=>!x.localId)?t('aliasesCheck'):state.syncIssues?t('pending'):'';
+  const needs=!complete?t('incomplete'):state.stale?t('sourceOffline'):flags?t('compareData'):model?.identityReviews?.some(x=>!x.localId)?t('aliasesCheck'):state.syncIssues?t('pending'):'';
   return '<header class="td-intro"><div><h2>'+esc(fmt(day.date,true))+'</h2><span>'+esc(copyTheme(day.theme,t))+'</span></div>'+
    '<div><small>'+t('assignee')+(day.estimate?' · '+t('suggestion'):'')+'</small><strong>'+name(day.duty||t('open'))+'</strong></div></header>'+
-   (needs?alertText(needs,flags?'review':'needs'):'');
+   (needs?alertText(needs,!complete?'refresh':flags&&!state.stale?'review':'needs'):'');
  }
+ const prepared=state.prepared??=new Set();
+ const messageKey=item=>[item.date,item.slot,item.driverId,item.passenger,item.row?.revision,item.vip?.vip_revision].join(':');
  function card(item,day){
   const {slot,date,status,driverId,passenger,VIP,canVip}=item;
-  const meta=attrs(date,slot),driver=item.name||item.proposal;
+  const meta=attrs(date,slot),driver=item.name||(status!=='cancelled'&&item.proposal)||'';
   const label=t(stateKeys.has(statusKey(item))?statusKey(item):'unconfirmed');
-  const op=slot===1&&day.attestation?'protocol':!driverId?'driver':canVip&&!passenger?'vip':'message';
-  const action={protocol:'checked',driver:'selectDriver',vip:'selectVip',message:'compose'}[op];
+  const copied=date===today&&prepared.has(messageKey(item))&&status!=='completed'&&item.row?.assignment_status!=='completed';
+  const op=slot===1&&day.attestation?'protocol':!driverId?'driver':canVip&&!passenger?'vip':copied?'attest':'message';
+  const action={protocol:'checked',attest:'attest',driver:'selectDriver',vip:'selectVip',message:'compose'}[op];
   function person(field,title,value,kind){
    const line=icon(kind)+'<span>'+title+'</span><strong>'+name(value||t('open'))+'</strong>'+icon('next');
    return btn(field,line,meta+aria(rideTitle(slot)+' · '+title+' · '+(value||t('open'))),'td-person'+(value?'':' td-empty'));
   }
-  const main=!canEdit||item.duplicate||item.row?.linked===false?'ride':op;
+  const main=!canEdit||item.duplicate||item.former||item.row?.linked===false?'ride':op;
   const aux=main==='message'?'ride':'message',auxTitle=main==='message'?t('details'):t('message');
   return `<article class="td-ticket" data-td-card="${slot}">
     <header><h3>${icon('train')}${rideTitle(slot)}</h3><span class="td-state" data-state="${esc(status)}">${status==='completed'?icon('tick'):''}${label}</span></header>
     ${person('driver',t('driver'),driver,'person')}
-    ${canVip?person('vip','VIP',VIP,'vip'):''}
+    ${canVip?person('vip','VIP',VIP||(item.vip?.vip_status==='unassigned'?t('vacant'):''),'vip'):''}
     <div class="td-actions">${btn(main,main==='ride'?t('details'):t(action),meta,'td-main')}
     ${btn(aux,icon(aux==='ride'?'info':'letter'),meta+aria(auxTitle+' · '+rideTitle(slot))+' title="'+esc(auxTitle)+'"','td-square')}
     ${main!=='ride'&&aux!=='ride'?btn('ride',icon('info'),meta+aria(t('details')+' · '+rideTitle(slot)),'td-square'):''}</div></article>`;
@@ -169,28 +207,30 @@ export function bindTrainDesk(root,state,lang,api){
    '<div class="td-week">'+Array.from({length:7},(_,i)=>{
     const date=addTrainDays(start,i),day=ledger.day(date);
     return btn('day','<span><b>'+esc(fmt(date,true))+'</b> · '+esc(copyTheme(day.theme,t))+'</span><span class="td-owner">'+name(day.duty||t('open'))+(day.estimate?' · '+t('suggestion'):'')+'</span>'+
-     day.slots.map(x=>'<span class="td-week-person"><b>'+x.slot+'</b>'+name(x.name||x.proposal||t('open'))+'<small>'+(x.conflict?t('pending'):x.status==='open'?'':t(stateKeys.has(statusKey(x))?statusKey(x):'unconfirmed'))+(x.canVip&&!x.passenger?(x.status==='open'?'':' · ')+'VIP '+t('open'):'')+'</small></span>').join(''),
+     day.slots.map(x=>'<span class="td-week-person"><b>'+x.slot+'</b>'+name(x.name||(x.status!=='cancelled'&&x.proposal)||t('open'))+'<small>'+(x.conflict?t('pending'):x.status==='open'?'':t(stateKeys.has(statusKey(x))?statusKey(x):'unconfirmed'))+(x.canVip&&!x.passenger?(x.status==='open'?'':' · ')+'VIP '+t('open'):'')+'</small></span>').join(''),
      ' data-date="'+date+'"'+(date===today?' aria-current="date"':''),'td-day');
    }).join('')+'</div>';
  }
 
  function eventList(entries){
   return entries.map(x=>{
-   const tag=x.kind==='dice'?'Dice Game':x.kind==='vip'?'VIP '+x.slot:x.kind==='sheet'?t('sheetOnly')+' '+x.slot:rideTitle(x.slot);
+   const tag=x.kind==='archive'?t('rides'):x.kind==='record'?t('logEntry'):x.kind==='dice'?'Dice Game':x.kind==='vip'?'VIP '+x.slot:x.kind==='sheet'?t('sheetOnly')+' '+x.slot:rideTitle(x.slot);
    const desc=x.kind==='dice'?x.row.roll_value??'':x.kind==='vip'?x.status==='selected'?t('assigned'):t('vacant'):
      t(stateKeys.has(statusKey({row:x.row,status:x.status}))?statusKey({row:x.row,status:x.status}):'unconfirmed');
    const linked=x.id&&ledger.names.get(x.id);
-   const who=name(x.name||t('personUnknown'))+(linked&&linked.status==='former'?'<small>'+esc(t('formerShort'))+'</small>':'');
+   const who=name(x.name||t('personUnknown'))+(x.archiveIndex!=null||linked&&['former','archived'].includes(linked.status)?'<small>'+esc(t('formerShort'))+'</small>':'');
+   if(x.archiveIndex!=null)return btn('archive','<span>'+who+'</span>'+when(x.date),' data-member="'+x.archiveIndex+'"','td-event td-archive');
    return '<div class="td-event">'+(x.id?btn('person',who,' data-member="'+esc(x.id)+'"','td-name'):'<span>'+who+'</span>')+
     btn(x.kind==='dice'?'dice':'ride','<span>'+when(x.date)+' · '+tag+'</span><small>'+esc(desc)+'</small>'+icon('next'),
-     attrs(x.date,x.slot||1)+(x.kind==='dice'?' data-native-dice-date="'+x.date+'"':' data-oc-ride="'+x.date+'" data-oc-slot="'+x.slot+'"'),'td-record')+'</div>';
+     attrs(x.date,x.slot||1)+(x.kind==='record'?'':x.kind==='dice'?' data-native-dice-date="'+x.date+'"':' data-oc-ride="'+x.date+'" data-oc-slot="'+x.slot+'"'),'td-record')+'</div>';
   }).join('')||'<p class="td-sub">'+t('noResults')+'</p>';
  }
  function filtered(){
   const f=current.filters;
   return ledger.events.filter(x=>(!f.member||x.search.includes(keyText(f.member)))&&(!f.date||x.date===f.date)&&
     (!f.start||x.date>=f.start)&&(!f.end||x.date<=f.end)&&(!f.slot||x.slot===Number(f.slot))&&
-    (!f.kind||x.kind===f.kind)&&(!f.status||x.status===f.status)&&(!f.former||['former','archived'].includes(x.person?.status)));
+    (!f.kind||x.kind===f.kind||x.kind==='archive'&&f.kind==='driver')&&(!f.status||x.status===f.status)&&
+    (!f.former||x.archiveIndex!=null||['former','archived'].includes(x.person?.status)));
  }
  function results(){
   const entries=filtered();
@@ -206,7 +246,7 @@ export function bindTrainDesk(root,state,lang,api){
   history.innerHTML=`<details class="native-train-history td-log" open><summary hidden>${t('histNav')}</summary>
    <div class="td-query"><label>${icon('search')}<input type="search" data-history="member" id="native-train-history-member" autocomplete="off" placeholder="${esc(t('findMember'))}" aria-label="${esc(t('findMember'))}" value="${esc(f.member)}"></label>${btn('reset',icon('close'),aria(t('clear')),'td-square')}</div>
    <details class="td-group td-filters" ${expanded?'open':''}><summary>${t('filter')} <b data-native-history-count aria-live="polite"></b></summary>
-   <div class="td-filter-grid">${date('date',t('date'))}${select('kind',t('role'),[['driver',t('driver')],['vip','VIP'],['dice','Dice Game'],['sheet',t('sheetOnly')]])}
+   <div class="td-filter-grid">${date('date',t('date'))}${select('kind',t('role'),[['driver',t('driver')],['vip','VIP'],['dice','Dice Game'],['sheet',t('sheetOnly')],['record',t('logEntry')]])}
    ${date('start',t('from'))}${date('end',t('until'))}
    ${select('slot',t('one'),[['1','1'],['2','2']])}${select('status',t('kind'),['completed','planned','assigned','cancelled'].map(k=>[k,t(k)]))}
    <label class="td-checkbox"><input type="checkbox" data-history="former" ${f.former?'checked':''}>${t('former')}</label></div></details>
@@ -218,16 +258,17 @@ export function bindTrainDesk(root,state,lang,api){
   const measure=(k,v)=>'<div><dt>'+esc(k)+'</dt><dd>'+v+'</dd></div>';
   return '<dl class="td-numbers">'+measure(t('last'),when(stats.last))+
    measure(t('rides')+' · '+t('confirmed'),number(stats.rides))+measure(t('lastVip'),when(stats.lastVip))+
-   measure('VIP · '+t('rewards'),number(stats.vipCount))+measure(t('period'),esc(elapsed(stats.days)))+
-   (stats.review?measure(t('fair'),number(stats.review.score)):'')+'</dl>'+
+   measure('VIP · '+t('rewards'),number(stats.vipCount))+measure(t('sinceRide'),esc(elapsed(stats.days)))+
+   (stats.review?.weeks?measure(t('fair'),number(stats.review.score)):'')+'</dl>'+
    (m&&['former','archived'].includes(m.status)?'<p>'+t('former')+'</p>':'')+eventList(stats.events);
  }
  const pickerFields=(kind,slot)=>kind==='vip'?['lastVip','vipCount','VIP '+slot]:['last','rides',t('rides')];
  let choices=[];
  function explanation(m,item,isVip){
   if(m.blocked)return t(m.blocked);
-  if(m.reason==='cooldown')return t('cooldown');
+  if(m.reason==='cooldown')return t('cooldown')+(m.recentDate?' · '+t('lastBooked')+' '+fmt(m.recentDate):'');
   if(isVip)return '';
+  if(item.proposedId===m.id)return t('samePlan');
   if(m.rotation&&item.rank!=='R3')return t('duty');
   const ev=m.metric,parts=[];
   if(current.date===today||!current.date){
@@ -267,10 +308,10 @@ export function bindTrainDesk(root,state,lang,api){
   const item=ledger.day(current.date).slots[current.slot-1];
   const vip=current.kind==='vip',previous=vip?item.passenger:item.driverId;
   const same=previous===current.choice&&(!vip&&current.note===String(item.row?.note||'')||vip);
-  const needsCheck=!!selected&&(item.conflict||selected.reason==='cooldown'||!vip&&item.proposal&&item.proposedId!==selected.id);
+  const needsCheck=!!selected&&!vip&&(item.conflict||selected.reason==='cooldown'||item.proposal&&item.proposedId!==selected.id);
   const confirm=footer.querySelector('[data-td-confirm]');
   if(confirm)confirm.parentElement.hidden=!needsCheck;
-  submit.disabled=!selected||!!selected.blocked||same||(needsCheck&&!confirm?.checked)||state.saving;
+  submit.disabled=!selected||!!selected.blocked||same||(needsCheck&&!confirm?.checked)||!!state.saving||!!current.refreshRequired;
   footer.querySelector('output').innerHTML=selected?name(selected.name):'';
  }
  function action(label,content=''){
@@ -288,8 +329,8 @@ export function bindTrainDesk(root,state,lang,api){
   const options=['pick','waiting',...(!vip?['never']:[]),'allAvail'];
   sheets.main.innerHTML=`<div class="td-picker">
     <label class="td-search">${icon('search')}<input type="search" autocomplete="off" data-td-input="query" placeholder="${esc(t('findMember'))}" aria-label="${esc(t('findMember'))}" value="${esc(current.query)}"></label>
-    <div class="td-sort"><select data-td-input="mode" aria-label="${esc(t('filter'))}">${options.map(s=>opt(s,t(s),current.mode)).join('')}</select>
-    <b>${vip?'VIP · R3':esc(item.rank||t('driver'))}</b></div>
+    <div class="td-sort"><select data-td-input="mode" aria-label="${esc(t('filter'))}">${options.map(s=>opt(s,t(vip&&s==='pick'?'byVip':s),current.mode)).join('')}</select>
+    <b>${vip?(item.date>='2026-12-22'?'VIP · R3':'VIP'):esc(item.rank||t('driver'))}</b></div>
     ${item.proposal&&!vip&&!item.driverId?'<p class="td-sub">'+t('sheetOnly')+' · '+name(item.proposal)+'</p>':''}
     <div data-td-choices></div>
     ${!vip?'<label>'+t('note')+'<input data-td-input="note" maxlength="300" value="'+esc(current.note)+'"></label>':''}
@@ -306,7 +347,7 @@ export function bindTrainDesk(root,state,lang,api){
   const options=[['summary',t('savedOnly'),lines.join('\n')]];
   if(who){
    options.push(['invitation',t('invite'),copyTrainText('invitation',who)]);
-   if(item.row?.note||state.selectedMemberId===item.driverId&&state.messageReason)options.push(['praise',t('praise'),copyTrainText('praise',who,'',item.row?.note||state.messageReason)]);
+   if(state.selectedMemberId===item.driverId&&state.messageReason)options.push(['praise',t('praise'),copyTrainText('praise',who,'',state.messageReason)]);
   }
   if(vip)options.push(['vip','VIP',copyTrainText('vip',vip)]);
   options.push(['guide',t('trainGuide'),copyTrainText('guide')]);
@@ -321,9 +362,11 @@ export function bindTrainDesk(root,state,lang,api){
   const controls=[],confirmed=item.status==='completed';
   const person=(id,title,display)=>'<div class="td-facts"><small>'+title+'</small>'+
    (id?btn('person',name(display)+' ›',' data-member="'+esc(id)+'"','td-name'):'<strong>'+name(display||t('vacant'))+'</strong>')+'</div>';
-  if(canEdit&&!item.duplicate){
-   if(item.row?.linked===false||item.date<'2026-12-09'||!state.twoTrains)controls.push(btn('legacy',t('edit')+' · '+t('driver'),'','td-secondary'));
-   else if(!confirmed)controls.push(btn('driver',t('edit')+' · '+t('driver'),'','td-secondary'));
+  if(canEdit&&!item.duplicate&&!item.former){
+   const correction=confirmed&&item.slot===1&&item.row?.source!=='operator_attested_protocol';
+   if((correction||!confirmed&&(item.row?.linked===false||item.date<'2026-12-09'||!state.twoTrains))&&item.date>='2026-01-01')
+    controls.push(btn('legacy',t('edit')+' · '+t('driver'),'','td-secondary'));
+   else if(!confirmed&&item.date>='2026-01-01')controls.push(btn('driver',t('edit')+' · '+t('driver'),'','td-secondary'));
    if(item.canVip)controls.push(btn('vip',t('edit')+' · VIP','','td-secondary'));
    if(item.slot===1&&day.attestation)controls.push(btn('protocol',t('checked'),'','td-main'));
    else if(item.driverId&&!confirmed&&item.date<=today&&item.row?.assignment_status!=='completed')controls.push(btn('attest',t('attest'),'','td-main'));
@@ -331,15 +374,16 @@ export function bindTrainDesk(root,state,lang,api){
   }
   const status=t(stateKeys.has(statusKey(item))?statusKey(item):'unconfirmed');
   const log=listSafe(data.appointments).filter(x=>x.date===item.date&&(!item.driverId||x.member_id===item.driverId));
-  return '<p class="td-sub">'+status+'</p>'+person(item.driverId,t('driver'),item.name)+person(item.passenger,'VIP',item.VIP)+
-   (item.proposal?'<p>'+t('sheetOnly')+' · '+name(item.proposal)+'</p>':'')+
+  return '<p class="td-sub">'+status+'</p>'+person(item.driverId,t('driver'),item.name)+(item.canVip?person(item.passenger,'VIP',item.VIP||(item.vip?.vip_status==='unassigned'?t('vacant'):t('unknown'))):'')+
+   (item.proposal&&(!item.driverId||item.proposedId!==item.driverId)?'<p>'+t('sheetOnly')+' · '+name(item.proposal)+'</p>':'')+
    (item.conflict?'<p class="td-warning">'+t('conflict')+'</p>':'')+
+   (item.former?'<p>'+t('former')+'</p>':'')+
    (item.row?.note?'<p>'+esc(item.row.note)+'</p>':'')+
    controls.join('')+btn('message',t('compose'),'','td-secondary')+
    '<details class="td-group"><summary>'+t('source')+'</summary><div>'+
    (item.row?.original_name?'<p>'+t('original')+' · '+name(item.row.original_name)+'</p>':'')+
    (day.projected?.notes?'<p>'+esc(day.projected.notes)+'</p>':'')+
-   (item.plan?.warnings||[]).map(w=>'<p>'+esc(w)+'</p>').join('')+
+   (item.plan?.warnings||[]).map(w=>'<p>'+esc(w.startsWith('Rotation differs')?t('rotationCheck')+' · '+(item.plan.expected?.name||''):w)+'</p>').join('')+
    log.map(r=>'<p>'+t('logs')+' · '+esc(r.appointed_at)+' · '+name(r.name)+' · '+t(r.status==='completed'?'confirmed':'unconfirmed')+'</p>').join('')+
    '<p>'+esc(item.date)+' · '+esc(item.row?.source||t('unknown'))+'</p></div></details>';
  }
@@ -379,6 +423,12 @@ export function bindTrainDesk(root,state,lang,api){
     '<p role="status" data-td-copied></p>'+btn('copy',t('copyText'),'','td-main');
   }else if(layer==='message'){
    title=t('message')+' · '+rideTitle(slot);message(day,item);
+  }else if(layer==='archive'){
+   const archived=ledger.archive[Number(current.member)];
+   title=archived?.label||t('former');
+   const dates=archived?.dates||[];
+   sheets.main.innerHTML='<p>'+t('former')+'</p><p>'+t('rides')+' · '+number(dates.length)+'</p>'+
+    dates.map(d=>'<p class="td-facts">'+when(d)+'</p>').join('');
   }else if(layer==='person'){
    title=ledger.names.get(current.member)?.name||t('history');
    sheets.main.innerHTML=individual(current.member);
@@ -393,6 +443,10 @@ export function bindTrainDesk(root,state,lang,api){
    action(label);
    if(layer==='protocol')footer.querySelector('button').disabled=true;
   }else sheets.main.innerHTML=rideInfo(day,item);
+  if(current.refreshRequired&&!footer.hidden){
+   footer.querySelector('[data-td=save]').disabled=true;
+   footer.querySelector('.td-error').innerHTML=t('unverifiedWrite')+btn('refresh',t('refresh'),'','td-secondary');
+  }
   active.hidden=false;$('#td-title').textContent=title;
   dialog.hidden=false;
   if(!dialog.open){if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','')}
@@ -403,7 +457,8 @@ export function bindTrainDesk(root,state,lang,api){
   state.trainView=current.view;
   root.dataset.activeView=current.view;
   for(const [id,p] of Object.entries(panels))p.hidden=id!==current.view;
-  for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-pressed',String((b.dataset.trainView||'settings')===current.view&&(current.view!=='today'||!current.date||current.date===today)));
+  const activeView=current.view==='today'&&current.date&&current.date!==today?'plan':current.view;
+  for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-pressed',String((b.dataset.trainView||'settings')===activeView));
   if(current.view==='today')panels.today.innerHTML=todayHtml();
   if(current.view==='plan')plan.innerHTML=weekHtml();
   if(current.view==='history'){
@@ -418,7 +473,8 @@ export function bindTrainDesk(root,state,lang,api){
   if(dialog.open)current.y=body.scrollTop;
   if(record)api.push(button);
   current=state.screen={...next};
-  setNote('');display();
+  if(!current.layer)setNote('');
+  display();
   if(!current.layer){
    if(nav.getBoundingClientRect().top<0)nav.scrollIntoView?.({block:'start'});
    if(button&&!button.isConnected)nav.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
@@ -429,9 +485,10 @@ export function bindTrainDesk(root,state,lang,api){
   const date=options.date||current.date||today;
   const item=ledger.day(date).slots[slot-1];
   if(!item)return;
-  if(layer==='driver'&&(!canEdit||item.duplicate||item.status==='completed'||item.row?.linked===false))layer='ride';
+  if(layer==='driver'&&(!canEdit||item.duplicate||item.former||item.status==='completed'||item.row?.linked===false))layer='ride';
+  if(layer==='legacy'&&(item.former||item.duplicate||!canEdit||date<'2026-01-01'||item.status==='completed'&&(slot!==1||item.row?.source==='operator_attested_protocol')))layer='ride';
   if(layer==='driver'&&(!state.twoTrains||date<'2026-12-09'))layer='legacy';
-  if(layer==='vip'&&(!canEdit||item.duplicate||!item.canVip))layer='ride';
+  if(layer==='vip'&&(!canEdit||item.duplicate||item.former||!item.canVip))layer='ride';
   const next={view:current.view,filters:current.filters,size:current.size,week:current.week,layer,slot,date,member:options.member};
   if(layer==='driver'&&slot===2&&date===today&&state.selectedMemberId)next.choice=state.selectedMemberId;
   move(next,button,!!button);
@@ -446,7 +503,7 @@ export function bindTrainDesk(root,state,lang,api){
   const r=dialog.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)back();
  }});
  async function save(button){
-  if(state.saving||button.disabled||!current.layer||!api.live())return;
+  if(!canEdit||state.saving||state.importing||current.refreshRequired||button.disabled||!current.layer||!api.live())return;
   const {date,slot,kind,choice:id,note:comment,revision}=current;
   const alert=footer.querySelector('.td-error');
   button.disabled=true;state.saving=true;
@@ -457,9 +514,10 @@ export function bindTrainDesk(root,state,lang,api){
    const lookup=fresh.history?.find(r=>r.date===date&&(r.slot||1)===slot);
    const text=kind==='attest'&&lookup?.status==='assigned'?t('waitProof'):t('verifiedWrite');
    current=state.screen={view:current.view,filters:current.filters,size:current.size,week:current.week,date:current.view==='today'&&date!==today?date:undefined};
-   closeModal();api.saved(fresh,text);
+   await api.saved(fresh,text);
   }catch(err){
    if(!allowed())return;
+   current.refreshRequired=true;
    alert.textContent=err.status===403?t('readOnly'):err.status===409||err.message==='conflict'?t('changedElsewhere'):t('unverifiedWrite');
    alert.insertAdjacentHTML('beforeend',btn('refresh',t('refresh'),'','td-secondary'));
   }finally{state.saving=false}
@@ -467,6 +525,7 @@ export function bindTrainDesk(root,state,lang,api){
  function filterInput(ev){
   const el=ev.target,f=el.dataset.history,k=el.dataset.tdInput;
   if(f){
+   setNote('');
    ev.stopPropagation();current.filters[f]=el.type==='checkbox'?el.checked:el.value;
    if(f==='date'&&el.value){current.filters.start=current.filters.end='';for(const field of ['start','end'])history.querySelector('[data-history="'+field+'"]').value=''}
    if((f==='start'||f==='end')&&el.value){current.filters.date='';history.querySelector('#native-train-history-date').value=''}
@@ -476,13 +535,14 @@ export function bindTrainDesk(root,state,lang,api){
    current[k]=el.value;
    if(k==='query'||k==='mode'){
     current.limit=12;
+    current.choice=null;
     if(k==='mode'){$('[data-td-input="query"]').value='';current.query=''}
     candidateList();
    }else if(k==='template'){delete current.draft;message(ledger.day(current.date),ledger.day(current.date).slots[current.slot-1])}
    else if(k==='note')updateSave();
   }
   if(el.hasAttribute('data-td-confirm'))updateSave();
-  if(el.hasAttribute('data-td-proof'))footer.querySelector('button').disabled=!el.checked;
+  if(el.hasAttribute('data-td-proof'))footer.querySelector('button').disabled=!el.checked||!!current.refreshRequired;
  }
  root.addEventListener('input',filterInput);
  root.addEventListener('change',ev=>{if(ev.target.dataset.history)ev.stopPropagation()});
@@ -490,7 +550,7 @@ export function bindTrainDesk(root,state,lang,api){
  root.addEventListener('click',async ev=>{
   const b=ev.target.closest?.('[data-td]');if(!b||b.disabled)return;
   ev.preventDefault();ev.stopPropagation();
-  if(state.saving)return;
+  if(state.saving||state.importing)return;
   const {td:id,date,member,slot}=b.dataset;
   if(id==='nav'||id==='settings'){
    const view=id==='settings'?'settings':b.dataset.trainView||'plan';
@@ -523,6 +583,13 @@ export function bindTrainDesk(root,state,lang,api){
   }
   if(id==='save'){await save(b);return}
   if(id==='refresh'){await api.refresh(b);return}
+  if(id==='applySource'||id==='defaultSource'){
+   const field=$('[data-train-sheet-url]');
+   if(id==='defaultSource')field.value=data.sheet_url;
+   if(!field.value.trim()||!field.reportValidity()){field.focus();return}
+   state.useDefault=id==='defaultSource';
+   $('[data-train-sheet-sync]').click();return;
+  }
   if(id==='morePeople'){current.limit=(current.limit||12)+20;candidateList();return}
   if(id==='more'){current.size+=20;results();return}
   if(id==='reset'){current.filters={};current.size=20;historyHtml();return}
@@ -530,7 +597,14 @@ export function bindTrainDesk(root,state,lang,api){
    const input=$('[data-td-input=draft]'),status=$('[data-td-copied]');
    try{
     if(!input.value.trim())throw Error();
-    await win.navigator.clipboard.writeText(input.value);status.textContent=t('copied');
+    const chosen=current;
+    await win.navigator.clipboard.writeText(input.value);
+    if(chosen!==current||!api.live())return;
+    status.textContent=t('copied');
+    if(current.layer==='message'&&(!current.template||current.template==='summary')){
+     const item=ledger.day(current.date).slots[current.slot-1];
+     if(item)prepared.add(messageKey(item));
+    }
    }catch{input.focus();input.select();status.textContent=t('selectCopy')}
    return;
   }

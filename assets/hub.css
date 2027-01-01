@@ -1,6 +1,6 @@
 /* Shared foundation for the member site and the protected officer workspace.
    Harbor pages and the article reader load their own rules in overview.css. */
-@import url('./tokens.css?v=2027.01.01-harbor.22');
+@import url('./tokens.css?v=2027.01.01-harbor.23');
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 html{scroll-padding-block:1rem 6rem}
@@ -3260,6 +3260,10 @@ html:has(.oc-detail[open]){overflow:hidden}
 #native-officer-root #native-train-body .td-board .td-checkbox input{min-height:0;width:21px;height:21px;flex-shrink:0}
 #native-officer-root #native-train-body .td-board .td-event{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);border-bottom:1px solid var(--color-rule-soft);align-items:center}
 #native-officer-root #native-train-body .td-board .td-name{color:var(--color-action);justify-content:flex-start;text-align:start;padding-inline:3px}
+#native-officer-root #native-train-body .td-board .td-event .td-name{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:2px}
+#native-officer-root #native-train-body .td-board button.td-archive{display:grid;width:100%;text-align:start;font-size:.925rem;color:var(--color-action)}
+#native-officer-root #native-train-body .td-board .td-archive small{display:block;color:var(--color-muted)}
+#native-officer-root #native-train-body .td-board .td-event>time{text-align:end}
 #native-officer-root #native-train-body .td-board .td-record{display:grid;grid-template-columns:minmax(0,1fr) 16px;text-align:end;font-size:.875rem;gap:2px}
 #native-officer-root #native-train-body .td-board .td-record svg{grid-column:2;grid-row:1/3}
 #native-officer-root #native-train-body .td-board .td-record small{font-weight:400}
@@ -3323,3 +3327,12 @@ body:has(.td-dialog[open]){overflow:hidden}
 #native-officer-root #native-train-body .td-board .td-dialog .rz-check progress{width:100%;height:6px}
 #native-officer-root #native-train-body .td-board .td-dialog .rz-note:empty{display:none}
 #native-officer-root #native-train-body .td-board .td-dialog .rz-note{overflow-wrap:anywhere;white-space:pre-wrap}
+#native-officer-root #native-train-body .td-board .td-group :is(.native-duty-source,.native-duty-source-settings,.native-train-rotation,.rz-plan,.rz-week){background:none;border:0;box-shadow:none;padding:0;margin:0}
+#native-officer-root #native-train-body .td-board .native-duty-source>div strong{display:none}
+#native-officer-root #native-train-body .td-board .native-duty-source>div small{font-size:.875rem;overflow-wrap:anywhere;line-height:1.5}
+#native-officer-root #native-train-body .td-board .native-duty-source-settings .native-fold-body,#native-officer-root #native-train-body .td-board .td-audit-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#native-officer-root #native-train-body .td-board .td-group>.native-fold-body{padding-block:6px}
+#native-officer-root #native-train-body .td-board .td-group .native-fold>summary{min-height:44px;display:flex;align-items:center;font-size:.95rem;line-height:1.3}
+#native-officer-root #native-train-body .td-board .td-group .native-fold>summary::after{content:"+";margin-inline-start:auto}
+#native-officer-root #native-train-body .td-board .td-group .native-fold[open]>summary::after{content:"−"}
+#native-officer-root #native-train-body .td-board .td-group .native-fold:not([open])>summary:only-child::after{content:none}

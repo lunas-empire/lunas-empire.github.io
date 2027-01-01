@@ -171,7 +171,7 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
    mapped.push(row);byRow.set(h.date,row);
   }
   const old=row.slots[slot-1],member=ids.get(h.member_id);
-  row.slots[slot-1]=h.status==='cancelled'?resolve(''):{...resolve(member.name),member,identity:'linked',localOnly:false,officerStatus:h.status,sheetName:old.source,sheetMemberId:old.member?.id||null};
+  row.slots[slot-1]=h.status==='cancelled'?{...resolve(''),sheetName:old.source,sheetMemberId:old.member?.id||null}:{...resolve(member.name),member,identity:'linked',localOnly:false,officerStatus:h.status,sheetName:old.source,sheetMemberId:old.member?.id||null};
  }
  mapped.sort((a,b)=>a.date.localeCompare(b.date));
  const plannedById=new Map();
@@ -735,8 +735,9 @@ export async function persistTrainVip(request,date,slot,member_id,expected_revis
  const receipt=await request('/api/train-vip',{method:'POST',body:{date,slot,member_id,expected_revision}});
  if(!receipt?.ok||receipt.slot!==slot||receipt.date!==date||receipt.member_id!==member_id||receipt.revision!==expected_revision+1)throw Error('VIP receipt mismatch');
  const fresh=await request('/api/train-manager');
- const found=fresh.vip_passengers?.filter(v=>v.ride_date===date&&v.slot===slot);
- if(fresh.today!==serverDay||found?.length!==1||found[0].vip_revision!==receipt.revision||found[0].vip_member_id!==member_id)throw Error('VIP readback mismatch');
+ const found=fresh.vip_passengers?.filter(v=>v.ride_date===date&&(v.slot??(date<'2026-12-22'?1:null))===slot);
+ if(fresh.today!==serverDay||found?.length!==1||found[0].vip_revision!==receipt.revision||found[0].vip_member_id!==member_id||
+   found[0].vip_status&&found[0].vip_status!==(member_id?'selected':'unassigned'))throw Error('VIP readback mismatch');
  return fresh;
 }
 export async function syncTrainAssignments({rows,source,trains,role,request,live,approve}){
@@ -768,7 +769,9 @@ export async function syncTrainAssignments({rows,source,trains,role,request,live
     continue;
    }
    if(!m?.id||m.status!=='active'||m.rank!==(monday?'R5':slot===1?'R4':'R3')||(!monday&&(picks[2-slot]?.id===m.id||trains.history.some(h=>h.date===date&&h.member_id===m.id)))||
-      (trains.absences||[]).some(a=>a.member_id===m.id&&a.start_date<=date&&a.end_date>=date)){result.review.push(key);continue}
+      (trains.absences||[]).some(a=>a.member_id===m.id&&a.start_date<=date&&a.end_date>=date)||
+      (trains.vip_passengers||[]).some(v=>v.ride_date===date&&v.vip_status==='selected'&&v.vip_member_id===m.id)||
+      pending.some(p=>p.date===date&&p.slot===slot)){result.review.push(key);continue}
    pending.push({date,slot,member_id:m.id,status:'planned',expected_revision:0,note:'Alliance spreadsheet import (unconfirmed)'});
   }
  }

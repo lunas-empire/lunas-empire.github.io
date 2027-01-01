@@ -81,7 +81,7 @@ export function fixtures(role='R4'){
  };
 }
 
-export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',overrides={},readOnly=false,trainSheet}={}){
+export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',overrides={},readOnly=false,trainSheet,entry='#admin'}={}){
  const responses={...fixtures(role),...overrides};
  const calls=[],errors=[],misses=[];
  page.setDefaultTimeout(7500);
@@ -117,9 +117,9 @@ export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',
   }
   errors.push('Unmocked remote '+url.hostname);return route.abort();
  });
- await page.goto(base+'#admin',{waitUntil:'domcontentloaded'});
+ await page.goto(base+entry,{waitUntil:'domcontentloaded'});
  await page.fill('#native-officer-login input','synthetic-only');
  await page.click('#native-officer-login button');
- await page.waitForSelector('.oc-dashboard');
+ await page.waitForSelector(entry.startsWith('#admin-train')?'.td-board':'.oc-dashboard');
  return {calls,errors,misses};
 }

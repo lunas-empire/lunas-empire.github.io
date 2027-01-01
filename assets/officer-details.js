@@ -204,7 +204,10 @@ export function rideDetail(trains,sheet,{date,slot},{lang,esc,doc,absent,tracked
  const proposal=sheetRow?.source||sheetRow?.expected?.name;
  const rider=vip?.vip_status==='selected'&&vip.vip_member_id;
  const vipSupported=tracked(date)&&(slot===1||date>='2026-12-22'&&trains.vip_slots===2);
- const vipEdit=trains.vip_slots===2?date===trains.today&&sheet?.model&&!sheet.stale&&sheet.today===date?
+ // Both train VIP slots use the authenticated roster and individual revisions.
+ const rosterReady=Array.isArray(trains.train_identities)&&trains.train_identities.length&&
+  Array.isArray(trains.vip_passengers)&&(!vip||Number.isSafeInteger(vip.vip_revision));
+ const vipEdit=trains.vip_slots===2?rosterReady||date===trains.today&&sheet?.model&&!sheet.stale&&sheet.today===date?
    'data-oc-vip-editor="'+slot+'"':'':slot===1?'data-native-vip-date="'+esc(date)+'"':'';
  const title=t('ride')+' · '+slot,subtitle=formatPeriod(date,doc);
  if(!row&&!vip&&!calendar&&!sheetRow)return {title,subtitle,body:statusLabel('unavailable',lang)};
@@ -218,7 +221,7 @@ export function rideDetail(trains,sheet,{date,slot},{lang,esc,doc,absent,tracked
  ${vipSupported||vip?'<section class="oc-period" data-oc-passenger="'+slot+'"><small>VIP '+slot+'</small><div>'+
    (rider?personLink(rider,vip.vip_name||known(rider)?.name,esc):vip?.vip_status==='unassigned'?t('vacant'):statusLabel('missing',lang))+'</div></section>':''}
  <div class="native-row-actions">
-  ${allowed&&members.length?edit('data-native-train="'+esc(date)+'" data-train-slot="'+slot+'"',t('driver')):''}
+  ${allowed&&members.length&&(status!=='completed'||row.linked===false)?edit('data-native-train="'+esc(date)+'" data-train-slot="'+slot+'"',t('driver')):''}
   ${vipSupported&&vipEdit?edit(vipEdit,'VIP '+slot):''}
  </div>
  <details><summary>${t('source')}</summary><p><bdi>${esc(date)}</bdi> · ${t('ride')} ${slot}</p>

@@ -1254,7 +1254,7 @@ function render({focus=false,preserve=false,restore=false}={}) {
   renderedHash=location.hash;
   resultLimit=saved?.limit||8;
   const nativeReview=location.hash==='#admin-review';
-  const nativeTrain=location.hash.startsWith('#admin-train?');
+  const nativeTrain=location.hash==='#admin-train'||location.hash.startsWith('#admin-train?');
   const trainHash=nativeTrain?location.hash:'';
   route=memberRoute(nativeTrain?'#admin':nativeReview?'#admin':location.hash);
   if (route.view === 'main') { main.focus(); return; }

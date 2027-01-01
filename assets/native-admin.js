@@ -238,7 +238,9 @@ async function restoreLayers(mount,saved){
  if(!target||!sessionToken)return;
  if(cache.evidence)dismissEvidence(target);
  if(panel==='train'&&target.querySelector('.td-board')?.desk){
-  target.querySelector('.td-board').desk.restore(saved.trainScreen);
+  const sameDay=saved.trainDay===cache.trains?.today;
+  const screen=sameDay?saved.trainScreen:null;
+  target.querySelector('.td-board').desk.restore(screen&&saved.trainVersion!==cache.trainVersion?{...screen,layer:null}:screen);
  }else if(panel==='train'&&saved.trainView&&saved.trainView!==cache.trainSheet?.trainView){
   target.querySelector('[data-train-view="'+saved.trainView+'"]')?.click();
  }
@@ -263,7 +265,8 @@ function attachTrail(mount){
    pageKey,detail:cache.detail,evidence:cache.evidence,
    fields:structuredClone(Object.fromEntries(viewFields.map(field=>[field,cache[field]]))),
    registryFilter,activityCategory,activityGroupBy,pageLimit,activityLimit,historyLimit,
-   trainHistoryFilters:{...trainHistoryFilters},trainHistoryExpanded,trainView:cache.trainSheet?.trainView,trainScreen:panel==='train'&&cache.trainSheet?.screen?structuredClone(cache.trainSheet.screen):null
+   trainHistoryFilters:{...trainHistoryFilters},trainHistoryExpanded,trainView:cache.trainSheet?.trainView,trainScreen:panel==='train'&&cache.trainSheet?.screen?structuredClone(cache.trainSheet.screen):null,
+   trainDay:panel==='train'?cache.trains?.today:null,trainVersion:cache.trainVersion
  }),state=>state.pageKey===pageKey?restoreLayers(mount,state):navigateOfficer(mount,state.action,null,state));
 }
 
@@ -2395,8 +2398,11 @@ function organizeTrainView(root,state,lang,{target,editor,extras}){
   target.ownerDocument.addEventListener('visibilitychange',checkDay);
   checkDay();
  }
- const saved=(fresh,notice)=>{
+ const saved=async(fresh,notice)=>{
   if(!live())return;
+  await formerArchiveFromTrain(fresh,cache.diceMembers);
+  if(!live())return;
+  cache.trainVersion=(cache.trainVersion||0)+1;
   cache.trains=fresh;state.selectedMemberId=null;state.notice=notice;state.saving=false;
   state.messageName=undefined;state.messageReason='';refreshTrainModel(state);
   renderTrain(target);
@@ -2407,11 +2413,12 @@ function organizeTrainView(root,state,lang,{target,editor,extras}){
   refresh:async button=>{
    button.disabled=true;
    try{
-    const fresh=await request('/api/train-manager?fresh=1');
+    const [fresh,dice]=await Promise.all([request('/api/train-manager?fresh=1'),request('/api/train-dice')]);
     if(!live())return;
+    cache.dice=dice;
     if(fresh.today!==cache.trains.today){cache.trainSheet=null;delete cache.trainPreview;await view(target.closest('#native-officer-root'));return}
     else if(state.screen)state.screen={view:state.screen.view,filters:state.screen.filters,size:20,week:state.screen.week,date:state.screen.date};
-    saved(fresh,'');
+    await saved(fresh,'');
    }catch{if(live())button.disabled=false}
   }
  });
@@ -2420,15 +2427,16 @@ function editTrain(target,date,allowDateChange=false,preferredMemberId=null,slot
  const d=cache.trains,entry=(d.history||[]).find(x=>x.date===date&&(x.slot||1)===slot);
  const two=d.train_slots===2&&date>='2026-12-09';
  const requiredRank=new Date(date+'T12:00:00Z').getUTCDay()===1?'R5':slot===1?'R4':'R3';
- const repair=entry?.status==='completed'&&entry.linked===false&&!entry.member_id;
+ const correction=d.train_slots===2&&entry?.status==='completed'&&!!entry.linked&&!!entry.member_id&&slot===1;
+ const repair=correction||entry?.status==='completed'&&entry.linked===false&&!entry.member_id;
  const eligible=(d.members||[]).filter(m=>(!two||allowDateChange||m.rank===requiredRank)&&(!repair||['R2','R3','R4','R5'].includes(m.rank))&&m.status!=='former'&&m.status!=='archived'&&m.lifecycle!=='former'&&m.lifecycle!=='archived'&&
   (!memberAbsentOn(m.id,date,d.absences||[])||m.id===entry?.member_id));
- const optionsList=options(eligible,entry?.member_id||preferredMemberId);
+ const optionsList=options(eligible,correction?null:entry?.member_id||preferredMemberId);
  const editor=target.querySelector('#native-train-form');
  if(!editor)return;editor.dataset.ticket=String(Number(editor.dataset.ticket||0)+1);
- editor.innerHTML='<form id="native-train-save" data-slot="'+slot+'" class="native-form native-fast-form" '+(repair?'data-repair-date="'+e(date)+'"':'')+'><h3>Zugfahrer · '+e(date)+(two?' · Train '+slot+' · '+requiredRank:'')+'</h3>'+
-  (repair?'<p class="native-evidence-note"><span data-native-no-translate>'+e(entry.original_name||entry.driver||'Nicht angegeben')+' · '+e(date)+'</span> · <span>Zuordnung offen</span>. <span>Nur sichere Identitäten zuordnen; Originalnamen bleiben erhalten.</span></p>':'')+
-  (slot===1?vipAction(date)+'<p data-native-no-translate>'+e(vipLabel(trainVipForDate(date),date))+'</p>':'')+
+ editor.innerHTML='<form id="native-train-save" data-slot="'+slot+'" class="native-form native-fast-form" '+(repair?'data-repair-date="'+e(date)+'"':'')+(correction?' data-previous-driver="'+e(entry.member_id)+'"':'')+'><h3>Zugfahrer · '+e(date)+(two?' · Train '+slot+' · '+requiredRank:'')+'</h3>'+
+  (repair?'<p class="native-evidence-note"><span data-native-no-translate>'+e(entry.original_name||entry.driver||'Nicht angegeben')+' · '+e(date)+'</span> · '+(correction?'<span>'+e(entry.driver)+'</span>':'<span>Zuordnung offen</span>')+'. <span>Nur sichere Identitäten zuordnen; Originalnamen bleiben erhalten.</span></p>':'')+
+  (slot===1&&!repair?vipAction(date)+'<p data-native-no-translate>'+e(vipLabel(trainVipForDate(date),date))+'</p>':'')+
   (two?'':'<p class="native-form-help">Fahrer ab R2. Wer an diesem Tag als abwesend eingetragen ist, wird nicht vorgeschlagen und kann nicht neu geplant werden.</p>')+
   '<label>Fahrer aus Allianz<select name="member_id" '+(repair||two?'required':'')+'>'+optionsList+'</select></label>'+
   (repair?'<input type="hidden" name="status" value="completed">':
@@ -2530,7 +2538,9 @@ function editDice(target,date){return loadTrainEditor(target,date,'dice')}
 function editVip(target,date){return loadTrainEditor(target,date,'vip')}
 async function refreshTrainResults(){
  const generation=sessionGeneration;
- const [trains,dice]=await Promise.all([request('/api/train-manager'),request('/api/train-dice')]);
+ const [trains,dice]=await Promise.all([request(cache.trains?.train_slots===2?'/api/train-manager?fresh=1':'/api/train-manager'),request('/api/train-dice')]);
+ if(generation!==sessionGeneration)throw Error('Sitzung geändert. Bitte erneut öffnen.');
+ await formerArchiveFromTrain(trains,cache.diceMembers);
  if(generation!==sessionGeneration)throw Error('Sitzung geändert. Bitte erneut öffnen.');
  cache.trains=trains;cache.dice=dice;
 }
@@ -2564,12 +2574,16 @@ async function saveTrainResult(form,target){
  try{
   const receipt=await request('/api/train-'+kind,{method:'POST',body:payload});if(!live())return;
   if(receipt.ok!==true)throw Error('Speichern nicht bestätigt.');saved=true;
+  const separate=cache.trains?.vip_slots===2&&date>='2026-12-22'&&!independent;
+  if(separate&&(receipt.date!==date||receipt.winner_id!==payload.winner_id||receipt.revision!==payload.expected_revision+1))throw Error('Speichern nicht bestätigt.');
   await refreshTrainResults();if(!live())return;
   const actualDice=(cache.dice||[]).find(x=>x.ride_date===date),actualVip=trainVipForDate(date);
-  if(!independent&&(!actualDice||actualDice.winner_id!==payload.winner_id||actualDice.revision<=payload.expected_revision)||
+  if(!independent&&(!actualDice||actualDice.winner_id!==payload.winner_id||actualDice.revision!==payload.expected_revision+1||
+    separate&&((actualDice.roll_value??null)!==payload.roll_value||(actualDice.note??'')!==payload.note))||
    choice&&(actualVip.vip_member_id!==vip||actualVip.vip_revision<=(independent?payload.expected_revision:payload.expected_vip_revision)))
    throw Error('Aktueller Stand weicht von der bestätigten Auswahl ab. Bitte prüfen.');
   if(cache.trainSheet?.screen?.layer==='dice'){
+   cache.trainVersion=(cache.trainVersion||0)+1;
    cache.trainSheet.screen.layer=null;cache.trainSheet.notice=trainCopy(officerLanguage(target.ownerDocument))('verifiedWrite');
    refreshTrainModel(cache.trainSheet);renderTrain(target);
   }else{renderTrain(target);report('Gespeichert: Auswahl erneut vom Backend gelesen.');}
@@ -2760,6 +2774,7 @@ function editRecord(target,kind,id){
  form.tabIndex=-1;revealOfficerItem(form);
 }
 async function saveForm(mount,form){
+ if(form.dataset.kind==='train'&&(form.querySelector('[type=submit]')?.disabled||form.dataset.conflict==='1'))return;
  const kind=form.dataset.kind;const body={};for(const [k,v] of new FormData(form))body[k]=v===''?(kind==='train'&&['note','driver_name'].includes(k)?'':null):['level','waves','attendance'].includes(k)?Number(v):v;
  if(form.dataset.id)body.id=form.dataset.id;
  const action=kind==='train'?'train-assignments':'operations/'+kind;
@@ -2767,12 +2782,15 @@ async function saveForm(mount,form){
   const slot=Number(form.dataset.slot||1);
   if(cache.trains.train_slots===2&&body.date>='2026-12-09')body.slot=slot;
   const item=cache.trains.history.find(x=>x.date===body.date&&(x.slot||1)===slot);
-  if(body.slot&&(!body.member_id||!window.confirm('Train '+slot+' · '+body.date+' · '+body.status+' – Zuordnung speichern?')))return;
+  if(body.slot&&!form.dataset.repairDate&&(!body.member_id||!window.confirm('Train '+slot+' · '+body.date+' · '+body.status+' – Zuordnung speichern?')))return;
   if(form.dataset.repairDate){
    const member=(cache.trains.members||[]).find(x=>x.id===body.member_id);
    const reason=form.querySelector('[data-native-repair-reason]')?.value.trim()||'';
    const note=[item?.note,reason].filter(Boolean).join(' | ');
-   if(body.date!==form.dataset.repairDate||item?.status!=='completed'||item.linked!==false||item.member_id||
+   const previous=form.dataset.previousDriver;
+   const validOwner=previous?item?.linked&&item.member_id===previous&&body.member_id!==previous&&item.source!=='operator_attested_protocol':
+    item?.linked===false&&!item.member_id&&!item.former_archive;
+   if(body.date!==form.dataset.repairDate||item?.status!=='completed'||!validOwner||
     !Number.isSafeInteger(item.revision)||item.revision<0||
     body.status!=='completed'||!member||['former','archived'].includes(member.status)||
     ['former','archived'].includes(member.lifecycle)||!['R2','R3','R4','R5'].includes(member.rank)||
@@ -2787,7 +2805,24 @@ async function saveForm(mount,form){
  }
  const submit=form.querySelector('[type=submit]');submit.disabled=true;
  try{
-  await request('/api/'+action,{method:'POST',body});
+  const receipt=await request('/api/'+action,{method:'POST',body});
+  if(kind==='train'&&cache.trains?.train_slots===2){
+   const slot=body.slot||1,revision=body.expected_revision+1,tc=trainCopy(officerLanguage(mount.ownerDocument));
+   if(!form.isConnected||panel!=='train')return;
+   if(!receipt?.ok||receipt.date!==body.date||(receipt.slot||1)!==slot||receipt.revision!==revision||
+      receipt.member_id!==(body.member_id||null)||receipt.status!==body.status)throw Error(tc('unverifiedWrite'));
+   const fresh=await request('/api/train-manager?fresh=1');
+   const found=fresh.history?.filter(x=>x.date===body.date&&(x.slot||1)===slot);
+   if(found?.length!==1||found[0].revision!==revision||found[0].member_id!==(body.member_id||null)||
+      found[0].assignment_status!==body.status||form.dataset.repairDate&&(!found[0].linked||found[0].status!=='completed'))throw Error(tc('unverifiedWrite'));
+   await formerArchiveFromTrain(fresh,cache.diceMembers);
+   if(!form.isConnected||panel!=='train')return;
+   const state=cache.trainSheet;
+   cache.trains=fresh;cache.trainVersion=(cache.trainVersion||0)+1;
+   state.notice=tc('verifiedWrite');state.screen.layer=null;state.selectedMemberId=null;
+   refreshTrainModel(state);renderTrain(mount.querySelector('#native-admin-content'));
+   return;
+  }
   // Keep the officer on the same person's record after saving their absence.
   const profileId=kind==='absences'?form.dataset.profileId:null;
   if(profileId){
@@ -2804,6 +2839,11 @@ async function saveForm(mount,form){
    }
   }
  }catch(err){
+  if(kind==='train'&&cache.trains?.train_slots===2){
+   const t=trainCopy(officerLanguage(mount.ownerDocument));
+   form.querySelector('#native-form-message').textContent=t(err.status===403?'readOnly':err.status===409?'changedElsewhere':'unverifiedWrite');
+   form.dataset.conflict='1';form.querySelector('[data-native-form-reload]').hidden=false;return;
+  }
   const conflict=err.status===409;
   form.querySelector('#native-form-message').textContent=conflict?
    'Dieser Eintrag wurde inzwischen geändert. Deine Eingaben bleiben erhalten. Bitte vor erneutem Speichern neu laden.':
@@ -4116,6 +4156,7 @@ export function initNativeAdmin(mount){
     const candidate=cache.trainSheet?.model?.candidates?.items.find(m=>m.id===trainSheetControl.dataset.trainUseMember);
     if(!candidate||cache.trainSheet.stale||section.querySelector('[data-train-sheet-sync]').disabled)return;
     const state=cache.trainSheet;
+    activeTrail?.push(trainSheetControl);
     state.trainView='handover';state.selectedMemberId=candidate.id;state.warMemberId=candidate.id;state.messageName=candidate.name;state.messageReason=candidateReason(candidate,state.model.candidates,(state.model.recommendations?.allItems||state.model.recommendations?.items||[]).find(m=>m.id===candidate.id));
     for(const key of ['1','2'])if(state.vipDraft?.[key]===candidate.id)state.vipDraft[key]='';
     state.screen={view:'today',layer:'handover',filters:{},size:20};
@@ -4151,10 +4192,17 @@ export function initNativeAdmin(mount){
    const generation=sessionGeneration;
    const source=section.querySelector('[data-train-sheet-url]').value.trim(),status=section.querySelector('[data-train-sheet-status]');
    const state=cache.trainSheet||{checked:new Set()};
-   if(!source){status.textContent='Enter the Google Sheets link first.';section.querySelector('.native-duty-source-settings').open=true;section.querySelector('[data-train-sheet-url]').focus();return;}
-   trainSheetControl.disabled=true;status.textContent='Loading source and verified identities…';
+   if(state.importing||state.saving||trainSheetControl.disabled)return;
+   const useDefault=!!state.useDefault;
+   delete state.useDefault;
+   if(!source){status.textContent=tc('checkSource');section.querySelector('.native-duty-source-settings').open=true;section.querySelector('[data-train-sheet-url]').focus();return;}
+   const sourceControls=[...section.querySelectorAll('[data-train-sheet-sync],[data-train-sheet-import],[data-td=applySource],[data-td=defaultSource]')];
+   state.importing=importPlan;
+   sourceControls.forEach(b=>b.disabled=true);
+   status.textContent=tc('checkSource')+' …';
    try{
     const rosterSnapshot=cache.trains.train_identities;
+    trainSheetExportUrl(source);
     if(importPlan&&(!state.model||state.stale||trainSheetExportUrl(source)!==trainSheetExportUrl(state.source)))throw Error(tc('checkSource'));
     const [rows,identity,vs,donations,ops,trends]=await Promise.all([readTrainPlan(source,preview),rosterSnapshot??request('/api/identity-options?include_former=1'),
      request('/api/vs-intelligence').then(enrichVsWeeks).catch(()=>null),request('/api/donations-intelligence').catch(()=>null),request('/api/operations').catch(()=>null),request('/api/alliance-trends').catch(()=>null)]);
@@ -4200,6 +4248,8 @@ export function initNativeAdmin(mount){
     const syncResult=importPlan?await syncTrainAssignments({rows,source,trains:cache.trains,role:officer?.role,request:(url,opts)=>request(url==='/api/train-manager'?url+'?fresh=1':url,opts),live:liveSync,approve}):{enabled:false};
     if(!liveSync())return;
     if(syncResult.fresh){
+     await formerArchiveFromTrain(syncResult.fresh,cache.diceMembers);
+     if(!liveSync())return;
      cache.trains=syncResult.fresh;
      state.savedToday=[1,2].map(slot=>cache.trains.history.find(h=>h.date===cache.trains.today&&h.slot===slot&&h.status!=='cancelled'));
     }
@@ -4211,14 +4261,31 @@ export function initNativeAdmin(mount){
     for(const slot of ['1','2'])if(state.vipDraft?.[slot]&&(!model.vipOptions.some(m=>m.id===state.vipDraft[slot])||state.vipDraft[slot]===state.selectedMemberId))state.vipDraft[slot]='';
     const allowImport=cache.trains.train_slots===2&&!!cache.trains.sheet_url&&
      trainSheetExportUrl(source)===trainSheetExportUrl(cache.trains.sheet_url)&&Array.isArray(rosterSnapshot);
+    delete state.sourceError;state.reopenSource=!preview&&state.screen?.view==='settings';state.importing=false;
     cache.trainSheet={...state,inputs,allowImport,syncIssues:!!syncResult.review?.length,shared:ops?.tasks?.find(x=>x.title==='RZSN Train \u00b7 '+cache.trains.today&&x.due_date===cache.trains.today),stale:false,registryWriteEnabled:ALLIANCE_CONFIG.trainRegistryWriteEnabled===true,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:tc('preview')+' · '+model.sourceCount+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')+(state.setupNotice?' | '+state.setupNotice:'')};
     if(!preview||state.provisioned===trainSheetExportUrl(source)){
-     try{mount.ownerDocument.defaultView.localStorage.setItem('rzsn-train-source:device',trainSheetExportUrl(source));}catch{}
+     try{
+      const store=mount.ownerDocument.defaultView.localStorage;
+      if(useDefault){
+       const officerKey='rzsn-train-source:'+encodeURIComponent(officer?.name||'');
+       store.removeItem('rzsn-train-source:device');store.removeItem(officerKey);
+       mount.ownerDocument.defaultView.sessionStorage.removeItem(officerKey);
+      }else store.setItem('rzsn-train-source:device',trainSheetExportUrl(source));
+     }catch{cache.trainSheet.status=tc('unverifiedWrite')}
      delete state.provisioned;delete cache.trainSheet.provisioned;
     }
     renderTrain(mount.querySelector('#native-admin-content'));
-   }catch(error){if(generation===sessionGeneration&&section.isConnected&&!state.saving){status.textContent=tc('sourceOffline')+' · '+String(error.message||error);state.stale=true;state.status=status.textContent;state.model=null;renderTrain(mount.querySelector('#native-admin-content'));}}
-   finally{trainSheetControl.disabled=false;}
+   }catch(error){
+    if(generation===sessionGeneration&&section.isConnected&&!state.saving){
+     state.importing=false;
+     if(!preview)state.sourceError=source;
+     state.stale=true;state.status=(importPlan?tc('unverifiedWrite'):tc('sourceOffline'))+' · '+String(error.message||error);
+     state.model=null;state.syncNotice='';renderTrain(mount.querySelector('#native-admin-content'));
+    }
+   }finally{
+    state.importing=false;
+    for(const control of sourceControls)control.disabled=false;
+   }
    return;
   }
   const vsControl=event.target.closest?.('[data-native-vs-day],[data-native-vs-category],[data-native-vs-weekly],[data-native-vs-more-group],[data-native-vs-history-week],[data-native-vs-copy-report],[data-native-vs-kpi-filter]');
@@ -4681,6 +4748,7 @@ export function initNativeAdmin(mount){
     if(result.ok!==true)throw Error('Löschung nicht bestätigt.');deleted=true;
     await refreshTrainResults();if(!live())return;
     if(!Array.isArray(cache.dice)||cache.dice.some(x=>x.ride_date===button.dataset.nativeDiceDelete))throw Error(tc('unverifiedWrite'));
+    cache.trainVersion=(cache.trainVersion||0)+1;
     if(cache.trainSheet?.screen?.layer==='dice')cache.trainSheet.screen.layer=null;
     refreshTrainModel(cache.trainSheet);renderTrain(target);report(cache.trainSheet?.twoTrains?tc('verifiedWrite'):'Dice Game gelöscht. VIP-Auswahl bleibt erhalten.');
    }catch(err){if(!live())return;
@@ -4886,6 +4954,8 @@ export function initNativeAdmin(mount){
       rotation.auto_suggest!==body.auto_suggest||body.weights&&Object.keys(body.weights).some(k=>rotation.weights?.[k]!==body.weights[k])){
      form.dataset.conflict='1';message.textContent=officerCopy(officerLanguage(mount.ownerDocument))('unverifiedWrite');form.querySelector('[data-native-rotation-reload]').hidden=false;return;
     }
+    await formerArchiveFromTrain(trains,cache.diceMembers);
+    if(panel!=='train'||!form.isConnected)return;
     cache.rotation=rotation;cache.trains=trains;refreshTrainModel(cache.trainSheet);renderTrain(mount.querySelector('#native-admin-content'));
     const details=mount.querySelector('.native-train-rotation');if(details){details.open=true;details.closest('.td-group').open=true}
     const result=mount.querySelector('#native-rotation-message');if(result)result.textContent='Neue Rotation und Zuständigkeiten gespeichert.';

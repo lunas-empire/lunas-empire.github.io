@@ -99,3 +99,29 @@ test('An assignment report is not a ride. A source-bound protocol is a separate 
  assert.equal(trainLedger(after,[]).stats('test-officer').rides,1);
  assert.deepEqual(fixture.calls[0][1],{event_id:proof.event_id,source_sha256:proof.source_sha256,completed:true});
 });
+test('Private archive-only names remain read-only without synthetic member links',()=>{
+ const {ledger}=setup(m=>{
+  m.history.push({date:'2026-04-04',source:'historical_sheet',driver:'Test Archiv',status:'completed',former_archive:true,linked:false});
+  m.archivedFormerTrainDrivers=[{source:'historical_train',name:'Test Archiv',dates:['2026-04-04','2026-04-05']}];
+ });
+ assert.deepEqual(ledger.archive[0].dates,['2026-04-05','2026-04-04']);
+ assert.equal(ledger.events.filter(x=>x.archiveIndex===0).length,2);
+ assert.ok(ledger.events.filter(x=>x.archiveIndex===0).every(x=>!x.id));
+ assert.ok(ledger.day('2026-04-04').slots[0].former);
+ assert.ok(!ledger.candidates(today,2,'vip').some(m=>m.name==='Test Archiv'));
+});
+test('Pre-slot VIP records are verified against the first VIP, never the second',async()=>{
+ const {save,request}=setup();
+ const res=await save({date:'2026-12-13',kind:'vip',id:'test-reef',slot:1,revision:1,request:async(...a)=>{
+  const r=await request(...a);
+  if(r.vip_passengers)delete r.vip_passengers.find(v=>v.ride_date==='2026-12-13').slot;
+  return r;
+ }});
+ assert.equal(res.vip_passengers.find(v=>v.ride_date==='2026-12-13').vip_member_id,'test-reef');
+});
+test('A partial train-manager snapshot and a future attestation cannot be used to write',async()=>{
+ const partial=setup(m=>m.summary_only=true);
+ await assert.rejects(partial.save());assert.equal(partial.calls.length,0);
+ const future=setup(m=>m.appointments=[{date:'2027-01-08',linked:true,member_id:'test-star',event_id:'8'.repeat(64),source_sha256:'a'.repeat(64),status:'appointed_not_completed'}]);
+ assert.equal(future.ledger.day('2027-01-08').attestation,null);
+});

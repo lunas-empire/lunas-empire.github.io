@@ -64,7 +64,8 @@ async function flows(){
  await draft.fill('Test mit Änderung');await act('copy');
  assert.equal(await p.evaluate(()=>window.testCopy),'Test mit Änderung');
  await act('close');await done();
- await click(card(2,'ride'));await act('attest');await save();
+ assert.equal(await p.locator(card(1,'attest')).count(),1);
+ await click(card(2,'ride'));await click('dialog[open] [data-td=attest]');await save();
  assert.equal(m.history.find(r=>r.date===today&&r.slot===2).status,'assigned');
  assert.match(await p.locator('.td-ticket').nth(1).innerText(),/gemeldet|prüfen|Beleg/i);
  await click(card(2,'vip'));await act('removeVip');await save();
@@ -160,12 +161,116 @@ async function tools(){
  assert.deepEqual(misses,[]);assert.deepEqual(errors,[]);
  await p.close();
 }
+async function corrections(){
+ const p=await page(390,844,'dark'),data=trainData(),m=data['train-manager'],write=writableTrainData(data);
+ m.archivedFormerTrainDrivers=[{source:'historical_train',name:'Test Atlas',dates:['2026-03-19','2026-03-03']}];
+ m.history.push({date:'2026-12-10',driver:'Test Ohne Zuordnung',original_name:'Test Ohne Zuordnung',status:'completed',linked:false,source:'historical_sheet',revision:0,slot:1,note:'Test'});
+ const {calls,errors,misses}=await trainSession(p,url,{data,overrides:write,lang:'de'});
+ await ready(p);
+ const click=s=>p.locator(s).first().click(),close=async()=>{await click('[data-td=close]');await p.waitForSelector('dialog[open]',{state:'hidden'})};
+ await click('[data-train-view=history]');await p.fill('[data-history=member]','Test Atlas');
+ await click('[data-td=archive]');
+ assert.equal(await p.locator('dialog[open] time').count(),2);
+ assert.equal(await p.locator('dialog[open] [data-td=legacy]').count(),0);
+ await close();assert.equal(await p.inputValue('[data-history=member]'),'Test Atlas');
+ await p.fill('[data-history=member]','Ohne Zuordnung');
+ await click('[data-td=ride][data-date="2026-12-10"]');await click('[data-td=legacy]');
+ assert.ok(await p.isVisible('[data-native-repair-reason]'));
+ assert.equal(await p.locator('#native-train-save option[value=test-former]').count(),0);
+ await p.selectOption('#native-train-save [name=member_id]','test-star');
+ await click('#native-train-save [type=submit]');
+ assert.equal(calls.filter(x=>x[0]==='POST'&&x[1]==='train-assignments').length,0);
+ await p.fill('[data-native-repair-reason]','Synthetic audit note');
+ p.once('dialog',d=>d.accept());await click('#native-train-save [type=submit]');
+ await p.waitForSelector('.td-dialog[open]',{state:'hidden'});
+ assert.match(await p.innerText('.td-notice'),/geprüft/);
+ const ride=m.history.find(r=>r.date==='2026-12-10');
+ assert.equal(ride.member_id,'test-star');assert.equal(ride.note,'Test | Synthetic audit note');
+ assert.equal(ride.status,'completed');
+ await p.fill('[data-history=member]','');
+ await p.evaluate(()=>scrollBy(0,480));
+ const row=p.locator('.td-event [data-td=person][data-member=test-north]').last();
+ await row.scrollIntoViewIfNeeded();
+ const y=await p.evaluate(()=>scrollY);
+ await row.click();await close();
+ await p.waitForFunction(y=>Math.abs(window.scrollY-y)<5,y);
+ assert.deepEqual(errors,[]);assert.deepEqual(misses,[]);await p.close();
+ console.log('Former names, evidence note, reassignment, scroll restoration OK');
+}
+async function edges(){
+ const p=await page(),data=trainData(),m=data['train-manager'],write=writableTrainData(data);
+ m.history.shift();m.calendar[0].entry=null;
+ m.appointments=[{event_id:'f'.repeat(64),source_sha256:'e'.repeat(64),name:'Test Kapitän',date:today,
+  member_id:'test-officer',status:'appointed_not_completed',linked:true,appointed_at:today+'T09:30:00Z'}];
+ await p.clock.setFixedTime(new Date('2027-01-05T22:59:58Z'));
+ const {errors,misses,calls}=await trainSession(p,url,{data,overrides:write,entry:'#admin-train',lang:'de'});
+ await ready(p);
+ const click=s=>p.locator(s).first().click(),act=id=>click('[data-td='+id+']:visible');
+ await act('protocol');assert.ok(await p.isDisabled('[data-td=save]'));
+ await p.check('[data-td-proof]');await act('save');
+ await p.waitForSelector('[data-td-card="1"] [data-state=completed]');
+ assert.equal(calls.filter(x=>x[1]==='train-assignments/confirm-protocol').length,1);
+ await click('[data-td-card="2"] [data-td=vip]');await click('[data-td=pick][data-id=test-reef]');
+ await act('save');await p.waitForSelector('.td-dialog[open]',{state:'hidden'});
+ const posts=calls.filter(x=>x[0]==='POST').length;
+ await p.reload({waitUntil:'domcontentloaded'});
+ await p.fill('#native-officer-login input','synthetic-only');await click('#native-officer-login button');
+ await ready(p);
+ assert.match(await p.locator('[data-td-card="2"]').innerText(),/Test Riff/);
+ assert.equal(calls.filter(x=>x[0]==='POST').length,posts+1);
+ await act('handover');await p.check('[data-train-duty="0"]');await act('close');
+ await p.waitForSelector('.td-dialog[open]',{state:'hidden'});
+ await click('[data-td-card="2"] [data-td=driver]');
+ await p.fill('[data-td-input=query]','Test Polar');
+ m.today='2027-01-06';
+ await p.clock.setFixedTime(new Date('2027-01-05T23:00:02Z'));
+ await p.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await p.waitForSelector('.td-person[data-date="2027-01-06"]');await ready(p);
+ assert.equal(await p.textContent('[data-td-check]'),'0/6');
+ assert.equal(await p.locator('.td-dialog[open]').count(),0);
+ assert.equal(calls.filter(x=>x[0]==='POST').length,posts+1);
+ assert.deepEqual(errors,[]);assert.deepEqual(misses,[]);await p.close();
+ console.log('Direct login, proof, VIP, reload and Berlin rollover OK');
+}
+async function explicitImport(){
+ const p=await page(),data=trainData(),overrides=writableTrainData(data);
+ const {calls,errors,misses}=await trainSession(p,url,{data,overrides,lang:'de'});
+ const writes=()=>calls.filter(x=>x[0]==='POST'&&x[1]==='train-assignments').length;
+ const click=s=>p.locator(s).first().click();
+ await ready(p);
+ await click('[data-td=settings]');
+ await click('[data-train-panel=settings]>details:first-of-type>summary');
+ await click('.native-duty-source-settings>summary');
+ await p.fill('[data-train-sheet-url]','https://invalid.example/not-a-sheet');
+ await click('[data-td=applySource]');
+ await ready(p,'error');
+ assert.equal(await p.evaluate(()=>localStorage.getItem('rzsn-train-source:device')),null);
+ await click('[data-td=defaultSource]');await ready(p);
+ assert.equal(await p.evaluate(()=>localStorage.getItem('rzsn-train-source:device')),null);
+ assert.equal(writes(),0);
+ for(const accepted of [false,true]){
+  const old=await p.locator('[data-train-sheet-import]').elementHandle();
+  let asked=false;
+  p.once('dialog',async d=>{asked=d.message().includes('Test Kapitän')&&d.message().includes('2026-12-09');await(accepted?d.accept():d.dismiss())});
+  await click('[data-train-sheet-import]');
+  await old.waitForElementState('hidden');
+  assert.ok(asked,'explicit review required');
+  assert.equal(writes(),accepted?2:0);
+ }
+ const rows=data['train-manager'].history.filter(x=>x.date==='2026-12-09'||x.date==='2026-12-10');
+ assert.equal(rows.length,2);assert.ok(rows.every(x=>x.status==='planned'));
+ assert.deepEqual(misses,[]);assert.deepEqual(errors,[]);await p.close();
+ console.log('Invalid link, reset, cancelled import and explicit plans OK');
+}
 async function widths(){
  const issues=[],sizes=[[320,568],[375,667],[390,844],[414,896],[768,1024],[1440,900]];
  let states=0;
+ const all=process.argv.includes('--languages');
  await Promise.all(['light','dark'].map(async theme=>{
+  for(const lang of all?OFFICER_LANGUAGES:[theme==='light'?'de':'ar']){
   const p=await page(320,568,theme);
-  const {errors,misses,calls,offset}=await trainSession(p,url,{theme,lang:theme==='light'?'de':'ar'});
+  const {errors,misses,calls,offset}=await trainSession(p,url,{theme,lang});
+  assert.equal(await p.getAttribute('#native-officer-root','dir'),lang==='ar'?'rtl':'ltr');
   await ready(p);
   const opened=calls.length;
   for(const [w,h] of sizes){
@@ -185,7 +290,7 @@ async function widths(){
      if(a==='today'&&innerWidth===390&&root.querySelectorAll('.td-ticket')[1].getBoundingClientRect().bottom+scrollY>innerHeight)overflow.push('second');
      return overflow;
     },action);
-    if(report.length)issues.push([theme,w,action,report.slice(0,4)]);
+    if(report.length)issues.push([lang,theme,w,action,report.slice(0,4)]);
     if(action==='driver'||action==='vip'){
      await p.goBack();await p.waitForSelector('.td-dialog[open]',{state:'hidden'});
     }
@@ -194,11 +299,17 @@ async function widths(){
   }
   assert.equal(calls.length,opened,'local changes must not fetch data');assert.ok(opened-offset<=8);
   assert.deepEqual(misses,[]);assert.deepEqual(errors,[]);await p.close();
+  }
  }));
  console.log('Widths',states,issues.slice(0,8));assert.equal(issues.length,0);
 }
 try{
- if(!process.argv.includes('--focus'))await flows();
- await Promise.all([tools(),problems(),widths()]);
- console.log('Synthetic settings, checklist, change of spreadsheet, rotation, offline, 403/409/503 OK');
+ if(process.argv.includes('--repair'))await corrections();
+ else if(process.argv.includes('--edges'))await Promise.all([edges(),explicitImport(),corrections()]);
+ else if(process.argv.includes('--languages'))await widths();
+ else{
+  if(!process.argv.includes('--focus'))await flows();
+  await Promise.all([tools(),problems(),widths()]);
+  console.log('Synthetic settings, checklist, change of spreadsheet, rotation, offline, 403/409/503 OK');
+ }
 }finally{await browser.close();if(server)server.close()}

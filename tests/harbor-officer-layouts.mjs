@@ -65,9 +65,11 @@ async function session(lang,theme){
   assert.equal(await p.innerText('.native-profile h3'),crew[1].name);
   await click('[data-oc-metric=donations]');await check('detail','.oc-detail');
   await p.keyboard.press('Escape');await p.waitForSelector('.oc-detail',{state:'detached'});
-  await home();await tab('train');await check('train','.oc-open-ride');
-  await click('[data-train-view=team]');await check('crew','.oc-crew');
-  await click('[data-train-view=handover]');await check('handover','[data-train-message-next]');
+  await home();await tab('train');await check('train','.td-ticket');
+  await click('[data-td-card="2"] [data-td=driver]');await check('crew','.td-picker');
+  await click('[data-td=close]');await p.waitForSelector('dialog[open]',{state:'hidden'});
+  await click('[data-td=handover]');await check('handover','.rz-check[open]');
+  await click('[data-td=close]');await p.waitForSelector('dialog[open]',{state:'hidden'});
   await home();await tab('vs');await check('vs','.native-vs-kpis');
   await home();await click('.oc-shortcuts [data-native-action=donations-open]');await check('gifts','.native-donation-tiles');
   for(const area of ['alliance','reports','more']){

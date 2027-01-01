@@ -30,7 +30,7 @@ export async function trainSession(p,url,options={}){
  };
  const result=await mockedOfficer(p,url,{...options,trainSheet,overrides:{...f,'native-login':{...f['native-login'],role:options.role||'R4'},...options.overrides}});
  const offset=result.calls.length;
- await p.locator('.native-primary-tab[data-officer-tab=train]').click();
+ if(!options.entry)await p.locator('.native-primary-tab[data-officer-tab=train]').click();
  await p.waitForSelector('[data-native-train-timetable]');
  return {...result,offset,sheets,f};
 }
@@ -46,7 +46,7 @@ export function writableTrainData(data){
    const match=r=>r.date===date&&(r.slot||1)===slot,old=m.history.find(match);
    if(!names(member_id)||b.expected_revision!==(old?.revision||0))return conflict;
    const revision=b.expected_revision+1,driver=names(member_id);
-   const item={date,slot,member_id,driver,revision,note:b.note,linked:true,source:'officer',assignment_status:status,status:status==='completed'?'assigned':status};
+   const item={date,slot,member_id,driver,revision,note:b.note,linked:true,source:'officer',assignment_status:status,status:status==='completed'&&old?.status!=='completed'?'assigned':status};
    update(m.history,item,match);
    const day=m.calendar.find(x=>x.date===date);
    if(day)day[slot===1?'entry':'second']=item;
@@ -76,7 +76,7 @@ export function writableTrainData(data){
    const revision=b.expected_revision+1;
    if(req.method()==='DELETE')rows.splice(rows.findIndex(match),1);
    else update(rows,{...b,revision,ride_date:b.date,winner_name:names(b.winner_id)},match);
-   return {json:{ok:true,revision}};
+   return {json:{ok:true,revision,date:b.date,winner_id:b.winner_id}};
   },
   'train-dice/delete'(req){
    const b=req.postDataJSON(),rows=data['train-dice'],idx=rows.findIndex(x=>x.ride_date===b.date&&x.revision===b.expected_revision);
