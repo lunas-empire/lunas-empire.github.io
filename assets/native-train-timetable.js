@@ -271,7 +271,15 @@ export function buildTrainTimetable({rows,members=[],history=[],today,absences=[
   const stats=cooldown(addTrainDays(today,1),m.id);
   return {...m,...stats,rewards:rewards(m.id),available:eligible.some(x=>x.id===m.id),review:trainReview({...m,...stats},today,vsWeeks,donationWeeks,donationMinimum)};
  });
- return {fairness,dutyDates,absent:absences,activeOfficers,officersWithoutDuty,leader:r5s.length===1?r5s[0]:null,unserved,upcoming,past,month:mapped.filter(r=>r.date.slice(0,7)===today.slice(0,7)).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>enrich(r.date)),vipCoverage:coverage,eligibilityVerified,rotation:rotationValid?anchors.map(a=>a.member):[],eligible,candidates,recommendations,nextOpenRecommendation,warObservations:validWarObservations(warObservations,today,eligible),protocolAvailable,
+ // Reuse the same rotation, absences and reward rules when an officer opens another date.
+ function choicesAt(date){
+  if(date===today)return {candidates,recommendations,eligibilityVerified,eligible};
+  if(!iso(date)||date<TRAIN_START)return null;
+  const pool=eligibilityAt(date);
+  const c=rankTrainCandidates({today:date,eligible:pool.items,vsWeeks,donationWeeks,diceResults});
+  return {candidates:c,recommendations:recommendTrainCandidates({today:date,candidates:c,vsWeeks,donationWeeks,donationMinimum,trends}),eligibilityVerified:pool.verified,eligible:pool.items};
+ }
+ return {choicesAt,dayAt:enrich,fairness,dutyDates,absent:absences,activeOfficers,officersWithoutDuty,leader:r5s.length===1?r5s[0]:null,unserved,upcoming,past,month:mapped.filter(r=>r.date.slice(0,7)===today.slice(0,7)).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>enrich(r.date)),vipCoverage:coverage,eligibilityVerified,rotation:rotationValid?anchors.map(a=>a.member):[],eligible,candidates,recommendations,nextOpenRecommendation,warObservations:validWarObservations(warObservations,today,eligible),protocolAvailable,
   nextOfficer:nextOfficer||null,nextOfficerWarning,nextDutyDate:nextDuty?.date||null,vipOptions,identityReviews:[...reviewNames.values()],identityOptions:[...ids.values()].sort((a,b)=>a.name.localeCompare(b.name)),sourceCount:rows.length,
   unresolved:mapped.filter(r=>r.date>=TRAIN_START&&r.date<=addTrainDays(today,21)).flatMap(r=>r.slots).filter(s=>s.source&&!s.member).length};
 }
@@ -637,39 +645,21 @@ export function trainTimetableHtml(state,lang='en'){
  const en=lang!=='de',t=(de,enText)=>en?enText:de;
  const model=state.model,today=model?.upcoming[0]?.date||state.today;
  const copy=officerCopy(lang);
- const driverStatus=status=>['completed','assigned','planned','cancelled'].includes(status)?copy(status):copy('unconfirmed');
  const day=model?.upcoming[0],monday=iso(today)&&dow(today)===0;
- const theme=iso(today)?trainTheme(today):'Alliance Train';
  const checked=state.checked||new Set();
  const selected=model?.candidates?.items.find(m=>m.id===state.selectedMemberId);
  const draftName=selected?.name??state.messageName??day?.slots[1]?.member?.name??'';
  const draftConductor=selected?.id||day?.slots[1]?.member?.id||'';
  const vipLabel=m=>m.name+(m.vipCount===null?'':' | '+m.vipCount+'\u00d7 VIP'+(m.lastVip?' | '+m.lastVip:''));
- const slot=(i)=>{
-  const saved=state.savedVips?.[i+1];
-  const canSave=state.vipSlots===2&&!!model&&!state.stale&&iso(today);
-  const s=day?.slots[i],role=monday?'R5':i===0?'R4':'R3';
-  const display=state.savedToday?.[i]?.driver||s?.member?.name||s?.source||s?.expected?.name||(model?t('Offen','Open'):t('Plan fehlt','No plan loaded'));
-  const picks=!state.stale&&model?.vipCoverage&&!day.slots.some(x=>x.source&&!x.member)?model.vipOptions.filter(m=>m.id!==draftConductor&&normalize(m.name)!==normalize(draftName)&&!Object.values(state.vipDraft||{}).includes(m.id)).filter((m,j)=>j%2===i):[];
-   const byReview=id=>model.fairness?.find(x=>x.id===id)?.review;
-   const best=(metric)=>picks.filter(x=>Number.isFinite(metric(x))).sort((a,b)=>metric(b)-metric(a))[0];
-   const shortlist=[];
-   for(const [person,why] of [[picks[0],t('Selten VIP','Fewest VIPs')],[best(x=>byReview(x.id)?.weeks?byReview(x.id).score:null),t('Leistung','Performance')],[best(x=>byReview(x.id)?.trend>0?byReview(x.id).trend:null),t('Aufstieg','Growth')],...picks.map(x=>[x,t('Alternative','Alternative')])]){
-    if(person&&!shortlist.some(x=>x.id===person.id)&&shortlist.length<3)shortlist.push({...person,why});
-   }
-  const record=state.savedToday?.[i];
-  const label=record?.driver?driverStatus(record.status):s?.officerStatus?driverStatus(s.officerStatus):s?.localOnly?t('Lokal zugeordnet','Linked locally'):s?.member?t('Mitglied zugeordnet','Member linked'):s?.source?t('Zuordnung offen','Unlinked source name'):s?.expected?t('Rotationsvorschlag','Rotation suggestion'):t('Offen','Open');
-  return '<article class="native-duty-train"><div class="native-duty-train-header"><span>TRAIN '+(i+1)+'</span><span class="native-duty-role">'+role+'</span></div>'+
-   '<strong data-native-no-translate>'+rideButton(today,i+1,display)+'</strong>'+(display===label?'':'<small>'+label+'</small>')+(s?.member&&s.source!==s.member.name?'<small data-native-no-translate>Sheet: '+escape(s.source)+'</small>':'')+
-   (i===1&&selected?'<small data-train-selected-label data-native-no-translate>Draft: '+escape(selected.name)+' (not saved)</small>':'')+(s?.warnings.length?'<p class="native-timetable-warning">'+s.warnings.map(escape).join(' · ')+'</p>':'')+
-   (state.twoTrains&&iso(today)?'<button type="button" data-native-train="'+escape(today)+'" data-train-slot="'+(i+1)+'">'+t('Vergabe bearbeiten','Edit assignment')+'</button>':'')+
-   (s?.sheetName&&s.sheetName!==s.source?'<small data-native-no-translate>Sheet: '+escape(s.sheetName)+'</small>':'')+
-   '<details class="rz-vip"><summary>VIP '+(i+1)+' &middot; '+escape(model?.vipOptions.find(x=>x.id===state.vipDraft?.[i+1])?.name||saved?.vip_name||t('Auswahl','Choose'))+'</summary>'+
-    (picks.length?'<div class="rz-vips"><b>'+t('VIP-Vorschl\u00e4ge','VIP suggestions')+'</b>'+shortlist.map(m=>'<button type="button" data-vip-pick="'+escape(m.id)+'" data-native-no-translate><span>'+escape(m.name)+'</span><small>'+m.why+'</small><small>'+m.vipCount+'\u00d7 VIP'+(m.rewards?.recent!=null?' · '+m.rewards.recent+t(' Tage / 8 W.',' days / 8 wks'):'')+'</small></button>').join('')+'</div>':'')+
-   '<label>VIP · '+(canSave?t('Auswahl','Selection'):t('Entwurf f\u00fcr Nachricht','Message draft'))+'<select data-train-message-vip="'+(i+1)+'" aria-label="Train '+(i+1)+' VIP"><option value="">'+t('R3 auswählen','Choose R3')+'</option>'+
-   (model?.vipOptions||[]).filter(m=>m.id!==draftConductor&&normalize(m.name)!==normalize(draftName)).map(m=>'<option value="'+escape(m.id)+'" data-name="'+escape(m.name)+'" '+(state.vipDraft?.[i+1]===m.id?'selected':'')+' '+(state.vipDraft?.[i===0?2:1]===m.id?'disabled':'')+'>'+escape(vipLabel(m))+'</option>').join('')+
-   '</select></label>'+(canSave?'<button type="button" class="native-duty-primary" data-save-train-vip="'+(i+1)+'">'+t('VIP speichern','Save VIP')+'</button><small role="status" data-vip-feedback="'+(i+1)+'">'+(saved?.vip_member_id?t('Gespeichert: ','Saved: ')+escape(saved.vip_name):t('Nicht vergeben','Not assigned'))+'</small>':'')+'<button type="button" data-train-copy="vip" data-train-vip-slot="'+(i+1)+'" '+(!model?'disabled':'')+'>'+t('VIP-Nachricht kopieren','Copy VIP message')+'</button></details></article>';
- };
+ // Draft VIPs are used only for the editable handover. Saving always happens in the slot editor.
+ const draftVips=[1,2].map(n=>{
+  const id=state.vipDraft?.[n]||'';
+  const people=(model?.vipOptions||[]).filter(m=>m.id!==draftConductor&&normalize(m.name)!==normalize(draftName));
+  const saved=state.savedVips?.[n];
+  if(id&&saved?.vip_member_id===id&&!people.some(m=>m.id===id))people.push({id,name:saved.vip_name,vipCount:null});
+  return `<label>VIP ${n} · ${copy('draft')}<select data-train-message-vip="${n}"><option value="">—</option>${people.map(m=>
+   `<option value="${escape(m.id)}" data-name="${escape(m.name)}" ${id===m.id?'selected':''} ${state.vipDraft?.[3-n]===m.id?'disabled':''}>${escape(vipLabel(m))}</option>`).join('')}</select></label>`;
+ }).join('');
  const guide='<details class="native-fold"><summary>Train Guide for Members · English</summary><div class="native-fold-body"><p class="native-timetable-guide" data-native-no-translate>'+escape(MEMBER_TRAIN_GUIDE)+'</p></div></details>';
  let sheetLink='';try{if(state.source){const u=new URL(trainSheetExportUrl(state.source));u.pathname=u.pathname.replace(/\/export$/,'/edit');u.searchParams.delete('format');sheetLink=u.href;}}catch{}
  const connection='<div class="native-duty-source"><div><strong>'+t('Google-Tabelle','Google spreadsheet')+'</strong><small>'+escape(state.status||(model?t('Nur Planungsdaten, keine Fahrtbestätigung','Planning data only, not ride proof'):t('Einmal verbinden, danach automatisch laden.','Connect once; the plan then loads automatically.')))+'</small></div>'+
@@ -692,16 +682,14 @@ export function trainTimetableHtml(state,lang='en'){
   <button type="button" data-train-copy="praise">${copy('praise')}</button>
   <label>${copy('nextR4')}${model?.nextDutyDate?' · '+escape(model.nextDutyDate):''}<input data-train-message-next autocomplete="off" value="${escape(nextName)}"></label>
   ${model?.nextOfficerWarning?`<p class="native-timetable-warning">${escape(model.nextOfficerWarning)}</p>`:''}
+  <details class="td-group"><summary>VIP · ${copy('draft')}</summary>${draftVips}</details>
   <label>${copy('note')}<input data-train-message-notes autocomplete="off" value="${escape(state.messageNotes||'')}"></label>
   <button type="button" data-train-copy="next">${copy('copyHandover')}</button>
   ${model?.upcoming[0]?`<button type="button" data-train-copy="summary">${copy('copySheet')}</button>`:''}
   <p data-train-copy-status role="status" aria-live="polite"></p><textarea data-train-copy-fallback readonly hidden rows="4" aria-label="${copy('draft')}"></textarea></div>`;
  return '<section class="native-timetable native-duty-dashboard" data-native-train-timetable>'+
-  '<div class="native-duty-heading"><div><span class="native-duty-kicker">RISING SUN · ALLIANCE TRAIN</span><h2>'+t('Heute','Today')+' \u00b7 '+escape(theme)+'</h2><p>'+escape(today||'—')+' · 08:00–20:00 '+t('Berliner Zeit · 3 Tickets pro Teilnehmer','Berlin time · 3 tickets per participant')+'</p></div><span class="native-duty-live">'+(state.stale?t('Aktualisierung fehlgeschlagen','Refresh failed'):t(model?'Plan eingelesen':'Nicht verbunden',model?'Plan loaded':'Not connected'))+'</span></div>'+
-  '<div class="native-duty-slots">'+slot(0)+slot(1)+'</div>'+
-  (state.twoTrains?'<div class="native-row-actions">'+(state.todayTools||'')+'</div>':'')+
+  '<span class="native-duty-live">'+(state.stale?t('Aktualisierung fehlgeschlagen','Refresh failed'):t(model?'Plan eingelesen':'Nicht verbunden',model?'Plan loaded':'Not connected'))+'</span>'+
   (model&&!model.eligibilityVerified?'<p class="native-timetable-warning">'+t('Sperrfrist unklar. Namen unten kontrollieren. Die Fairnessliste bleibt einsehbar.','Cooldown unclear. Check name links below. Fairness remains available.')+'</p>':'')+
-   (model?.upcoming[1]?'<div class="rz-next">'+rideButton(model.upcoming[1].date,1,copy('nextTrain')+' · '+model.upcoming[1].date+' · '+(model.upcoming[1].slots[0].member?.name||model.upcoming[1].slots[0].source||model.upcoming[1].slots[0].expected?.name||copy('noDriver')))+'</div>':'')+
   (day?.notes?'<p class="native-duty-note" data-native-no-translate>Notes: '+escape(day.notes)+'</p>':'')+
   (model&&day?.legacyConflicts?'<p class="native-timetable-warning">'+t('Bestehender Datenbankeintrag weicht ab. Kein Überschreiben.','Existing database entry differs. No overwrite.')+'</p>':'')+
   (model&&!monday&&!day?.slots[1]?.source?'<div class="rz-second"><h3>'+t('Vorschl\u00e4ge f\u00fcr Zug 2','Train 2 suggestions')+'</h3>'+recommendationHtml(model,en,state)+'</div>':'')+
@@ -721,9 +709,8 @@ export function trainTimetableHtml(state,lang='en'){
   (model.officersWithoutDuty?.length?'<p class="native-timetable-warning">'+t('R4 ohne zugeordneten Dienst im 28-Tage-Plan · Reihenfolge prüfen','R4 without a linked duty in the 28-day plan · check order')+': <b data-native-no-translate>'+model.officersWithoutDuty.map(m=>escape(m.name)).join(', ')+'</b></p>':'')+
   (model.rotation.length?'<p data-native-no-translate>R4: '+model.rotation.map(x=>escape(x.name)).join(' → ')+'</p>':'<p class="native-timetable-warning">'+t('Rotation noch nicht eindeutig bestätigt.','Rotation not yet verified.')+'</p>')+
   '<p>'+t('Aktive R4 mit vollem Spielnamen in Zug 1 eintragen und aktualisieren. Zwei gleiche Runden sichern die Reihenfolge. Montag bleibt R5.','Enter new R4s in the sheet for two full cycles and link their names. Monday stays R5.')+'</p>'+
-  model.upcoming.slice(1).map(d=>dayHtml(d,en,state.twoTrains)).join('')+'</div></details>'+
+  '</div></details>'+
   '<details class="native-fold rz-month"><summary>'+t('Monatsplan','Monthly timetable')+' | '+escape(today.slice(0,7))+'</summary><div class="native-fold-body"><p class="native-muted">Spreadsheet assignments only; missing dates are not filled automatically.</p><div class="native-duty-month">'+(model.month||[]).map(d=>'<article class="native-duty-month-day"><b>'+escape(d.date.slice(8))+' '+escape(weekdaysShort[dow(d.date)])+'</b><small>'+escape(d.theme)+'</small>'+d.slots.map((slot,i)=>'<span data-native-no-translate>'+ (i+1)+': '+escape(slot.member?.name||slot.source||'Open')+'</span>').join('')+'</article>').join('')+'</div></div></details>'+
-  '<details class="native-fold rz-history"><summary>'+t('Vergangener Tabellenplan','Past spreadsheet plan')+' · '+model.past.length+'</summary><div class="native-fold-body"><p class="native-muted">'+t('Planungen sind kein Fahrtbeleg.','Plans are not ride receipts.')+'</p><label>'+t('Name oder Datum','Name or date')+'<input type="search" data-train-sheet-filter autocomplete="off"></label><div data-train-sheet-past>'+model.past.map(d=>dayHtml(d,en)).join('')+'</div></div></details>'+
   (day?.logs?.length?'<details class="native-fold"><summary>Today’s alliance log appointments · '+day.logs.length+'</summary><div class="native-fold-body">'+day.logs.map(p=>'<p data-native-no-translate>'+escape(p.timestamp)+' · '+escape(p.name)+' · '+(p.matchedSlots.length===1?'Matches planned slot '+p.matchedSlots[0]:p.matchedSlots.length>1?'Both slots match; slot unknown':'No linked plan match')+'</p>').join('')+'<p class="native-muted">Appointments only — no proof of departure or completed ride.</p></div></details>':'')+
   '<p class="native-muted">'+(model.protocolAvailable?'Alliance log read; appointment dates as recorded in game.':'Alliance log currently unavailable; no reconciliation claim.')+'</p>':'<p class="native-muted">'+t('Nach dem Einlesen erscheinen Tagesfahrer, Kandidaten und Wochenplan hier.','Load the spreadsheet to see conductors, candidates and the weekly plan here.')+'</p>')+
   review+(model?connection:'')+guide+'<details class="native-fold"><summary>'+t('Regeln & Wochenthemen','Rules & weekly themes')+'</summary><div class="native-fold-body" data-native-no-translate><ul>'+rules.map(x=>'<li>'+escape(x)+'</li>').join('')+'</ul></div></details></section>';
@@ -743,16 +730,16 @@ export async function fetchTrainSheet(source,fetcher=globalThis.fetch){
  return parseTrainCsv(await response.text());
 }
 
-export async function persistTrainVip(request,date,slot,member_id,expected_revision){
+export async function persistTrainVip(request,date,slot,member_id,expected_revision,serverDay=date){
  if(!iso(date)||![1,2].includes(slot))throw Error('Invalid slot');
  const receipt=await request('/api/train-vip',{method:'POST',body:{date,slot,member_id,expected_revision}});
  if(!receipt?.ok||receipt.slot!==slot||receipt.date!==date||receipt.member_id!==member_id||receipt.revision!==expected_revision+1)throw Error('VIP receipt mismatch');
  const fresh=await request('/api/train-manager');
  const found=fresh.vip_passengers?.filter(v=>v.ride_date===date&&v.slot===slot);
- if(fresh.today!==date||found?.length!==1||found[0].vip_revision!==receipt.revision||found[0].vip_member_id!==member_id)throw Error('VIP readback mismatch');
+ if(fresh.today!==serverDay||found?.length!==1||found[0].vip_revision!==receipt.revision||found[0].vip_member_id!==member_id)throw Error('VIP readback mismatch');
  return fresh;
 }
-export async function syncTrainAssignments({rows,source,trains,role,request,live}){
+export async function syncTrainAssignments({rows,source,trains,role,request,live,approve}){
  const result={verified:0,review:[],enabled:false};
  if(!['R4','R5'].includes(role)||trains.train_slots!==2||!trains.sheet_url||!Array.isArray(trains.history)||!Array.isArray(trains.train_identities)||!iso(trains.today)||trainSheetExportUrl(source)!==trainSheetExportUrl(trains.sheet_url))return result;
  result.enabled=true;
@@ -785,7 +772,8 @@ export async function syncTrainAssignments({rows,source,trains,role,request,live
    pending.push({date,slot,member_id:m.id,status:'planned',expected_revision:0,note:'Alliance spreadsheet import (unconfirmed)'});
   }
  }
- if(!pending.length)return result;
+ if(!pending.length||!live())return result;
+ if(approve&&!await approve(pending))return {...result,enabled:false};
  for(const body of pending){
   if(!live())return result;
   try{await request('/api/train-assignments',{method:'POST',body})}catch{break}

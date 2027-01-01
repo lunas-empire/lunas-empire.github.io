@@ -81,7 +81,7 @@ export function fixtures(role='R4'){
  };
 }
 
-export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',overrides={},readOnly=false}={}){
+export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',overrides={},readOnly=false,trainSheet}={}){
  const responses={...fixtures(role),...overrides};
  const calls=[],errors=[],misses=[];
  page.setDefaultTimeout(7500);
@@ -93,6 +93,7 @@ export async function mockedOfficer(page,base,{role='R4',lang='de',theme='dark',
  },{lang,theme});
  await page.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
+  if(trainSheet&&url.origin==='https://docs.google.com'&&req.method()==='GET')return trainSheet(route);
   if(url.pathname.startsWith('/api/')){
    const path=url.pathname.slice(5);
    calls.push([req.method(),path,url.search]);

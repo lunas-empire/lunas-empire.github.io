@@ -28,7 +28,9 @@ import {createAllianceAnalysisController} from './alliance-analysis.js';
 import {diceHistory} from './dice-winners.js';
 import {formerArchiveFromTrain} from './former-train-archive.js';
 import {renderImpactWarnings} from './native-impact-warnings.js';
-import {trainIsoWeek,persistTrainVip,syncTrainAssignments,trainDutyPlan,dutyIcs,trainMessage,buildTrainTimetable,trainTheme,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan,trainSheetExportUrl,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,filterTrainCandidates,candidateReason,trainHandover,trainIdentityChoices,applyWarObservation,validWarObservations} from './native-train-timetable.js';
+import {trainCopy} from './train-desk-copy.js';
+import {bindTrainDesk} from './native-train-desk.js';
+import {trainIsoWeek,syncTrainAssignments,trainDutyPlan,dutyIcs,trainMessage,buildTrainTimetable,trainTheme,trainTimetableHtml,fetchTrainSheet,copyTrainText,filterTrainPlan,trainSheetExportUrl,trainSourceFromHash,trainLinksFromHash,resolveSetupLinks,filterTrainCandidates,candidateReason,trainHandover,trainIdentityChoices,applyWarObservation,validWarObservations} from './native-train-timetable.js';
 const apiBase=ALLIANCE_CONFIG.commandCenterEmbedUrl.replace('/?embed=1','');
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 let sessionToken='',officer=null,panel='overview',cache={},pageLimit=20,historyLimit=20,activityLimit=30,registryFilter='all',activityCategory='all',activityGroupBy='type';
@@ -39,7 +41,16 @@ let duelLeagueController=null;
 let trainHistoryFilters={member:'',date:''},trainHistoryExpanded=false;
 let searchControl,activeTrail,navigationTicket=0;
 const autoPreview=new WeakSet();
-export function clearOfficer(){searchControl?.cancel();searchControl=null;activeTrail?.destroy();activeTrail=null;pendingTrainSource='';pendingTrainLinks=[];clearSourceImages();sessionGeneration++;registryCompletions.clear();registryLoadTicket++;statViewer.close();clearReviewImages();duelLeagueController?.destroy();duelLeagueController=null;sessionToken='';officer=null;cache={};panel='overview';pageLimit=20;historyLimit=20;trainHistoryFilters={member:'',date:''};trainHistoryExpanded=false;activityLimit=30;registryFilter='all';activityCategory='all';activityGroupBy='type';}
+async function readTrainPlan(source,reuse=false){
+ const key=trainSheetExportUrl(source),prev=cache.trainPreview;
+ if(reuse&&prev?.key===key&&Date.now()-prev.at<60000)return prev.read;
+ const read=fetchTrainSheet(source);
+ cache.trainPreview={key,at:Date.now(),read};
+ read.catch(()=>{if(cache.trainPreview?.read===read)delete cache.trainPreview});
+ return read;
+}
+let stopTrainClock;
+export function clearOfficer(){stopTrainClock?.();searchControl?.cancel();searchControl=null;activeTrail?.destroy();activeTrail=null;pendingTrainSource='';pendingTrainLinks=[];clearSourceImages();sessionGeneration++;registryCompletions.clear();registryLoadTicket++;statViewer.close();clearReviewImages();duelLeagueController?.destroy();duelLeagueController=null;sessionToken='';officer=null;cache={};panel='overview';pageLimit=20;historyLimit=20;trainHistoryFilters={member:'',date:''};trainHistoryExpanded=false;activityLimit=30;registryFilter='all';activityCategory='all';activityGroupBy='type';}
 function expireOfficer(){
  const mount=activeTrail?.mount;
  clearOfficer();
@@ -226,7 +237,9 @@ async function restoreLayers(mount,saved){
  const target=mount.querySelector('#native-admin-content');
  if(!target||!sessionToken)return;
  if(cache.evidence)dismissEvidence(target);
- if(panel==='train'&&saved.trainView&&saved.trainView!==cache.trainSheet?.trainView){
+ if(panel==='train'&&target.querySelector('.td-board')?.desk){
+  target.querySelector('.td-board').desk.restore(saved.trainScreen);
+ }else if(panel==='train'&&saved.trainView&&saved.trainView!==cache.trainSheet?.trainView){
   target.querySelector('[data-train-view="'+saved.trainView+'"]')?.click();
  }
  if(cache.detailEditor){
@@ -250,7 +263,7 @@ function attachTrail(mount){
    pageKey,detail:cache.detail,evidence:cache.evidence,
    fields:structuredClone(Object.fromEntries(viewFields.map(field=>[field,cache[field]]))),
    registryFilter,activityCategory,activityGroupBy,pageLimit,activityLimit,historyLimit,
-   trainHistoryFilters:{...trainHistoryFilters},trainHistoryExpanded,trainView:cache.trainSheet?.trainView
+   trainHistoryFilters:{...trainHistoryFilters},trainHistoryExpanded,trainView:cache.trainSheet?.trainView,trainScreen:panel==='train'&&cache.trainSheet?.screen?structuredClone(cache.trainSheet.screen):null
  }),state=>state.pageKey===pageKey?restoreLayers(mount,state):navigateOfficer(mount,state.action,null,state));
 }
 
@@ -298,32 +311,19 @@ async function officerDestination(target,action,restoring=false){
   if(element)revealOfficerItem(element);
   showOfficerDetail(target,{kind:'record',area:panel,id:record});
  }
- if(panel==='train'&&['plan','team','handover','history'].includes(jump)){
-  if(cache.trainSheet)cache.trainSheet.trainView=jump;
-  const control=find('[data-train-view="'+jump+'"]');
-  if(control)control.click();
-  else if(jump==='history')revealOfficerItem(find('.native-train-history'));
- }
- if(panel==='train'&&cache.trains&&(jump==='vip'||isIsoTrainDate(action.date))&&find('.native-train-history')){
-  const date=action.date||'';
-  if(!restoring)find('[data-train-view="history"]')?.click();
-  trainHistoryFilters={member:'',date};
-  find('#native-train-history-date').value=date;
-  find('#native-train-history-member').value='';
-  updateTrainHistoryResults(target);
-  const slot=action.slot===2?'2':'1';
-  const matches=[...target.querySelectorAll('.native-train-history [data-oc-ride],.native-train-unresolved [data-oc-ride],.native-train-future [data-oc-ride]')];
-  const entry=date&&matches.find(el=>el.dataset.ocRide===date&&el.dataset.ocSlot===slot);
-  if(!restoring){
-   revealOfficerItem(entry?.closest('.native-train-item')||entry||find('.native-train-history'));
-   if(date)showOfficerDetail(target,{kind:'ride',date,slot:Number(slot)});
+ if(panel==='train'&&!restoring){
+  const desk=find('.td-board')?.desk;
+  const date=isIsoTrainDate(action.date)?action.date:'';
+  if(desk&&(date||['plan','team','handover','history','vip','rewards'].includes(jump))){
+   desk.jump(jump,date,action.slot);
+   if(date)showOfficerDetail(target,{kind:'ride',date,slot:action.slot===2?2:1});
   }
  }
  if(jump==='compare'&&!cache.cohortOpen)find('[data-native-cohort-open]')?.click();
  const selector={former:'.native-members-archive',vsHistory:'.native-vs-longterm-fold',
    donationHistory:'.native-donation-history',insights:'#native-event-insight-body',
    rewards:'#native-reward-fairness-body'}[jump];
- if(jump==='rewards')find('[data-train-view="history"]')?.click();
+
  if(selector)revealOfficerItem(find(selector+' details')||find(selector));
 }
 
@@ -353,10 +353,6 @@ async function navigateOfficer(mount,action,button=null,saved=null){
  const target=mount.querySelector('#native-admin-content');
  const live=()=>generation===sessionGeneration&&ticket===navigationTicket&&target?.isConnected;
  if(!live())return false;
- if(saved?.trainView&&panel==='train'&&cache.trainSheet){
-  cache.trainSheet.trainView=saved.trainView;
-  target.querySelector('[data-train-view="'+saved.trainView+'"]')?.click();
- }
  if(!saved&&!sameRoster){scrollOfficerTop(mount);target.focus({preventScroll:true});}
  await officerDestination(target,action,!!saved);
  if(!live())return false;
@@ -365,6 +361,7 @@ async function navigateOfficer(mount,action,button=null,saved=null){
 }
 
 async function view(mount,{registrySnapshot=null}={}){
+ stopTrainClock?.();
  pageKey++;
  dismissDetails(mount);delete cache.currentProfile;
  clearSourceImages();
@@ -521,7 +518,7 @@ async function view(mount,{registrySnapshot=null}={}){
      const summaryNode=target.querySelector('.native-command-train-text'),generation=sessionGeneration;
      let source=cache.trainSheet?.source||trains.sheet_url;
     try{source=target.ownerDocument.defaultView.localStorage.getItem('rzsn-train-source:device')||source}catch{}
-     fetchTrainSheet(source).then(rows=>{
+     readTrainPlan(source,true).then(rows=>{
       if(generation!==sessionGeneration||!summaryNode?.isConnected||panel!=='overview')return;
       const registry=trains.train_identities;
       const members=Array.isArray(registry)?registry:registry?.members||trains.members||[];
@@ -704,11 +701,21 @@ async function view(mount,{registrySnapshot=null}={}){
    weeklyReportView(target,{trends,vs,donations,readiness,eventInsights,trains,dice,members,operations,overview,duel,missing:report.label});
    target.insertAdjacentHTML('afterbegin',report.notice);
   }else if(panel==='train'){
-   [cache.trains,cache.dice,cache.diceMembers]=await Promise.all([
-    request('/api/train-manager'),request('/api/train-dice').catch(()=>null),request('/api/members').catch(()=>[])]);
-    await formerArchiveFromTrain(cache.trains,cache.diceMembers);
-    cache.rotation=await request('/api/train-rotation').catch(()=>null);
-   if(cache.trainSheet)cache.trainSheet.trainView='today';
+   const ticket=pageKey;
+   const [trains,dice]=await Promise.all([request('/api/train-manager'),request('/api/train-dice').catch(()=>null)]);
+   if(ticket!==pageKey||!target.isConnected||panel!=='train')return;
+   const roster=trains.train_identities;
+   const [people,rotation]=await Promise.all([
+    Array.isArray(roster)&&roster.length&&roster.every(m=>m.id&&m.status&&m.rank)?roster:request('/api/members').catch(()=>[]),
+    trains.rotation?.revision!=null?trains.rotation:request('/api/train-rotation').catch(()=>null)]);
+   if(ticket!==pageKey||!target.isConnected||panel!=='train')return;
+   cache.trains=trains;cache.dice=dice;cache.diceMembers=people;cache.rotation=rotation;
+   await formerArchiveFromTrain(trains,people);
+   if(ticket!==pageKey||!target.isConnected||panel!=='train')return;
+   if(cache.trainSheet){
+    if(cache.trainSheet.today!==trains.today)cache.trainSheet=null;
+    else{cache.trainSheet.trainView='today';cache.trainSheet.screen=null;cache.trainSheet.saving=false;refreshTrainModel(cache.trainSheet)}
+   }
    target.innerHTML='<div id="native-train-body"></div>';renderTrain(target);
    const sync=target.querySelector('[data-train-sheet-sync]');
    if(cache.trainSheet?.source&&sync){autoPreview.add(sync);sync.click();}
@@ -2232,7 +2239,7 @@ function updateTrainHistoryResults(target){
  const d=cache.trains,today=isIsoTrainDate(d.today)?d.today:berlinTrainToday();
  const upcoming=(d.calendar||[]).filter(x=>isIsoTrainDate(x.date)&&x.date>=today&&x.entry?.status!=='cancelled').slice(0,7);
  const members=[d.members,cache.diceMembers,cache.members].flatMap(list=>Array.isArray(list)?list:[]);
- const timeline=trainTimelineGroups({history:d.history,dice:cache.dice||[],vipPassengers:trainVipDates(d),today,limit:historyLimit,visibleCalendarDates:upcoming.map(x=>x.date),...trainHistoryFilters,members});
+ const timeline=d.train_slots===2?null:trainTimelineGroups({history:d.history,dice:cache.dice||[],vipPassengers:trainVipDates(d),today,limit:historyLimit,visibleCalendarDates:upcoming.map(x=>x.date),...trainHistoryFilters,members});
  fold.querySelector('[data-native-history-count]').textContent=String(timeline.pastCount);
  const status=fold.querySelector('[data-native-history-results]');
  status.textContent=timeline.pastCount+' '+translateOfficerText('Treffer',officerLanguage(target.ownerDocument))+' '+translateOfficerText('von',officerLanguage(target.ownerDocument))+' '+timeline.totalPastCount;
@@ -2243,7 +2250,7 @@ function updateTrainHistoryResults(target){
 }
 function renderTrain(target){
  const d=cache.trains,today=isIsoTrainDate(d.today)?d.today:berlinTrainToday(),unlinked=groupUnlinkedTrainRides(d.history),unlinkedCount=unlinked.reduce((n,x)=>n+x.count,0),assignVerb=translateOfficerText('Zuordnen',officerLanguage(target.ownerDocument)),upcoming=(d.calendar||[]).filter(x=>isIsoTrainDate(x.date)&&x.date>=today&&x.entry?.status!=='cancelled').slice(0,7);
- const timeline=trainTimelineGroups({history:d.history,dice:cache.dice||[],vipPassengers:trainVipDates(d),today,limit:historyLimit,visibleCalendarDates:upcoming.map(x=>x.date)});
+ const timeline=d.train_slots===2?null:trainTimelineGroups({history:d.history,dice:cache.dice||[],vipPassengers:trainVipDates(d),today,limit:historyLimit,visibleCalendarDates:upcoming.map(x=>x.date)});
  const lang=officerLanguage(target.ownerDocument);
  const absent=(id,date)=>memberAbsentOn(id,date,d.absences||[]);
  const slot=x=>'<article class="native-train-item '+(x.date===d.today?'native-train-today':'')+'">'+
@@ -2268,7 +2275,7 @@ function renderTrain(target){
   '<div class="native-train-highlights">'+cards([['Gefahren (Historie)',d.counts?.completed??'—'],['Geplant',d.counts?.planned??'—'],['Noch zuordnen',unlinkedCount]])+'</div>'+
   (toShow?'<div class="native-list native-train-week">'+toShow+'</div>':'')+
   '<p data-native-train-status role="status" aria-live="polite"></p><div id="native-train-form"></div>'+
-  '<div class="native-form"><label>VIP-Datum öffnen (auch ohne Fahrer / Dice)<input type="date" data-native-vip-open min="2026-11-11" value="'+e(today)+'"></label></div>'+
+  (timeline?'<div class="native-form"><label>VIP-Datum öffnen (auch ohne Fahrer / Dice)<input type="date" data-native-vip-open min="2026-11-11" value="'+e(today)+'"></label></div>'+
   '<details class="native-fold native-train-history" '+(trainHistoryExpanded?'open':'')+'><summary><span>Vergangene Züge & Dice Game</span> · <b data-native-history-count>'+timeline.pastCount+'</b></summary>'+
   '<div class="native-fold-body"><p class="native-muted native-train-note">Dice-Gewinn ist keine bestätigte Zugfahrt – Fahrtenstatistik/Fairness zählen nur tatsächlich gefahrene Züge.</p>'+
   '<div class="native-train-history-filters"><label for="native-train-history-member">Mitglied suchen<input id="native-train-history-member" type="search" placeholder="Spielername …" autocomplete="off" value="'+e(trainHistoryFilters.member)+'"></label>'+
@@ -2276,7 +2283,8 @@ function renderTrain(target){
   '<button type="button" data-native-history-reset title="Filter zurücksetzen" aria-label="Filter zurücksetzen">Filter zurücksetzen</button></div>'+
   '<p class="native-muted native-train-history-results" role="status" aria-live="polite" data-native-history-results></p><div class="native-list native-train-history-list"></div></div></details>'+
   (timeline.future.length?'<details class="native-fold native-train-future"><summary><span>Weitere geplante Züge</span> · <b>'+timeline.future.length+'</b></summary><div class="native-fold-body native-list">'+timeline.future.map(item=>trainTimelineButton(item,lang)).join('')+'</div></details>':'')+
-  (timeline.unresolved.length?'<details class="native-fold native-train-unresolved"><summary><span>Offene / abgesagte Einträge</span> · <b>'+timeline.unresolved.length+'</b></summary><div class="native-fold-body native-list">'+timeline.unresolved.map(item=>trainTimelineButton(item,lang)).join('')+'</div></details>':'')+
+  (timeline.unresolved.length?'<details class="native-fold native-train-unresolved"><summary><span>Offene / abgesagte Einträge</span> · <b>'+timeline.unresolved.length+'</b></summary><div class="native-fold-body native-list">'+timeline.unresolved.map(item=>trainTimelineButton(item,lang)).join('')+'</div></details>':''):
+  '')+
   (unlinkedCount?'<details class="native-fold native-train-unlinked"><summary><span>Fahrerzuordnung prüfen</span> · <b>'+unlinkedCount+'</b> <span>Fahrten</span></summary>'+
    '<div class="native-fold-body"><p class="native-muted">Nur sichere Identitäten zuordnen; Originalnamen bleiben erhalten.</p>'+
    '<div class="native-train-unlinked-list">'+unlinked.map(group=>
@@ -2297,8 +2305,14 @@ function renderTrain(target){
  cache.trainSheet.today=today;
  cache.trainSheet.vipSlots=d.vip_slots;
  if(d.vip_slots===2){
+  const previous=cache.trainSheet.savedVips||{};
   cache.trainSheet.savedVips=Object.fromEntries((d.vip_passengers||[]).filter(v=>v.ride_date===today&&v.slot).map(v=>[v.slot,v]));
-  cache.trainSheet.vipDraft=Object.fromEntries([1,2].map(slot=>[slot,cache.trainSheet.savedVips[slot]?.vip_member_id||'']));
+  const draft=cache.trainSheet.vipDraft||{};
+  for(const slot of [1,2]){
+   if(!Object.hasOwn(draft,slot)||draft[slot]===(previous[slot]?.vip_member_id||'')||previous[slot]?.vip_revision!==cache.trainSheet.savedVips[slot]?.vip_revision)
+    draft[slot]=cache.trainSheet.savedVips[slot]?.vip_member_id||'';
+  }
+  cache.trainSheet.vipDraft=draft;
  }
   cache.trainSheet.officerName=officer?.name;cache.trainSheet.officerId=officer?.member_id;
  cache.trainSheet.twoTrains=d.train_slots===2;
@@ -2324,138 +2338,83 @@ function renderTrain(target){
   pendingTrainLinks=[];
   try{target.ownerDocument.defaultView.history.replaceState(target.ownerDocument.defaultView.history.state,'','#admin');}catch{}
  }
- plan.innerHTML=trainTimetableHtml(cache.trainSheet,lang);
-    organizeTrainView(plan.firstElementChild,cache.trainSheet,lang);
  const trainBody=target.querySelector('#native-train-body');
- const legacy=target.ownerDocument.createElement('details');legacy.className='native-fold native-train-legacy';
- const legacyHeading=target.ownerDocument.createElement('summary');legacyHeading.textContent=lang==='de'?'Historie, VIP & Einstellungen':'History, VIP & settings';
- const legacyBody=target.ownerDocument.createElement('div');legacyBody.className='native-fold-body';
- const legacyActions=target.ownerDocument.createElement('div');legacyActions.className='native-row-actions';
- legacyActions.innerHTML=d.train_slots===2?'':'<button type="button" data-native-dice-date="'+e(today)+'">Dice Game</button><button data-native-new="train">+ Fahrer / Datum</button>';
- legacyBody.append(legacyActions);
- while(trainBody.firstChild)legacyBody.append(trainBody.firstChild);
- // The editor and its status remain visible when opened from an existing dashboard shortcut.
- const status=legacyBody.querySelector('[data-native-train-status]'),editor=legacyBody.querySelector('#native-train-form');
- legacy.append(legacyHeading,legacyBody);
- trainBody.append(plan.firstElementChild,status,editor,legacy);
- if(d.train_slots===2){
-  // Keep history outside the replaceable spreadsheet projection, including its filters.
-  const history=legacy.querySelector('.native-train-history');
-  if(history){legacy.before(history);if(cache.trainSheet.trainView==='history')history.open=true;}
+ const extras=target.ownerDocument.createElement('div');
+ const status=trainBody.querySelector('[data-native-train-status]'),editor=trainBody.querySelector('#native-train-form');
+ status.classList.add('td-status');
+ const state=cache.trainSheet;
+ for(const el of [...trainBody.children]){
+  if(el===status||el===editor)continue;
+  if(state.twoTrains&&el.matches('.native-form,.native-train-history,.native-train-future,.native-train-unresolved')){el.remove();continue}
+  extras.append(el);
  }
+ if(!state.twoTrains){
+  const dated=target.ownerDocument.createElement('div');dated.className='native-train-compat';
+  dated.innerHTML='<button data-native-new="train">+ Fahrer / Datum</button>';extras.append(dated);
+ }
+ plan.innerHTML=trainTimetableHtml(state,lang);
+ const root=plan.firstElementChild;
+ trainBody.replaceChildren(status,root);
+ organizeTrainView(root,state,lang,{target,editor,extras});
  rewardFairnessView(target);renderTrainRotation(target);
- updateTrainHistoryResults(target);
+ if(!state.twoTrains)updateTrainHistoryResults(target);
 }
-function organizeTrainView(root,state,lang){
- if(!state.model&&!state.twoTrains)return;
- const doc=root.ownerDocument,de=lang==='de',t=(a,b)=>de?a:b;
- const copy=officerCopy(lang);
- const make=(tag,cls)=>{const el=doc.createElement(tag);el.className=cls;return el};
- const nav=make('nav','rz-tabs');nav.setAttribute('aria-label',t('Zugmen\u00fc','Train menu'));
- const panels=new Map(),buttons=new Map();
- const heading=root.querySelector('.native-duty-heading');
- const original=[...root.children];
- for(const [id,icon] of [
-  ['today','M5 15h14V6c0-4-14-4-14 0v9zm0-5h14M8 15l-4 6m12-6 4 6M6 19h12M9 12h.1m5.9 0h.1'],
-  ['team','M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2M18 5q6 3 0 6'],
-  ['plan','M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2'],
-  ['handover','M4 4h16v13H9l-5 4zM8 9h8m-8 4h5'],
-  ['history','M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2']
- ]){
-  const b=make('button','rz-tab');b.type='button';b.dataset.trainView=id;
-  b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icon+'"/></svg>';
-  b.append(copy(id));nav.append(b);buttons.set(id,b);
-  const panel=make('div','rz-view');panel.dataset.trainPanel=id;panels.set(id,panel);
- }
- root.append(nav,...panels.values());
- const move=(el,id,expand=false)=>{
-  if(!el)return;
-  panels.get(id).append(el);
-  if(expand&&el.tagName==='DETAILS'){
-   el.open=true;el.classList.add('rz-expanded');
-   const title=make('h3','rz-section-title'),summary=el.querySelector('summary');
-   title.append(...summary.childNodes);summary.hidden=true;el.prepend(title);
+function refreshTrainModel(state){
+ const trains=cache.trains;
+ if(!state.inputs||state.stale){state.model=null;return}
+ state.model=buildTrainTimetable({...state.inputs,history:trains.history||[],today:trains.today,absences:trains.absences||[],
+  vipHistory:trains.vip_passengers||null,diceResults:cache.dice,warObservations:state.model?.warObservations||[]});
+}
+function organizeTrainView(root,state,lang,{target,editor,extras}){
+ stopTrainClock?.();
+ const generation=sessionGeneration,win=target.ownerDocument.defaultView;
+ state.clockDay??=berlinTrainToday();
+ const current=()=>generation===sessionGeneration&&panel==='train'&&!!sessionToken&&target.isConnected&&root.isConnected&&state===cache.trainSheet;
+ const live=()=>current()&&state.clockDay===berlinTrainToday();
+ // Use the server's calendar for the actual date. The device only triggers a fresh read at Berlin midnight.
+ let timer;
+ function checkDay(){
+  if(!current())return;
+  win.clearTimeout(timer);
+  if(!live()&&!state.saving){
+   stopTrainClock?.();
+   const mount=target.closest('#native-officer-root');
+   if(mount){cache.trainSheet=null;delete cache.trainPreview;void view(mount)}
+   return;
   }
- };
- for(const el of original){
-  if(el===heading)continue;
-  if(!state.model&&el.matches('.native-duty-source,.native-duty-source-settings,[data-train-sheet-status]'))move(el,'plan');
-  else if(el.matches('.rz-unserved,.rz-fair'))move(el,'team',true);
-  else if(el.matches('.native-duty-candidates'))move(el,'team');
-  else if(el.matches('.rz-message,.rz-check'))move(el,'handover',true);
-  else if(el.matches('.rz-week,.native-duty-next-preview'))move(el,'plan',true);
-  else if(el.matches('.rz-plan,.rz-month'))move(el,'plan');
-  else if(el.matches('.rz-history'))move(el,'history');
-  else if(el.matches('.native-duty-slots,.native-row-actions,.native-timetable-warning,.rz-next,.native-duty-note,.rz-second,.native-duty-war'))move(el,'today');
-  else if(el.matches('.rz-sync-result')){
-   if(state.syncNotice&&/Review:|Pruefen:|[1-9]\d*$/.test(state.syncNotice))move(el,'today');
-   else el.hidden=true;
-  }else move(el,'history');
+  timer=win.setTimeout(checkDay,61000-Date.now()%60000);
  }
- const team=panels.get('team'),fair=team.querySelector('.rz-fair');
- if(fair)team.append(fair);
- const missing=team.querySelector('.rz-unserved');if(missing)team.prepend(missing);
- const week=panels.get('plan').querySelector('.rz-week');
- if(week)panels.get('plan').prepend(week);
- const history=panels.get('history');
- const past=history.querySelector('.rz-history');if(past)history.prepend(past);
- const headline=heading.querySelector('h2'),todayTitle=headline.textContent;
- const titles={team:copy('team')+' · '+copy('rewards'),plan:copy('plan'),handover:copy('handover'),history:copy('history')};
- const show=(id,scroll=false)=>{
-  state.trainView=id;root.dataset.activeView=id;
-  headline.textContent=titles[id]||todayTitle;
-  heading.querySelector('p').hidden=id!=='today';
-  for(const [key,p] of panels){p.hidden=key!==id;buttons.get(key).setAttribute('aria-pressed',String(key===id))}
-  if(scroll)nav.scrollIntoView?.({block:'nearest'});
+ if(win&&state.twoTrains){
+  stopTrainClock=()=>{
+   win.clearTimeout(timer);
+   win.removeEventListener('focus',checkDay);
+   target.ownerDocument.removeEventListener('visibilitychange',checkDay);
+   stopTrainClock=null;
+  };
+  win.addEventListener('focus',checkDay);
+  target.ownerDocument.addEventListener('visibilitychange',checkDay);
+  checkDay();
+ }
+ const saved=(fresh,notice)=>{
+  if(!live())return;
+  cache.trains=fresh;state.selectedMemberId=null;state.notice=notice;state.saving=false;
+  state.messageName=undefined;state.messageReason='';refreshTrainModel(state);
+  renderTrain(target);
  };
- for(const [id,b] of buttons)b.addEventListener('click',event=>{
-  if(event.isTrusted&&state.trainView!==id)activeTrail?.push(b);
-  show(id,true);
-  if(id==='history'){
-   const fold=root.closest('#native-train-body')?.querySelector('.native-train-history');
-   if(fold&&!fold.closest('.native-train-legacy'))fold.open=true;
+ bindTrainDesk(root,state,lang,{manager:{...cache.trains,rotation:cache.rotation||cache.trains.rotation},role:officer?.role,roster:cache.diceMembers,dice:cache.dice,extras,editor,
+  push:from=>activeTrail?.push(from),back:()=>activeTrail?.back(),live,request,saved,
+  diceEditor:date=>editDice(target,date),oldEditor:(date,slot)=>editTrain(target,date,false,null,slot),
+  refresh:async button=>{
+   button.disabled=true;
+   try{
+    const fresh=await request('/api/train-manager?fresh=1');
+    if(!live())return;
+    if(fresh.today!==cache.trains.today){cache.trainSheet=null;delete cache.trainPreview;await view(target.closest('#native-officer-root'));return}
+    else if(state.screen)state.screen={view:state.screen.view,filters:state.screen.filters,size:20,week:state.screen.week,date:state.screen.date};
+    saved(fresh,'');
+   }catch{if(live())button.disabled=false}
   }
  });
- const today=panels.get('today');
- if(!state.model){
-  const trains=cache.trains,plan=panels.get('plan');
-  const next=(trains.calendar||[]).filter(row=>isIsoTrainDate(row.date)&&row.date>state.today).slice(0,6);
-  const roster=(trains.members||[]).filter(m=>['R3','R4','R5'].includes(m.rank)&&!['former','archived','blocked'].includes(m.status));
-  team.innerHTML='<div class="oc-crew" data-native-no-translate>'+roster.map(m=>'<button type="button" class="oc-person" data-native-member="'+e(m.id)+'">'+e(m.rank)+' · <bdi>'+e(m.name)+'</bdi> ›</button>').join('')+'</div>';
-  if(!roster.length)team.innerHTML=statusLabel('unavailable',lang);
-  const dates=make('div','oc-ride-dates');dates.dataset.nativeNoTranslate='';
-  dates.innerHTML=next.map(day=>'<div><time>'+e(day.date)+'</time>'+[1,2].map(slot=>{
-   const saved=(trains.history||[]).find(row=>row.date===day.date&&(row.slot||1)===slot)||(slot===1?day.entry:day.second);
-   return '<button type="button" data-oc-ride="'+e(day.date)+'" data-oc-slot="'+slot+'">'+slot+' · <bdi>'+e(saved?.status==='cancelled'?copy('cancelled'):saved?.driver||copy('noDriver'))+'</bdi> ›</button>';
-  }).join('')+'</div>').join('');
-  plan.prepend(dates);
-  if(next.length){
-   const b=make('button','rz-next');
-   b.textContent=copy('nextTrain')+' · '+next[0].date+' ›';
-   b.addEventListener('click',()=>{activeTrail?.push(b);show('plan',true);});
-   today.querySelector('.native-duty-slots')?.after(b);
-  }
-  show(panels.has(state.trainView)?state.trainView:'today');
-  return;
- }
- const shortcuts=make('div','rz-shortcuts');
- for(const [target,num,label] of [['team',state.model.unserved.length,t('Ohne Vergabe','No assignment')],['team',state.model.candidates.items.length,t('Kandidaten','Candidates')],['handover',root.querySelector('[data-duty-progress]')?.textContent||'',t('Dienst','Checklist')]]){
-  const b=make('button','');b.type='button';const count=make('strong','');count.textContent=num;
-  if(target==='handover')count.dataset.rzProgress='';
-  b.append(count,label);b.addEventListener('click',()=>{
-   activeTrail?.push(b);show(target,true);
-   const detail=target==='handover'?root.querySelector('.rz-check'):b===shortcuts.children[1]?root.querySelector('.native-duty-candidates'):root.querySelector('.rz-unserved');
-   if(detail){detail.open=true;detail.scrollIntoView?.({block:'start'})}
-  });shortcuts.append(b);
- }
- today.querySelector('.native-duty-slots')?.after(shortcuts);
- root.addEventListener('input',()=>{const count=shortcuts.querySelector('[data-rz-progress]');if(count)count.textContent=root.querySelectorAll('[data-train-duty]:checked').length+'/'+root.querySelectorAll('[data-train-duty]').length});
- if(state.model.identityReviews.some(r=>!r.localId)){
-  const issue=make('button','native-timetable-warning');issue.type='button';issue.textContent=t('Offene Namen pr\u00fcfen','Review unresolved names');
-  issue.onclick=()=>{show('history');const item=history.querySelector('.native-duty-identity');if(item){item.open=true;item.scrollIntoView?.()}};
-  today.prepend(issue);
- }
- show(panels.has(state.trainView)?state.trainView:'today');
 }
 function editTrain(target,date,allowDateChange=false,preferredMemberId=null,slot=1){
  const d=cache.trains,entry=(d.history||[]).find(x=>x.date===date&&(x.slot||1)===slot);
@@ -2519,6 +2478,24 @@ function vipSelect(vip,{independent=false}={}){
 async function loadTrainEditor(target,date,kind){
  const editor=target.querySelector('#native-train-form');if(!editor||!isIsoTrainDate(date))return;
  if(kind==='vip'&&!vipTrackingDate(date))return;
+ if(kind==='dice'&&cache.trains?.vip_slots===2&&date>='2026-12-22'){
+  const t=trainCopy(officerLanguage(target.ownerDocument));
+  if(!Array.isArray(cache.dice)||!Array.isArray(cache.trains.vip_passengers)){
+   editor.innerHTML='<p role="alert">'+t('unknown')+'</p><button data-td="refresh">'+t('refresh')+'</button>';return;
+  }
+  const current=cache.dice.find(r=>r.ride_date===date);
+  const vip=new Set(cache.trains.vip_passengers.filter(v=>v.ride_date===date&&v.vip_status==='selected').map(v=>v.vip_member_id));
+  const winners=(cache.diceMembers||[]).filter(m=>m.status==='active'&&!m.blacklisted&&!vip.has(m.id)&&!['former','archived'].includes(m.lifecycle));
+  const choices=winners.sort((a,b)=>a.name.localeCompare(b.name)).map(p=>'<option value="'+e(p.id)+'" '+(p.id===current?.winner_id?'selected':'')+'>'+e(p.name)+' · '+e(p.rank)+'</option>').join('');
+  editor.innerHTML='<form class="native-form native-fast-form" id="native-dice-save" data-native-no-translate data-date="'+date+'" data-revision="'+e(current?.revision||0)+'">'+
+    '<input type="hidden" name="date" value="'+date+'"><label>'+t('winner')+'<select name="winner_id" required><option value="">—</option>'+choices+'</select></label>'+
+    '<label>'+t('roll')+'<input type="number" name="roll_value" min="1" max="999" value="'+e(current?.roll_value??'')+'"></label>'+
+    '<label>'+t('note')+'<input name="note" maxlength="300" value="'+e(current?.note||'')+'"></label>'+
+    '<p class="td-sub">'+t('diceHint')+'</p><button type="submit" class="td-main">'+t('diceSave')+'</button>'+
+    (current?'<button type="button" class="td-danger" data-native-dice-delete="'+date+'" data-revision="'+e(current.revision)+'">'+t('diceDelete')+'</button>':'')+
+    '<p role="status" id="native-dice-message"></p></form>';
+  return;
+ }
  const generation=sessionGeneration,ticket=String(Number(editor.dataset.ticket||0)+1);editor.dataset.ticket=ticket;
  const live=()=>editor.isConnected&&panel==='train'&&generation===sessionGeneration&&editor.dataset.ticket===ticket;
  editor.innerHTML='<p role="status">Auswahl wird geladen …</p>';
@@ -2592,7 +2569,10 @@ async function saveTrainResult(form,target){
   if(!independent&&(!actualDice||actualDice.winner_id!==payload.winner_id||actualDice.revision<=payload.expected_revision)||
    choice&&(actualVip.vip_member_id!==vip||actualVip.vip_revision<=(independent?payload.expected_revision:payload.expected_vip_revision)))
    throw Error('Aktueller Stand weicht von der bestätigten Auswahl ab. Bitte prüfen.');
-  renderTrain(target);report('Gespeichert: Auswahl erneut vom Backend gelesen.');
+  if(cache.trainSheet?.screen?.layer==='dice'){
+   cache.trainSheet.screen.layer=null;cache.trainSheet.notice=trainCopy(officerLanguage(target.ownerDocument))('verifiedWrite');
+   refreshTrainModel(cache.trainSheet);renderTrain(target);
+  }else{renderTrain(target);report('Gespeichert: Auswahl erneut vom Backend gelesen.');}
  }catch(error){
   if(error.status===401&&!sessionToken&&target.isConnected){report('Sitzung abgelaufen. Bitte erneut anmelden.');return}
   if(!live())return;
@@ -3946,7 +3926,7 @@ export function initNativeAdmin(mount){
    const section=event.target.closest('[data-native-train-timetable]'),slot=event.target.dataset.trainMessageVip,other=slot==='1'?'2':'1';
    if(event.target.value&&cache.trainSheet.vipDraft[other]===event.target.value)event.target.value='';
    cache.trainSheet.vipDraft[slot]=event.target.value;
-    const summary=event.target.closest('details')?.querySelector('summary');
+    const summary=event.target.closest('.rz-vip')?.querySelector('summary');
     if(summary)summary.textContent='VIP '+slot+' - '+(event.target.selectedOptions[0]?.dataset.name||'-');
    const feedback=section.querySelector('[data-vip-feedback="'+slot+'"]');
    if(feedback){
@@ -3966,6 +3946,7 @@ export function initNativeAdmin(mount){
    cache.trainSheet.checkDay=day;
    const count=event.target.closest('[data-native-train-timetable]')?.querySelector('[data-train-duty-count]');if(count)count.textContent=cache.trainSheet.checked.size+' / 6';
    const badge=event.target.closest('[data-native-train-timetable]')?.querySelector('[data-duty-progress]');if(badge)badge.textContent=cache.trainSheet.checked.size+'/6';
+    const chip=mount.querySelector('[data-td-check]');if(chip)chip.textContent=cache.trainSheet.checked.size+'/6';
     const progress=event.target.closest('[data-native-train-timetable]')?.querySelector('[data-train-duty-progress]');if(progress)progress.value=cache.trainSheet.checked.size;
    try{mount.ownerDocument.defaultView.sessionStorage.setItem('rzsn-train-checklist:'+encodeURIComponent(officer?.name||'')+':'+day,JSON.stringify([...cache.trainSheet.checked]));}catch{}
   }
@@ -4001,13 +3982,10 @@ export function initNativeAdmin(mount){
   if(vipEditor&&panel==='train'&&sessionToken){
    const content=mount.querySelector('#native-admin-content');
    const slot=Number(vipEditor.dataset.ocVipEditor);
-   if(cache.detail?.date!==cache.trains?.today||cache.detail?.slot!==slot)return;
-   const field=content.querySelector('[data-train-message-vip="'+slot+'"]');
-   if(!field||!content.querySelector('[data-save-train-vip="'+slot+'"]'))return;
-   dismissDetails(content);
-   content.querySelector('[data-train-view="today"]')?.click();
-   revealOfficerItem(field);
-   return;
+   const date=cache.detail?.date;
+    if(!date||cache.detail?.slot!==slot)return;
+    dismissDetails(content);content.querySelector('.td-board')?.desk?.open('vip',vipEditor,{date,slot});
+    return;
   }
   const cmd=event.target.closest?.('[data-duty-move],[data-duty-preview],[data-duty-export],[data-duty-plan-copy],[data-duty-share],[data-duty-sheet]');
   if(cmd){
@@ -4074,40 +4052,7 @@ export function initNativeAdmin(mount){
    }catch(error){if(feedback)feedback.textContent=error.message;}finally{cmd.disabled=false;}
    return;
   }
-  const saveVip=event.target.closest?.('[data-save-train-vip]');
-  if(saveVip){
-   const section=saveVip.closest('[data-native-train-timetable]'),state=cache.trainSheet,slot=Number(saveVip.dataset.saveTrainVip);
-   if(!state||state.stale||state.vipSlots!==2||state.vipSaving||!['R4','R5'].includes(officer?.role))return;
-   const msg=saveVip.nextElementSibling,old=state.savedVips?.[slot],choice=state.vipDraft?.[slot]||null;
-   const de=officerLanguage(mount.ownerDocument)==='de',t=(a,b)=>de?a:b;
-   if(choice===(old?.vip_member_id??null)){msg.textContent=choice?t('Bereits gespeichert','Already saved'):t('Bitte VIP auswaehlen','Choose a VIP');return}
-   if(choice&&(!state.model.vipOptions.some(m=>m.id===choice)||state.vipDraft[3-slot]===choice||choice===state.selectedMemberId)){msg.textContent=t('Auswahl pruefen','Check selection');return}
-   if(!choice&&!window.confirm(t('Gespeicherten VIP entfernen?','Clear the saved VIP?')))return;
-   const generation=sessionGeneration;
-   state.vipSaving=true;saveVip.disabled=true;msg.textContent=t('Speichere ...','Saving ...');
-   try{
-    const fresh=await persistTrainVip(request,state.today,slot,choice,old?.vip_revision??0);
-    if(generation!==sessionGeneration||!section.isConnected||panel!=='train')return;
-    cache.trains=fresh;
-    state.savedVips[slot]=fresh.vip_passengers.find(v=>v.ride_date===state.today&&v.slot===slot);
-    const clearOption=section.querySelector('[data-train-message-vip="'+slot+'"] option[value=""]');
-    if(clearOption)clearOption.textContent=choice?t('VIP entfernen','Clear VIP'):t('R3 auswaehlen','Choose R3');
-    msg.textContent=choice?t('Gespeichert: ','Saved: ')+state.savedVips[slot].vip_name:t('VIP entfernt','VIP cleared');
-    const other=fresh.vip_passengers.find(v=>v.ride_date===state.today&&v.slot===3-slot);
-    if((other?.vip_revision??0)!==(state.savedVips[3-slot]?.vip_revision??0))await view(mount);
-   }catch{msg.textContent=t('Speicherung nicht bestaetigt. Belegung pruefen und neu laden.','Save not verified. Check assignments and reload.')}
-   finally{state.vipSaving=false;saveVip.disabled=false}
-   return;
-  }
-  const pick=event.target.closest?.('[data-vip-pick]');
-  if(pick){
-   const select=pick.closest('.native-duty-train').querySelector('[data-train-message-vip]');
-   if(cache.trainSheet?.stale||![...select.options].some(o=>o.value===pick.dataset.vipPick&&!o.disabled))return;
-   select.value=pick.dataset.vipPick;
-   select.dispatchEvent(new mount.ownerDocument.defaultView.Event('change',{bubbles:true}));
-   select.focus();return;
-  }
-  const trainSheetControl=event.target.closest?.('[data-train-sheet-sync],[data-train-copy],[data-train-use-member],[data-train-confirm-name],[data-train-war-save],[data-train-war-remove]');
+  const trainSheetControl=event.target.closest?.('[data-train-sheet-sync],[data-train-sheet-import],[data-train-copy],[data-train-use-member],[data-train-confirm-name],[data-train-war-save],[data-train-war-remove]');
   if(trainSheetControl){
    const section=trainSheetControl.closest('[data-native-train-timetable]');
    if(!section||!sessionToken||panel!=='train')return;
@@ -4123,9 +4068,8 @@ export function initNativeAdmin(mount){
     const updated=[...(model.warObservations||[]).filter(r=>r.memberId!==memberId),...(remove?[]:[record])];
     state.model=applyWarObservation(model,updated);state.warEditorOpen=true;state.warMemberId=memberId;
     if(state.selectedMemberId===memberId){const candidate=state.model.candidates.items.find(m=>m.id===memberId);state.messageReason=candidateReason(candidate,state.model.candidates,state.model.recommendations.allItems?.find(m=>m.id===memberId));}
-    const wrapper=mount.ownerDocument.createElement('div');wrapper.innerHTML=trainTimetableHtml(state,officerLanguage(mount.ownerDocument));
-    organizeTrainView(wrapper.firstElementChild,state,officerLanguage(mount.ownerDocument));
-    const replacement=wrapper.firstElementChild;section.replaceWith(replacement);localizeOfficerTree(replacement);
+    renderTrain(mount.querySelector('#native-admin-content'));
+    const replacement=mount.querySelector('[data-native-train-timetable]');
     replacement.querySelector('[data-train-war-status]').textContent=remove?'Local observation removed.':'Local contribution recorded; recommendations updated.';
     return;
    }
@@ -4174,11 +4118,9 @@ export function initNativeAdmin(mount){
     const state=cache.trainSheet;
     state.trainView='handover';state.selectedMemberId=candidate.id;state.warMemberId=candidate.id;state.messageName=candidate.name;state.messageReason=candidateReason(candidate,state.model.candidates,(state.model.recommendations?.allItems||state.model.recommendations?.items||[]).find(m=>m.id===candidate.id));
     for(const key of ['1','2'])if(state.vipDraft?.[key]===candidate.id)state.vipDraft[key]='';
-    const wrapper=mount.ownerDocument.createElement('div');
-    wrapper.innerHTML=trainTimetableHtml(state,officerLanguage(mount.ownerDocument));
-    organizeTrainView(wrapper.firstElementChild,state,officerLanguage(mount.ownerDocument));
-    const replacement=wrapper.firstElementChild;
-    section.replaceWith(replacement);localizeOfficerTree(replacement);
+    state.screen={view:'today',layer:'handover',filters:{},size:20};
+    renderTrain(mount.querySelector('#native-admin-content'));
+    const replacement=mount.querySelector('[data-native-train-timetable]');
     replacement.querySelector('[data-train-copy-status]').textContent=officerCopy(officerLanguage(mount.ownerDocument))('draftNote');
     replacement.querySelector('.rz-message').open=true;replacement.querySelector('[data-train-message-name]').focus();return;
    }
@@ -4199,11 +4141,13 @@ export function initNativeAdmin(mount){
     const notice=section.querySelector('[data-train-copy-status]'),fallback=section.querySelector('[data-train-copy-fallback]');
     const copy=officerCopy(officerLanguage(mount.ownerDocument));
     if(!value){fallback.value='';fallback.hidden=true;notice.textContent=copy(state.stale?'draftRefresh':invalidVip?'distinctVIP':'draftRequired');return;}
+    if(state.twoTrains&&section.desk){section.desk.preview(value,trainSheetControl);return}
     try{await window.navigator.clipboard.writeText(value);notice.textContent=copy('copied');fallback.hidden=true;fallback.value='';}
     catch{fallback.value=value;fallback.hidden=false;fallback.focus();fallback.select();notice.textContent=copy('selectCopy');}
     return;
    }
-   const preview=autoPreview.delete(trainSheetControl);
+   const preview=autoPreview.delete(trainSheetControl),importPlan=trainSheetControl.hasAttribute('data-train-sheet-import');
+   const tc=trainCopy(officerLanguage(mount.ownerDocument));
    const generation=sessionGeneration;
    const source=section.querySelector('[data-train-sheet-url]').value.trim(),status=section.querySelector('[data-train-sheet-status]');
    const state=cache.trainSheet||{checked:new Set()};
@@ -4211,9 +4155,10 @@ export function initNativeAdmin(mount){
    trainSheetControl.disabled=true;status.textContent='Loading source and verified identities…';
    try{
     const rosterSnapshot=cache.trains.train_identities;
-    const [rows,identity,vs,donations,ops,trends]=await Promise.all([fetchTrainSheet(source),rosterSnapshot??request('/api/identity-options?include_former=1'),
+    if(importPlan&&(!state.model||state.stale||trainSheetExportUrl(source)!==trainSheetExportUrl(state.source)))throw Error(tc('checkSource'));
+    const [rows,identity,vs,donations,ops,trends]=await Promise.all([readTrainPlan(source,preview),rosterSnapshot??request('/api/identity-options?include_former=1'),
      request('/api/vs-intelligence').then(enrichVsWeeks).catch(()=>null),request('/api/donations-intelligence').catch(()=>null),request('/api/operations').catch(()=>null),request('/api/alliance-trends').catch(()=>null)]);
-    if(generation!==sessionGeneration||!section.isConnected||panel!=='train')return;
+    if(generation!==sessionGeneration||!section.isConnected||panel!=='train'||state.saving)return;
     const members=Array.isArray(identity)?identity:identity.members;
     if(!Array.isArray(members))throw Error('Verified member registry unavailable.');
     // Older Workers need per-member alias lookups. A v43 snapshot already includes all verified aliases.
@@ -4249,32 +4194,30 @@ export function initNativeAdmin(mount){
      state.setupLinks=[];
      state.setupNotice=verified.issues.length||conflicting.length?'Some setup names could not be verified or conflict with saved links; review only those names.':'';
     }
-    const liveSync=()=>generation===sessionGeneration&&section.isConnected&&panel==='train';
-    const syncResult=preview?{enabled:false}:await syncTrainAssignments({rows,source,trains:cache.trains,role:officer?.role,request,live:liveSync});
+    const liveSync=()=>generation===sessionGeneration&&section.isConnected&&panel==='train'&&!state.saving&&(!state.clockDay||state.clockDay===berlinTrainToday());
+    const approve=items=>liveSync()&&mount.ownerDocument.defaultView.confirm(tc('importAsk')+'\n\n'+items.map(b=>
+     b.date+' · '+tc('one')+' '+b.slot+' · '+members.find(m=>m.id===b.member_id)?.name).join('\n'));
+    const syncResult=importPlan?await syncTrainAssignments({rows,source,trains:cache.trains,role:officer?.role,request:(url,opts)=>request(url==='/api/train-manager'?url+'?fresh=1':url,opts),live:liveSync,approve}):{enabled:false};
     if(!liveSync())return;
     if(syncResult.fresh){
      cache.trains=syncResult.fresh;
      state.savedToday=[1,2].map(slot=>cache.trains.history.find(h=>h.date===cache.trains.today&&h.slot===slot&&h.status!=='cancelled'));
     }
-    const de=officerLanguage(mount.ownerDocument)==='de';
     state.syncNotice=syncResult.enabled?
-     (de?'Neue Vergaben bis heute gespeichert und geprueft: ':'New assignments through today saved and verified: ')+syncResult.verified+
-     (syncResult.review.length?(de?' | Pruefen: ':' | Review: ')+syncResult.review.join(', '):''):(de?'Nur Vorschau':'Preview only');
-    const model=buildTrainTimetable({rows,members,confirmedNames,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents),vipHistory:Array.isArray(cache.trains.vip_passengers)?cache.trains.vip_passengers:null,diceResults:cache.dice,donationMinimum:Number.isSafeInteger(donations?.minimum)?donations.minimum:null,trends,warObservations:state.model?.warObservations||[]});
+     tc('reviewImport')+' · '+syncResult.verified+(syncResult.review.length?' | '+tc('pending')+' · '+syncResult.review.join(', '):''):tc('preview');
+    const inputs={rows,members,confirmedNames,history:cache.trains.history||[],today:cache.trains.today,absences:cache.trains.absences||[],aliasCoverageComplete:aliasIssues.length===0,vsWeeks:vs?.weeks||[],donationWeeks:donations?.weeks||[],protocolEvents:ops?.protocolEvents||[],protocolAvailable:Array.isArray(ops?.protocolEvents),vipHistory:Array.isArray(cache.trains.vip_passengers)?cache.trains.vip_passengers:null,diceResults:cache.dice,donationMinimum:Number.isSafeInteger(donations?.minimum)?donations.minimum:null,trends,warObservations:state.model?.warObservations||[]};
+    const model=buildTrainTimetable(inputs);
     if(state.selectedMemberId){const refreshed=model.candidates.items.find(m=>m.id===state.selectedMemberId);if(!refreshed){state.selectedMemberId=null;state.messageName=undefined;state.messageReason='';}else{state.messageName=refreshed.name;state.messageReason=candidateReason(refreshed,model.candidates,(model.recommendations?.allItems||model.recommendations?.items||[]).find(m=>m.id===refreshed.id));}}
     for(const slot of ['1','2'])if(state.vipDraft?.[slot]&&(!model.vipOptions.some(m=>m.id===state.vipDraft[slot])||state.vipDraft[slot]===state.selectedMemberId))state.vipDraft[slot]='';
-    cache.trainSheet={...state,shared:ops?.tasks?.find(x=>x.title==='RZSN Train \u00b7 '+cache.trains.today&&x.due_date===cache.trains.today),stale:false,registryWriteEnabled:ALLIANCE_CONFIG.trainRegistryWriteEnabled===true,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:'Source read successfully · '+model.sourceCount+' dates | '+state.syncNotice+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')+(state.setupNotice?' | '+state.setupNotice:'')};
+    const allowImport=cache.trains.train_slots===2&&!!cache.trains.sheet_url&&
+     trainSheetExportUrl(source)===trainSheetExportUrl(cache.trains.sheet_url)&&Array.isArray(rosterSnapshot);
+    cache.trainSheet={...state,inputs,allowImport,syncIssues:!!syncResult.review?.length,shared:ops?.tasks?.find(x=>x.title==='RZSN Train \u00b7 '+cache.trains.today&&x.due_date===cache.trains.today),stale:false,registryWriteEnabled:ALLIANCE_CONFIG.trainRegistryWriteEnabled===true,source,model,aliasFetchedAt:Date.now(),aliases:Object.fromEntries(members.filter(m=>Array.isArray(m.aliases)).map(m=>[m.id,m.aliases])),status:tc('preview')+' · '+model.sourceCount+(aliasIssues.length?' · '+aliasIssues.length+' alias lookups unavailable':'')+(state.setupNotice?' | '+state.setupNotice:'')};
     if(!preview||state.provisioned===trainSheetExportUrl(source)){
      try{mount.ownerDocument.defaultView.localStorage.setItem('rzsn-train-source:device',trainSheetExportUrl(source));}catch{}
      delete state.provisioned;delete cache.trainSheet.provisioned;
     }
-    // Refresh only the daily projection: keep any open legacy editor intact.
-    const updatedSection=mount.ownerDocument.createElement('div');
-    updatedSection.innerHTML=trainTimetableHtml(cache.trainSheet,officerLanguage(mount.ownerDocument));
-    organizeTrainView(updatedSection.firstElementChild,cache.trainSheet,officerLanguage(mount.ownerDocument));
-    section.replaceWith(updatedSection.firstElementChild);
-    localizeOfficerTree(mount.querySelector('[data-native-train-timetable]'));
-   }catch(error){if(generation===sessionGeneration&&section.isConnected){status.textContent='Sync stopped: '+String(error.message||error)+' — previously displayed plan, if any, is not refreshed.';state.stale=true;state.status=status.textContent;section.querySelector('.native-duty-live').textContent='Refresh failed';section.querySelectorAll('[data-train-use-member]').forEach(b=>b.disabled=true);}}
+    renderTrain(mount.querySelector('#native-admin-content'));
+   }catch(error){if(generation===sessionGeneration&&section.isConnected&&!state.saving){status.textContent=tc('sourceOffline')+' · '+String(error.message||error);state.stale=true;state.status=status.textContent;state.model=null;renderTrain(mount.querySelector('#native-admin-content'));}}
    finally{trainSheetControl.disabled=false;}
    return;
   }
@@ -4724,7 +4667,8 @@ export function initNativeAdmin(mount){
    return;
   }
   if(button.dataset.nativeDiceDelete){
-   const reason=window.prompt('Dice-Game-Eintrag löschen? Bitte Grund für das Admin-Protokoll nennen.');
+   const tc=trainCopy(officerLanguage(target.ownerDocument));
+   const reason=window.prompt(tc('diceDelete')+' · '+tc('reason')+' (8–500)');
    if(reason===null)return;
    const generation=sessionGeneration,live=()=>generation===sessionGeneration&&target.isConnected&&panel==='train';
    const report=text=>{const node=target.querySelector('[data-native-train-status]');if(node)node.textContent=text};
@@ -4735,7 +4679,10 @@ export function initNativeAdmin(mount){
    try{const result=await request('/api/train-dice/delete',{method:'POST',body:{date:button.dataset.nativeDiceDelete,
      expected_revision:Number(button.dataset.revision),reason}});if(!live())return;
     if(result.ok!==true)throw Error('Löschung nicht bestätigt.');deleted=true;
-    await refreshTrainResults();if(!live())return;renderTrain(target);report('Dice Game gelöscht. VIP-Auswahl bleibt erhalten.');
+    await refreshTrainResults();if(!live())return;
+    if(!Array.isArray(cache.dice)||cache.dice.some(x=>x.ride_date===button.dataset.nativeDiceDelete))throw Error(tc('unverifiedWrite'));
+    if(cache.trainSheet?.screen?.layer==='dice')cache.trainSheet.screen.layer=null;
+    refreshTrainModel(cache.trainSheet);renderTrain(target);report(cache.trainSheet?.twoTrains?tc('verifiedWrite'):'Dice Game gelöscht. VIP-Auswahl bleibt erhalten.');
    }catch(err){if(!live())return;
     if(err.status===409){
      try{await refreshTrainResults();if(!live())return;renderTrain(target);await editDice(target,button.dataset.nativeDiceDelete);if(live())report('Inzwischen geändert (409). Aktuellen Stand vor dem Löschen prüfen.');}
@@ -4747,6 +4694,14 @@ export function initNativeAdmin(mount){
   if((button.dataset.nativeVipDate||button.dataset.nativeTrain)&&button.closest('.oc-detail')){
    dismissDetails(target);cache.detailEditor=true;
   }
+  if(cache.trains?.train_slots===2&&panel==='train'&&target.querySelector('.td-board')&&
+       (button.dataset.nativeVipDate||button.dataset.nativeDiceDate||button.dataset.nativeTrain)){
+    const date=button.dataset.nativeVipDate||button.dataset.nativeDiceDate||button.dataset.nativeTrain;
+    const slot=Number(button.dataset.trainSlot||1);
+    const repair=cache.trains.history?.some(r=>r.date===date&&(r.slot||1)===slot&&r.linked===false);
+    target.querySelector('.td-board').desk.open(button.dataset.nativeVipDate?'vip':button.dataset.nativeDiceDate?'dice':repair?'legacy':'driver',button,{date,slot});
+    return;
+   }
   if(button.dataset.nativeVipDate){await editVip(target,button.dataset.nativeVipDate);return}
   if(button.dataset.nativeDiceDate){editDice(target,button.dataset.nativeDiceDate);return}
   if(button.dataset.nativeTrainChoice){
@@ -4762,7 +4717,7 @@ export function initNativeAdmin(mount){
    editTrain(target,date,false,preferred,slot);
     if(cache.trains.train_slots===2){
      const editor=target.querySelector('#native-train-form'),root=target.querySelector('[data-native-train-timetable]');
-     if(editor&&root){root.before(editor);editor.scrollIntoView({block:'nearest'});}
+     if(editor&&root)editor.scrollIntoView?.({block:'nearest'});
     }
     return;
   }
@@ -4917,15 +4872,22 @@ export function initNativeAdmin(mount){
   if(form.id==='native-train-rotation-save'){
    const types=trainWeekdays.map((_,i)=>form.elements.namedItem('type'+i).value);
    const coordinators=trainWeekdays.map((_,i)=>form.elements.namedItem('coord'+i).value||null);
-   const body={types,coordinators,auto_suggest:form.elements.namedItem('auto_suggest').checked,
+   if(form.dataset.conflict==='1'||form.querySelector('[type=submit]').disabled||!['R4','R5'].includes(officer?.role))return;
+   const body={types,coordinators,...(cache.rotation?.weights?{weights:cache.rotation.weights}:{}),auto_suggest:form.elements.namedItem('auto_suggest').checked,
     reason:form.elements.namedItem('reason').value,revision:Number(form.dataset.revision)};
    const button=form.querySelector('[type=submit]'),message=form.querySelector('#native-rotation-message');
    button.disabled=true;message.textContent='Rotation wird gespeichert …';
    try{
-    await request('/api/train-rotation',{method:'POST',body});
-    const [rotation,trains]=await Promise.all([request('/api/train-rotation'),request('/api/train-manager')]);
-    cache.rotation=rotation;cache.trains=trains;renderTrain(mount.querySelector('#native-admin-content'));
-    const details=mount.querySelector('.native-train-rotation');if(details)details.open=true;
+    const receipt=await request('/api/train-rotation',{method:'POST',body});
+    const [rotation,trains]=await Promise.all([request('/api/train-rotation'),request('/api/train-manager?fresh=1')]);
+    if(panel!=='train'||!form.isConnected)return;
+    if(receipt?.ok!==true||receipt.revision!==body.revision+1||rotation?.revision!==receipt.revision||
+      body.types.some((v,i)=>rotation.types[i]!==v||rotation.coordinators[i]!==body.coordinators[i])||
+      rotation.auto_suggest!==body.auto_suggest||body.weights&&Object.keys(body.weights).some(k=>rotation.weights?.[k]!==body.weights[k])){
+     form.dataset.conflict='1';message.textContent=officerCopy(officerLanguage(mount.ownerDocument))('unverifiedWrite');form.querySelector('[data-native-rotation-reload]').hidden=false;return;
+    }
+    cache.rotation=rotation;cache.trains=trains;refreshTrainModel(cache.trainSheet);renderTrain(mount.querySelector('#native-admin-content'));
+    const details=mount.querySelector('.native-train-rotation');if(details){details.open=true;details.closest('.td-group').open=true}
     const result=mount.querySelector('#native-rotation-message');if(result)result.textContent='Neue Rotation und Zuständigkeiten gespeichert.';
    }catch(err){
     message.textContent=err.status===409?'Eine andere Person hat die Rotation geändert. Deine Eingaben bleiben erhalten.':'Nicht gespeichert: '+err.message;

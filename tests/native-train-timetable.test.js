@@ -153,7 +153,7 @@ test('Formatting matches and confirmed alias schema work; prefix matches stay su
  assert.equal(linked.upcoming[1].slots[1].member.id,'x');
  assert.equal(linked.upcoming[1].slots[1].localOnly,true);
  assert.equal(linked.identityReviews.find(r=>r.key==='syntheticname').localId,'x');
- assert.match(trainTimetableHtml({model:linked},'en'),/Member linked/);
+ assert.equal(linked.dayAt('2026-12-17').slots[1].member.id,'x');
 });
 test('Normalization collision needs a decision; exact ID cannot be overridden by local link',()=>{
  const people=[...members,{id:'x',name:'Alpha Beta',rank:'R3',status:'active'},{id:'y',name:'AlphaBeta',rank:'R3',status:'active'}];
@@ -214,23 +214,25 @@ test('Authenticated setup is read-only; explicit alias confirmation handles conf
  assert.equal(calls.length,0);
  q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  await until(()=>q('.native-duty-live')?.textContent.includes('loaded')||q('.native-duty-live')?.textContent.includes('eingelesen'));
- assert.equal(q('[data-native-train-timetable] .native-duty-train strong').textContent,'Officer 4');
+ assert.equal(q('[data-native-train-timetable] .td-ticket [data-td=driver] strong').textContent,'Officer 4');
  assert.equal(dom.window.localStorage.getItem('rzsn-train-source:device'),trainSheetExportUrl(source));
  assert.equal(dom.window.location.hash,'#admin');
  assert.equal(q('[data-native-train-timetable]').dataset.activeView,'today');
- for(const id of ['team','plan','history','handover','today']){
+ for(const id of ['plan','history','today']){
   q('[data-train-view="'+id+'"]').click();
   assert.equal(q('[data-train-panel="'+id+'"]').hidden,false);
   assert.equal(dom.window.document.querySelectorAll('[data-train-panel]:not([hidden])').length,1);
  }
- assert.equal(q('.native-train-legacy').open,false);
+ assert.equal(q('.native-train-legacy'),null);
+ assert.equal(mount.querySelectorAll('.td-nav [data-train-view]').length,3);
+ assert.ok(q('[data-td=handover]'));assert.ok(q('[data-td=settings]'));
  assert.equal(q('.native-duty-source-settings').open,false);
  assert.ok(q('[data-native-train-timetable] a[href*="docs.google.com"]'));
  assert.equal(calls.filter(c=>c.method!=='GET').length,1);
  clearOfficer();
  await openNativeTrain(mount,'');
  q('[name=code]').value='synthetic';q('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- await until(()=>q('.native-duty-train strong')?.textContent==='Officer 4');
+ await until(()=>q('.td-ticket [data-td=driver] strong')?.textContent==='Officer 4');
  assert.equal(calls.filter(c=>c.host==='docs.google.com').length,2);
  assert.equal(calls.filter(c=>c.method!=='GET').length,2);
  dom.window.confirm=()=>true;
@@ -521,8 +523,8 @@ test('officer assignments keep slots separate and preserve disagreement with a s
  assert.equal(model.upcoming[0].slots[1].sheetName,'Old A');
  assert.equal(model.eligible.some(m=>m.id==='m2'),false);
  assert.equal(rows[0].two,'Old A');
- assert.equal(trainTimetableHtml({model,twoTrains:true}).includes('data-train-slot="2"'),true);
- assert.equal(trainTimetableHtml({model}).includes('data-train-slot="2"'),false);
+ assert.equal(model.dayAt('2026-12-09').slots[1].member.id,'m2');
+ assert.equal(model.dayAt('2026-12-09').slots[1].sheetName,'Old A');
 });
 
 test('expanded officer cycle skips Monday and keeps sheet plans separate from rides',()=>{
@@ -536,9 +538,10 @@ test('expanded officer cycle skips Monday and keeps sheet plans separate from ri
  assert.equal(model.upcoming[6].slots[0].expected.id,'r5');
  assert.deepEqual(model.unserved.map(m=>[m.id,m.planned]),[['m3',false]]);
  const html=trainTimetableHtml({model,twoTrains:true},'en');
- assert.equal((html.match(/data-vip-pick=/g)||[]).length,2);
- assert.ok(!html.includes('data-vip-pick="m2"'));
- assert.equal((html.match(/data-native-train="2026-12-22"/g)||[]).length,2);
+ assert.equal(model.vipOptions.length,2);
+ assert.ok(!model.vipOptions.some(m=>m.id==='m2'));
+ assert.equal((html.match(/data-train-message-vip=/g)||[]).length,2);
+ assert.doesNotMatch(html,/data-native-train="/,'no duplicate schedule in the supporting tools');
 });
 
 test('Duty review counts verified zeroes and leaves partial weeks out',async()=>{
@@ -622,7 +625,8 @@ test('save and read back a VIP per slot, never claim an unverified write',async(
  await assert.rejects(persistTrainVip(async(url,opt)=>opt?{...opt.body,ok:true,revision:1}:{today:date,vip_passengers:[]},date,2,'m3',0));
  const model=buildTrainTimetable({today:date,rows,members,history:[],vipHistory:[]});
  const html=trainTimetableHtml({model,today:date,vipSlots:2,twoTrains:true},'en');
- assert.equal((html.match(/data-save-train-vip=/g)||[]).length,2);
+ assert.equal((html.match(/data-train-message-vip=/g)||[]).length,2);
+ assert.doesNotMatch(html,/data-save-train-vip=/,'draft controls cannot issue a save');
  assert.ok(!trainTimetableHtml({model,today:date},'en').includes('data-save-train-vip'));
 });
 
